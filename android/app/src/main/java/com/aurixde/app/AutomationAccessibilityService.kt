@@ -27,6 +27,7 @@ class AutomationAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastActionAt = 0L
     private var lastOnlineAt = 0L
+    private var onlineRequestInFlight = false
     private val scanLoop = object : Runnable {
         override fun run() {
             scanGame()
@@ -150,10 +151,12 @@ class AutomationAccessibilityService : AccessibilityService() {
             prefs.getBoolean("allow_vision_upload", false) &&
             prefs.getBoolean("screen_capture_active", false) &&
             !GameTextParser.isForbiddenAction(combined) &&
-            now - lastOnlineAt > 6_000L
+            !onlineRequestInFlight && now - lastOnlineAt > 6_000L
         ) {
             lastOnlineAt = now
+            onlineRequestInFlight = true
             OnlineAdvisor.requestVisionAction(this, gameName, combined) { action ->
+                onlineRequestInFlight = false
                 if (!prefs.getBoolean("auto_play", false)) return@requestVisionAction
                 when (action?.type) {
                     GameActionType.STOP -> stopAutomation("Vision advisor requested a safe stop")
