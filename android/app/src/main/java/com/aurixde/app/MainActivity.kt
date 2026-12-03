@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var duration: EditText
     private lateinit var cursorCount: SeekBar
     private lateinit var cursorValue: TextView
+    private lateinit var brainStatus: TextView
+    private var brainDownloadActive = false
 
     private val refresh = object : Runnable {
         override fun run() { renderStatus(); handler.postDelayed(this, 1000L) }
@@ -143,7 +145,21 @@ class MainActivity : Activity() {
             startService(Intent(this, MediaProjectionService::class.java).setAction(MediaProjectionService.ACTION_STOP))
         })
         root.addView(space(12))
-        root.addView(section("OPTIONAL ONLINE AI"))
+        root.addView(section("LOCAL OFFLINE GAME BRAIN"))
+        brainStatus = label(localBrainStatusText(), 12f, Color.WHITE, true)
+        root.addView(panel(brainStatus))
+        root.addView(label(
+            "Gemma 4 E2B is a real visual AI model that runs on this phone. Download: 2.59 GB. Allow about 4.1 GB free storage and at least 8 GB physical RAM. The download is checksum-verified; the game screenshot stays on-device.",
+            11f, Color.GRAY, false
+        ))
+        root.addView(button("DOWNLOAD LOCAL BRAIN (2.59 GB)", Color.rgb(31, 48, 70)) {
+            confirmLocalBrainDownload()
+        })
+        root.addView(button("LOAD / CHECK LOCAL BRAIN", Color.rgb(31, 48, 70)) {
+            loadLocalBrain()
+        })
+        root.addView(space(12))
+        root.addView(section("OPTIONAL ONLINE AI FALLBACK"))
         root.addView(label("Offline mode recognises supported text buttons. Optional vision mode can inspect screenshots and suggest bounded taps/swipes through your configured HTTPS model. Screenshot sharing requires separate consent.", 11f, Color.GRAY, false))
         root.addView(button("CONFIGURE ONLINE AI", Color.rgb(31, 48, 70)) { showOnlineSettings() })
         root.addView(space(18))
@@ -154,6 +170,20 @@ class MainActivity : Activity() {
         if (!isAccessibilityServiceEnabled()) {
             Toast.makeText(this, "Enable AURIXDE Game Control before starting autoplay.", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        if (!prefs.getBoolean("screen_capture_active", false)) {
+            Toast.makeText(this, "Start Screen Analysis and approve Android's capture prompt first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!GameBrainModelInstaller.isInstalled(this)) {
+            Toast.makeText(this, "Download and verify the local Gemma game brain first.", Toast.LENGTH_LONG).show()
+            if (::brainStatus.isInitialized) brainStatus.text = localBrainStatusText()
+            return
+        }
+        if (!LocalGameBrain.isLoaded()) {
+            Toast.makeText(this, "Load the local game brain before starting autoplay.", Toast.LENGTH_LONG).show()
+            loadLocalBrain()
             return
         }
         val mode = when (stopMode.selectedItemPosition) {
@@ -186,6 +216,83 @@ class MainActivity : Activity() {
             Toast.LENGTH_LONG
         ).show()
         renderStatus()
+    }
+
+    private fun localBrainStatusText(): String = when {
+        LocalGameBrain.isLoaded() -> "LOCAL BRAIN: LOADED AND READY — Gemma 4 E2B"
+        GameBrainModelInstaller.isInstalled(this) -> "LOCAL BRAIN: DOWNLOADED AND VERIFIED — tap LOAD"
+        brainDownloadActive -> "LOCAL BRAIN: DOWNLOADING"
+        else -> "LOCAL BRAIN: NOT INSTALLED"
+    }
+
+    private fun confirmLocalBrainDownload() {
+        if (brainDownloadActive) {
+            Toast.makeText(this, "The model download is already running.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        GameBrainModelInstaller.compatibilityIssue(this)?.let { problem ->
+            brainStatus.text = problem
+            Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Download Gemma 4 E2B?")
+            .setMessage(
+                "This downloads a 2.59 GB AI model from Google's LiteRT Community. " +
+                    "Use Wi-Fi if possible. It is saved in AURIXDE's private storage and verified " +
+                    "with SHA-256 before it can be loaded. Keep AURIXDE open while it downloads."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download") { _, _ -> downloadLocalBrain() }
+            .show()
+    }
+
+    private fun downloadLocalBrain() {
+        if (brainDownloadActive) return
+        val problem = GameBrainModelInstaller.compatibilityIssue(this)
+        if (problem != null) {
+            brainStatus.text = problem
+            Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
+            return
+        }
+        brainDownloadActive = true
+        brainStatus.text = "LOCAL BRAIN: STARTING DOWNLOAD..."
+        GameBrainModelInstaller.download(this, object : GameBrainModelInstaller.Listener {
+            override fun onProgress(downloadedBytes: Long, totalBytes: Long) {
+                val percent = ((downloadedBytes * 100L) / totalBytes).coerceIn(0L, 100L)
+                brainStatus.text =
+                    "DOWNLOADING GEMMA 4 E2B: $percent%  •  " +
+                        GameBrainModelInstaller.humanSize(downloadedBytes) + " / " +
+                        GameBrainModelInstaller.humanSize(totalBytes)
+            }
+
+            override fun onComplete(modelFile: java.io.File) {
+                brainDownloadActive = false
+                brainStatus.text = "LOCAL BRAIN: DOWNLOADED AND SHA-256 VERIFIED. Tap LOAD."
+                Toast.makeText(this@MainActivity, "Gemma 4 E2B downloaded and verified.", Toast.LENGTH_LONG).show()
+            }
+
+            override fun onError(message: String) {
+                brainDownloadActive = false
+                brainStatus.text = "DOWNLOAD PAUSED / ERROR: $message"
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            }
+        })
+    }
+
+    private fun loadLocalBrain() {
+        if (!GameBrainModelInstaller.isInstalled(this)) {
+            brainStatus.text = "LOCAL BRAIN: Download the model first."
+            Toast.makeText(this, "Download and verify Gemma 4 E2B first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        brainStatus.text = "LOCAL BRAIN: CHECKING MEMORY AND LOADING GEMMA 4 E2B..."
+        LocalGameBrain.warmUp(this) { success, message ->
+            brainStatus.text = if (success) "LOCAL BRAIN: LOADED AND READY — Gemma 4 E2B"
+                else "LOCAL BRAIN: NOT READY — $message"
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            renderStatus()
+        }
     }
 
     private fun approveLastDetectedGame() {
@@ -285,6 +392,9 @@ class MainActivity : Activity() {
             " completed  •  " + remaining + " remaining" else "Levels: waiting for visible level information"
         state.text = "Agent: " + prefs.getString("agent_state", "Enable Accessibility to detect games") +
             "\nScreen: " + prefs.getString("screen_capture_state", "Not started")
+        if (::brainStatus.isInitialized && !brainDownloadActive) {
+            brainStatus.text = localBrainStatusText()
+        }
     }
 
     private fun section(value: String) = label(value, 12f, Color.rgb(34, 211, 238), true)
