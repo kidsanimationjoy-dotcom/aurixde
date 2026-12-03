@@ -29,10 +29,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Extract Android source snapshot
-        run: tar -xzf source-snapshot/AURIXDE-Android-Source.tar.gz
-      - name: Verify source archive
-        run: tar -tzf source-snapshot/AURIXDE-Android-Source.tar.gz >/dev/null
+      - name: Reconstruct verified Android source archive
+        run: |
+          cat source-snapshot/verified/chunk*.b64 | base64 --decode > /tmp/AURIXDE-Android-Source.tar.gz
+          echo "47b24a1b3727f94ef9d11bd36b10045f2957ed339343b0e0d10422c891ca2765  /tmp/AURIXDE-Android-Source.tar.gz" | sha256sum --check
+          tar -tzf /tmp/AURIXDE-Android-Source.tar.gz >/dev/null
+          tar -xzf /tmp/AURIXDE-Android-Source.tar.gz
       - name: Build and test
         run: gradle -p AURIXDE assembleDebug testDebugUnitTest
       - name: Upload debug APK
