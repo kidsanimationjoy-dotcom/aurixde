@@ -183,12 +183,13 @@ class AutomationAccessibilityService : AccessibilityService() {
             ) { actions ->
                 onlineRequestInFlight = false
                 if (!prefs.getBoolean("auto_play", false)) return@requestVisionAction
+                val visionActions = actions.orEmpty()
                 when {
-                    actions == null || actions.isEmpty() ||
-                        actions.any { it.type == GameActionType.WAIT } -> {
+                    visionActions.isEmpty() ||
+                        visionActions.any { it.type == GameActionType.WAIT } -> {
                         prefs.edit().putString("agent_state", "Vision advisor waiting for a clear move").apply()
                     }
-                    actions.any { it.type == GameActionType.STOP } -> {
+                    visionActions.any { it.type == GameActionType.STOP } -> {
                         stopAutomation("Vision advisor detected a completed game or requested stop")
                     }
                     else -> {
@@ -198,9 +199,9 @@ class AutomationAccessibilityService : AccessibilityService() {
                             return@requestVisionAction
                         }
                         if (System.currentTimeMillis() - lastActionAt > ACTION_COOLDOWN_MS) {
-                            performVisionActions(actions, prefs)
+                            performVisionActions(visionActions, prefs)
                             lastActionAt = System.currentTimeMillis()
-                            prefs.edit().putString("last_action", actions.size.toString() + " pointer action(s)")
+                            prefs.edit().putString("last_action", visionActions.size.toString() + " pointer action(s)")
                                 .putString("agent_state", "Vision actions executed").apply()
                         }
                     }
