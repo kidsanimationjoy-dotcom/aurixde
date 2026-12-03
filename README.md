@@ -1,67 +1,82 @@
 # AURIXDE
 
-**Android game automation assistant — version 0.4.0 alpha**
+**Android game automation assistant — version 0.5.0 alpha**
 
-AURIXDE is a native Android app that watches a game the user opens, analyses accessible UI text and (with user approval) screenshots, and can issue validated touch actions. It includes a dashboard, stop conditions, level tracking, per-game pointer profiles and an optional vision-model connection.
+AURIXDE is a native Android app with an on-device vision-language game brain. It captures the foreground game with Android MediaProjection, reads visible UI text with ML Kit, asks Gemma 4 E2B to reason over the screenshot, then validates and dispatches a bounded touch plan through Android Accessibility.
 
-## Current Android project
+## Local game brain
 
-The maintained Android Studio project is in the `android/` directory.
+- Model: litert-community/gemma-4-E2B-it-litert-lm
+- File: gemma-4-E2B-it.litertlm
+- Runtime: Google LiteRT-LM Kotlin API 0.18.0
+- Model file size: 2,588,147,712 bytes (about 2.59 GB)
+- Model licence: Apache 2.0
+- Official SHA-256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c
 
-- Native dashboard with Start Autoplay, Stop Now, stop conditions and live status.
-- Foreground app identification. Apps marked as games by Android are recognised automatically; an app Android does not classify as a game must be explicitly approved by the user before AURIXDE sends actions.
-- User-approved MediaProjection with on-device ML Kit OCR and line coordinates for simple canvas buttons.
-- Level parsing for labels such as `Level 12`, `Stage 4` and `12 / 80`.
-- Stop conditions: at the game start screen, at a target level, when whole-game completion text is recognised, after a time limit (including while the game is not foregrounded), or manual stop.
-- Up to five independent touch paths can be sent to separate screen positions in one vision decision. Visible pointer markers are drawn at each path's actual screen position. Offline menu navigation can still cluster multi-touch around one button.
-- Per-game pointer profiles are remembered; a saved profile is used when the same game is detected again.
-- Offline navigation rules for clear Play, Start, Continue, Resume, Next and Retry controls.
-- Optional screenshot-based vision actions through an OpenAI-compatible HTTPS chat-completions endpoint. A vision-capable model may return a bounded tap, swipe, wait or stop action. The response is parsed and validated before the gesture is sent.
-- Screenshot sharing is **off by default**. It requires both an online endpoint/key and the separate screenshot-consent checkbox. Frames are stored in the app's private cache during capture and deleted when screen analysis stops.
-- API tokens are encrypted with Android Keystore.
-- Unit tests cover level parsing, whole-game versus level completion, action validation, pointer-safe coordinates and forbidden purchase/ad actions. CI also launches the dashboard in an Android emulator.
+The app downloads the model directly to private app storage, supports resuming an interrupted download, checks the exact file size and SHA-256 before accepting it, and loads it on a background thread. After the model is installed, vision inference runs locally; game screenshots are not sent to a cloud model by the local brain.
+
+The app checks for at least 8 GB physical RAM and approximately 4.1 GB available storage before offering the model download. It also checks available RAM again before model loading. Extended/virtual RAM is not counted as physical RAM.
+
+## Agent loop
+
+Each local decision uses a fresh screenshot and visible UI text. A prompt guides four stages:
+
+1. **Manager:** identify the objective, current game state, controls, obstacles and progress.
+2. **Reflector:** compare the current screenshot with the previous action and saved game notes; do not repeat a failed move blindly.
+3. **Executor:** return a bounded tap, swipe, wait or stop plan.
+4. **Notetaker:** retain short game-specific notes such as objectives, controls, successful moves and failed attempts.
+
+The app stores compact memory per game package. It supports up to five separate touch paths from one vision decision, with a visible marker at each path's screen position. The offline navigation fallback can still click explicit Play, Start, Continue, Resume, Next and Retry controls.
+
+## Other Android features
+
+- Native dashboard with Start Autoplay, Stop Now, status and progress.
+- Game detection using Android application category, with explicit user approval for games whose category is missing.
+- User-approved MediaProjection and on-device ML Kit OCR.
+- Level parsing for text such as Level 12, Stage 4 and 12 / 80.
+- Stop conditions: at the start screen, at a target level, when whole-game completion is recognised, after a time limit or manual stop.
+- Per-game pointer-count profiles.
+- Purchase, ad, subscription and payment terms are treated as blocked UI; unclear model decisions result in no action.
+- Optional online fallback remains disabled unless the user configures an HTTPS model endpoint and separately consents to screenshot sharing.
 
 ## Important limitations
 
-This is an **alpha, not a universal game-playing AI**. Offline mode handles visible navigation controls; it does not understand arbitrary real-time gameplay such as platform movement, aiming, racing, combat or complex puzzle solving. Vision mode can help with games that a configured vision model can interpret, but it depends on the selected provider/model, network latency and API usage limits. A vision model can still make mistakes; the coordinate and action validator limits what it can send but cannot guarantee that a gameplay decision is correct.
+This is an **alpha game-playing agent, not a guarantee that every game can be completed**. Gemma 4 E2B is a general vision-language model, not a game-specific reinforcement-learning model trained on every game's mechanics. It reasons about screenshots and adapts using short game-specific notes, but it can still misunderstand unfamiliar mechanics or make a poor move. Game-specific strategies, skill evaluation and verified completion for arbitrary games are not implemented.
 
-The optional vision mode needs the user to supply an HTTPS-compatible chat-completions endpoint, a vision-capable model name and an API key. The provider may charge for image inference. No key or paid service is bundled. Without this setup, AURIXDE only uses its offline text-navigation rules.
+On-device speed and memory use depend heavily on the phone's chipset and available RAM. Google's published Gemma 4 E2B benchmark is from a Samsung S26 Ultra; it is not a benchmark for a Tecno Spark 20. The model can run on CPU, but an older or mid-range phone may infer slowly, heat up or run out of memory when a game is also open. AURIXDE checks RAM before loading, but actual sustained performance must be established on the target phone.
 
-The multiple-pointer feature supports up to five simultaneous touch paths at independent coordinates when the configured vision model returns a multi-action plan. It is one AI agent controlling several touch points, not five separate AI brains. A saved pointer limit can be configured per game.
+For unattended sessions, the game must remain foregrounded and the phone display awake. Android may stop screen projection when the display is locked. Keep the phone plugged in and monitor temperature during long sessions. AURIXDE does not hide automation or bypass anti-cheat systems; only use it where automation is allowed.
 
-Android's app category metadata is not always accurate. AURIXDE will not send touches to an unclassified app until the user explicitly approves the last detected app as a game. Some games expose no useful text or controls, so OCR and Accessibility may not be sufficient. Game-specific strategies and user-trained action profiles are not implemented yet.
-
-For unattended sessions, the game must remain foregrounded and the phone display awake. Android may stop screen projection when the display is locked. AURIXDE cannot guarantee overnight play with the phone locked or guarantee successful completion in an arbitrary game. Keep the phone plugged in and monitor device temperature during long sessions.
-
-Use automation only in game modes where it is allowed. AURIXDE does not hide automation or bypass anti-cheat systems.
-
-## Build the Android app
+## Build
 
 Requirements:
 
 - Android Studio with JDK 17
 - Android SDK Platform 35
-- Gradle 8.9 (GitHub Actions configures this)
+- Gradle 8.9
+- Kotlin 2.4.21
+- Android Gradle Plugin 8.7.3
 
-Open the `android/` directory in Android Studio and build the app. The debug APK is generated at:
+Open the android/ directory in Android Studio. Build output: android/app/build/outputs/apk/debug/app-debug.apk
 
-    android/app/build/outputs/apk/debug/app-debug.apk
+The .litertlm model is deliberately not bundled in the APK; it is too large. Download it from the in-app Local Offline Game Brain section after installation. GitHub Actions builds the debug APK, runs JVM unit tests, uploads the artifact, and launches an Android emulator smoke test.
 
-GitHub Actions builds the module, runs JVM unit tests, launches an Android emulator smoke test and uploads the `aurixde-android-debug-apk` artifact. The APK is a debug build, not a Play Store release or signed production package.
+## First setup
 
-## First-use setup
+1. Install AURIXDE.
+2. Enable AURIXDE Game Control in Android Accessibility settings.
+3. Grant overlay permission for visible touch markers.
+4. Press Start Screen Analysis and accept Android's screen-capture prompt.
+5. In Local Offline Game Brain, download Gemma 4 E2B (2.59 GB). Use Wi-Fi if possible; keep AURIXDE open during the download.
+6. Tap Load / Check Local Brain and wait for the ready message.
+7. Choose a stop condition and pointer count, then press Start Autoplay.
+8. Open the game. If Android does not classify it as a game, return to AURIXDE and use Approve Last Detected App as a Game.
+9. Keep the game foregrounded and the display awake. Press Stop Now to end the session.
 
-1. Install AURIXDE and open it.
-2. Enable **AURIXDE Game Control** in Android Accessibility settings.
-3. Grant overlay permission if you want visible pointer markers.
-4. Press **Start Screen Analysis** and accept Android's screen-capture prompt. This is needed for games with canvas-only controls.
-5. Configure an HTTPS vision model endpoint and enable the separate screenshot-consent checkbox only if you want vision-based gameplay decisions. This is optional; offline mode still recognises supported text navigation buttons.
-6. Choose a stop condition and pointer count, then press **Start Autoplay**.
-7. Open a game. If Android does not classify it as a game, return to AURIXDE and use **Approve Last Detected App as a Game**.
-8. Keep the game foregrounded and the display awake. Press **Stop Now** to end the session; automatic stop conditions also stop screen capture and delete the cached frame.
+The first model download requires internet. Once the model is verified and installed, local screenshot reasoning works without an API key or cloud inference.
 
-Screen capture requires user approval each session. OCR runs on-device. Screenshot frames are sent to the configured provider only when the separate consent option is enabled.
+## Licence
 
-## License
+AURIXDE source code: MIT. See LICENSE.
 
-MIT. See LICENSE.
+Gemma 4 E2B model weights: Apache 2.0, distributed separately by LiteRT Community.
