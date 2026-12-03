@@ -45,6 +45,12 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK and run unit tests
         run: gradle -p android clean assembleDebug testDebugUnitTest --stacktrace
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurixde-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
       - name: Run Android emulator smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -53,9 +59,3 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: gradle -p android connectedDebugAndroidTest --stacktrace
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: aurixde-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
