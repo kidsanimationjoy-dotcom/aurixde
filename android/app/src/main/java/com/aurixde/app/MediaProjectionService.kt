@@ -241,6 +241,8 @@ class MediaProjectionService : Service() {
     }
 
     private fun clearCaptureState(message: String = "Screen analysis stopped") {
+        try { File(cacheDir, LATEST_FRAME_FILE).delete() } catch (_: Exception) { }
+        try { File(cacheDir, "$LATEST_FRAME_FILE.tmp").delete() } catch (_: Exception) { }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("screen_capture_active", false)
             .putString("screen_capture_state", message)
