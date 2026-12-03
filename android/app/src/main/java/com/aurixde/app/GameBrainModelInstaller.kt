@@ -194,7 +194,7 @@ object GameBrainModelInstaller {
                 digest.update(buffer, 0, read)
             }
         }
-        val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+        val actualHash = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         if (!actualHash.equals(MODEL_SHA256, ignoreCase = true)) {
             partial.delete()
             marker.delete()
