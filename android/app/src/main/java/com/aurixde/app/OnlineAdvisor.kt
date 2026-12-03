@@ -66,7 +66,8 @@ fun requestVisionAction(
     context: Context,
     game: String,
     visibleText: String,
-    callback: (PlannedGameAction?) -> Unit
+    pointerLimit: Int,
+    callback: (List<PlannedGameAction>?) -> Unit
 ) {
     val prefs = context.getSharedPreferences("aurixde", Context.MODE_PRIVATE)
     val endpoint = prefs.getString("online_endpoint", "")?.trim().orEmpty()
@@ -86,8 +87,9 @@ fun requestVisionAction(
         return
     }
 
+    val maxPointers = pointerLimit.coerceIn(1, 5)
     thread(name = "aurixde-vision-advisor") {
-        var answer: PlannedGameAction? = null
+        var answer: List<PlannedGameAction>? = null
         var conn: HttpURLConnection? = null
         try {
             val encoded = Base64.encodeToString(frame.readBytes(), Base64.NO_WRAP)
@@ -103,12 +105,15 @@ fun requestVisionAction(
 
             val instruction = """
                 You are a cautious visual game assistant. Inspect the supplied game screenshot and OCR text.
-                Reply with exactly one JSON object, no markdown:
+                Reply with exactly one JSON object, no markdown. For one pointer use:
                 {"action":"tap","x":0.5,"y":0.5,"duration_ms":120}
                 or {"action":"swipe","x":0.5,"y":0.8,"end_x":0.5,"end_y":0.2,"duration_ms":350}
-                or {"action":"wait"} or {"action":"stop"}.
+                For multiple independent pointers use:
+                {"actions":[{"action":"tap","x":0.2,"y":0.4},{"action":"swipe","x":0.8,"y":0.8,"end_x":0.8,"end_y":0.3}]}
+                You may return at most $maxPointers independent actions, one per simultaneous touch pointer.
+                If the right move is unclear, return {"action":"wait"}; if the game is finished, return {"action":"stop"}.
                 Coordinates are normalised from 0.0 to 1.0 relative to the full screen.
-                Choose only an obvious, low-risk gameplay action. If the right move is unclear, wait.
+                Choose only obvious, low-risk gameplay actions.
                 Never interact with purchases, shops, adverts, subscriptions, payment, account, privacy,
                 permission, external-link, chat or social UI. Do not change game or device settings.
                 Do not claim a level is complete unless the screen clearly shows it.
@@ -137,7 +142,7 @@ fun requestVisionAction(
                 val raw = JSONObject(response).optJSONArray("choices")
                     ?.optJSONObject(0)?.optJSONObject("message")
                     ?.optString("content").orEmpty().trim()
-                answer = GameActionParser.parse(raw)
+                answer = GameActionParser.parseAll(raw, maxPointers)
             }
         } catch (_: Exception) {
             answer = null
