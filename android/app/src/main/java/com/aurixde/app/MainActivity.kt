@@ -1,6 +1,7 @@
 package com.aurixde.app
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -81,7 +82,7 @@ class MainActivity : Activity() {
         duration = edit("Session minutes (default 30)", "30", InputType.TYPE_CLASS_NUMBER)
         root.addView(duration)
         root.addView(space(12))
-        root.addView(section("VIRTUAL CURSORS"))
+        root.addView(section("MULTI-TOUCH POINTERS"))
         cursorValue = label("Active touch pointers: 1", 13f, Color.WHITE, true)
         root.addView(cursorValue)
         cursorCount = SeekBar(this).apply {
@@ -96,7 +97,7 @@ class MainActivity : Activity() {
             })
         }
         root.addView(cursorCount)
-        root.addView(label("Up to five simultaneous pointer paths can be requested. Device and game support may limit them.", 11f, Color.GRAY, false))
+        root.addView(label("The markers follow AURIXDE taps. Multiple pointers create simultaneous touches around the same recognised control; they are not separate independent game agents. Device and game support may limit them.", 11f, Color.GRAY, false))
         root.addView(space(12))
         root.addView(section("PERMISSIONS & SCREEN ANALYSIS"))
         root.addView(button("ENABLE ACCESSIBILITY CONTROL", Color.rgb(31, 48, 70)) {
@@ -120,6 +121,11 @@ class MainActivity : Activity() {
     }
 
     private fun startAutomation() {
+        if (!isAccessibilityServiceEnabled()) {
+            Toast.makeText(this, "Enable AURIXDE Game Control before starting autoplay.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
         val mode = when (stopMode.selectedItemPosition) {
             0 -> "AT_START"
             1 -> "TARGET_LEVEL"
@@ -134,12 +140,30 @@ class MainActivity : Activity() {
             .putLong("started_at", System.currentTimeMillis())
             .putString("stop_mode", mode).putInt("target_level", level)
             .putLong("duration_minutes", minutes).putInt("cursor_count", count)
-            .putString("agent_state", "Armed — open a supported game").apply()
+            .putInt("current_level", 0).putInt("levels_completed", 0).putInt("levels_total", 0)
+            .putString("current_game", "waiting for a game")
+            .putString("last_action", "")
+            .putString("agent_state", "Armed — open a game that Android classifies as a game").apply()
         if (Settings.canDrawOverlays(this)) startService(
             Intent(this, CursorOverlayService::class.java).putExtra(CursorOverlayService.EXTRA_COUNT, count)
         )
-        Toast.makeText(this, "AURIXDE armed. Open a supported game.", Toast.LENGTH_LONG).show()
+        Toast.makeText(
+            this,
+            if (prefs.getBoolean("screen_capture_active", false))
+                "AURIXDE armed. Open a supported game."
+            else "AURIXDE armed. Enable Screen Analysis for games with canvas-only buttons.",
+            Toast.LENGTH_LONG
+        ).show()
         renderStatus()
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(this, AutomationAccessibilityService::class.java)
+        return enabled.split(':').mapNotNull { ComponentName.unflattenFromString(it) }
+            .any { it == expected }
     }
 
     private fun stopAutomation() {
