@@ -3,18 +3,25 @@ package com.aurixde.app
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONArray
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * Conservative foreground-game agent. It identifies the active game, reads visible labels,
- * tracks visible level counters, honours stop rules and only clicks recognised navigation UI.
- * It does not invent game moves when no safe, supported action is exposed.
+ * Conservative foreground-game agent.
+ *
+ * It acts only while the user has armed autoplay and the foreground package is
+ * categorised by Android as a game. It can navigate explicit accessible controls
+ * and OCR-recognised canvas buttons; it does not invent real-time game moves.
  */
 class AutomationAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -26,6 +33,8 @@ class AutomationAccessibilityService : AccessibilityService() {
             handler.postDelayed(this, 900L)
         }
     }
+
+    private data class OcrAction(val label: String, val bounds: Rect)
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -56,42 +65,58 @@ class AutomationAccessibilityService : AccessibilityService() {
         val activePackage = root.packageName?.toString() ?: return
         if (activePackage == packageName) return
 
+        val appInfo = try {
+            packageManager.getApplicationInfo(activePackage, 0)
+        } catch (_: Exception) { null }
         val gameName = try {
-            packageManager.getApplicationLabel(packageManager.getApplicationInfo(activePackage, 0)).toString()
+            if (appInfo != null) packageManager.getApplicationLabel(appInfo).toString()
+            else activePackage
         } catch (_: Exception) { activePackage }
+
+        // Never click in browsers, launchers, payment apps or other unrelated apps.
+        if (appInfo == null || appInfo.category != ApplicationInfo.CATEGORY_GAME) {
+            prefs.edit().putString("current_game", gameName)
+                .putString("current_package", activePackage)
+                .putString("agent_state", "Foreground app is not marked as a game — no actions sent")
+                .apply()
+            return
+        }
+
         prefs.edit().putString("current_game", gameName)
             .putString("current_package", activePackage)
             .putString("agent_state", "Analysing " + gameName).apply()
 
         val labels = ArrayList<String>()
         collectLabels(root, labels, 0)
-        val screenText = prefs.getString("screen_text", "").orEmpty()
+        val now = System.currentTimeMillis()
+        val freshOcr = prefs.getBoolean("screen_capture_active", false) &&
+            now - prefs.getLong("last_frame_ms", 0L) < 8_000L
+        val screenText = if (freshOcr) prefs.getString("screen_text", "").orEmpty() else ""
         val combined = (labels.joinToString(" ") + " " + screenText).take(12000)
-        val levelMatch = LEVEL_REGEX.find(combined)
-        val currentLevel = levelMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
-            ?: levelMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
-        val totalMatch = TOTAL_REGEX.find(combined)
-        val total = totalMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
+
+        val currentLevel = GameTextParser.currentLevel(combined)
+        val total = GameTextParser.totalLevels(combined)
         if (currentLevel != null) {
             prefs.edit().putInt("current_level", currentLevel)
                 .putInt("levels_completed", (currentLevel - 1).coerceAtLeast(0)).apply()
         }
         if (total != null) prefs.edit().putInt("levels_total", total).apply()
 
-        val lower = combined.lowercase(Locale.ROOT)
         val mode = prefs.getString("stop_mode", "GAME_COMPLETE").orEmpty()
         val target = prefs.getInt("target_level", 1)
         val reason = when {
-            mode == "AT_START" && hasAny(lower, listOf("tap to start", "start game", "play")) ->
+            mode == "AT_START" &&
+                (GameTextParser.isAtStartScreen(combined) ||
+                    findNodeByExactLabel(root, "play") != null ||
+                    findOcrAction(prefs, "play") != null) ->
                 "Stopped at the game start screen"
             mode == "TARGET_LEVEL" && currentLevel != null && currentLevel >= target ->
                 "Reached target level " + target
-            mode == "GAME_COMPLETE" && hasAny(lower, listOf(
-                "level complete", "level completed", "you win", "victory",
-                "congratulations", "game completed", "all levels complete"
-            )) -> "Game completion detected"
-            mode == "TIMER" && System.currentTimeMillis() - prefs.getLong("started_at", 0L) >=
-                prefs.getLong("duration_minutes", 30L) * 60_000L -> "Session timer finished"
+            mode == "GAME_COMPLETE" && GameTextParser.isGameComplete(combined) ->
+                "Game completion detected"
+            mode == "TIMER" && now - prefs.getLong("started_at", 0L) >=
+                prefs.getLong("duration_minutes", 30L) * 60_000L ->
+                "Session timer finished"
             else -> null
         }
         if (reason != null) {
@@ -99,19 +124,32 @@ class AutomationAccessibilityService : AccessibilityService() {
             return
         }
 
-        val candidate = findSafeAction(root, lower)
-        if (candidate != null && System.currentTimeMillis() - lastActionAt > 1800L) {
+        val candidate = findSafeAction(root, combined)
+        if (candidate != null && now - lastActionAt > ACTION_COOLDOWN_MS) {
             performNodeAction(candidate)
-            lastActionAt = System.currentTimeMillis()
-            prefs.edit().putString("last_action", candidate.text?.toString().orEmpty())
-                .putString("agent_state", "Recognised action: " + candidate.text).apply()
+            lastActionAt = now
+            prefs.edit().putString("last_action", candidate.text?.toString()
+                ?: candidate.contentDescription?.toString().orEmpty())
+                .putString("agent_state", "Recognised game control activated").apply()
             return
         }
 
+        // OCR-only fallback supports simple buttons drawn inside non-accessible game canvases.
+        if (freshOcr && now - lastActionAt > ACTION_COOLDOWN_MS) {
+            val ocrAction = findOcrSafeAction(prefs, combined)
+            if (ocrAction != null) {
+                performOcrAction(ocrAction, prefs.getInt("cursor_count", 1).coerceIn(1, 5))
+                lastActionAt = now
+                prefs.edit().putString("last_action", ocrAction.label)
+                    .putString("agent_state", "OCR recognised and activated: " + ocrAction.label).apply()
+                return
+            }
+        }
+
         if (prefs.getBoolean("online_enabled", false) &&
-            System.currentTimeMillis() - lastOnlineAt > 15_000L && combined.isNotBlank()
+            now - lastOnlineAt > 15_000L && combined.isNotBlank()
         ) {
-            lastOnlineAt = System.currentTimeMillis()
+            lastOnlineAt = now
             OnlineAdvisor.requestAction(this, gameName, combined) { action ->
                 if (!prefs.getBoolean("auto_play", false)) return@requestAction
                 if (action == "STOP") {
@@ -119,7 +157,7 @@ class AutomationAccessibilityService : AccessibilityService() {
                 } else if (action != null && action != "WAIT") {
                     val freshRoot = rootInActiveWindow ?: return@requestAction
                     val freshNode = findActionByToken(freshRoot, action)
-                    if (freshNode != null && System.currentTimeMillis() - lastActionAt > 1800L) {
+                    if (freshNode != null && System.currentTimeMillis() - lastActionAt > ACTION_COOLDOWN_MS) {
                         performNodeAction(freshNode)
                         lastActionAt = System.currentTimeMillis()
                         prefs.edit().putString("last_action", action)
@@ -128,7 +166,9 @@ class AutomationAccessibilityService : AccessibilityService() {
                 }
             }
         } else if (candidate == null) {
-            prefs.edit().putString("agent_state", "No supported action found — waiting, not guessing").apply()
+            val state = if (freshOcr) "No supported move found — waiting, not guessing"
+                else "Waiting for a supported move; enable Screen Analysis for canvas buttons"
+            prefs.edit().putString("agent_state", state).apply()
         }
     }
 
@@ -139,18 +179,14 @@ class AutomationAccessibilityService : AccessibilityService() {
         for (i in 0 until node.childCount) {
             val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
             collectLabels(child, output, depth + 1)
+            try { child.recycle() } catch (_: Exception) { }
         }
     }
 
     private fun findSafeAction(root: AccessibilityNodeInfo, combined: String): AccessibilityNodeInfo? {
-        val preferred = when {
-            hasAny(combined, listOf("level complete", "you win", "victory", "congratulations")) ->
-                listOf("next level", "next", "continue")
-            hasAny(combined, listOf("game over", "try again", "failed")) ->
-                listOf("retry", "try again")
-            else -> listOf("continue", "resume", "play", "start game", "start", "next level", "next")
+        for (label in GameTextParser.preferredNavigationActions(combined)) {
+            findNodeByExactLabel(root, label)?.let { return it }
         }
-        for (label in preferred) findNodeByExactLabel(root, label)?.let { return it }
         return null
     }
 
@@ -167,50 +203,85 @@ class AutomationAccessibilityService : AccessibilityService() {
     }
 
     private fun findNodeByExactLabel(node: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
-        val value = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty()
-            .trim().lowercase(Locale.ROOT)
-        val forbidden = listOf("buy", "purchase", "shop", "premium", "watch ad", "remove ads", "subscribe")
-        if (forbidden.any { value.contains(it) }) return null
-        if (value == label && (node.isClickable || node.parent?.isClickable == true)) return node
+        val raw = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty()
+        if (GameTextParser.isForbiddenAction(raw)) return null
+        val value = GameTextParser.normalizeLabel(raw)
+        if (value == GameTextParser.normalizeLabel(label) &&
+            (node.isClickable || node.parent?.isClickable == true)) return node
         for (i in 0 until node.childCount) {
             val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
             val found = findNodeByExactLabel(child, label)
             if (found != null) return found
+            try { child.recycle() } catch (_: Exception) { }
+        }
+        return null
+    }
+
+    private fun findOcrSafeAction(prefs: android.content.SharedPreferences, combined: String): OcrAction? {
+        val rawItems = prefs.getString("ocr_items_json", "[]") ?: "[]"
+        val items = try { JSONArray(rawItems) } catch (_: Exception) { JSONArray() }
+        val preferred = GameTextParser.preferredNavigationActions(combined)
+        for (label in preferred) {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val rawText = item.optString("text")
+                if (GameTextParser.isForbiddenAction(rawText)) continue
+                if (GameTextParser.normalizeLabel(rawText) != GameTextParser.normalizeLabel(label)) continue
+                val left = item.optInt("left", -1)
+                val top = item.optInt("top", -1)
+                val right = item.optInt("right", -1)
+                val bottom = item.optInt("bottom", -1)
+                val bounds = Rect(left, top, right, bottom)
+                if (!bounds.isEmpty) return OcrAction(label, bounds)
+            }
         }
         return null
     }
 
     private fun performNodeAction(node: AccessibilityNodeInfo) {
         val count = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("cursor_count", 1).coerceIn(1, 5)
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
         if (count == 1) {
             var current: AccessibilityNodeInfo? = node
             while (current != null) {
-                if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    showCursorHud(bounds.centerX(), bounds.centerY(), count)
+                    return
+                }
                 current = current.parent
             }
         }
-        val bounds = Rect()
-        node.getBoundsInScreen(bounds)
-        if (bounds.isEmpty) return
-        dispatchMultiPointerTap(bounds, count)
+        if (!bounds.isEmpty) dispatchMultiPointerTap(bounds, count)
+    }
+
+    private fun performOcrAction(action: OcrAction, count: Int) {
+        dispatchMultiPointerTap(action.bounds, count)
     }
 
     private fun dispatchMultiPointerTap(bounds: Rect, count: Int) {
+        val safeCount = count.coerceIn(1, 5)
         val x = bounds.centerX().toFloat()
         val y = bounds.centerY().toFloat()
+        val radius = (min(bounds.width(), bounds.height()) * 0.20f).coerceIn(2f, 16f)
         val builder = GestureDescription.Builder()
-        val radius = 3.5f
-        for (i in 0 until count.coerceIn(1, 5)) {
-            val angle = Math.PI * 2.0 * i / count.coerceAtLeast(1)
-            val px = x + kotlin.math.cos(angle).toFloat() * radius
-            val py = y + kotlin.math.sin(angle).toFloat() * radius
+        for (i in 0 until safeCount) {
+            val angle = Math.PI * 2.0 * i / safeCount
+            val px = if (safeCount == 1) x else x + cos(angle).toFloat() * radius
+            val py = if (safeCount == 1) y else y + sin(angle).toFloat() * radius
             val path = Path().apply { moveTo(px, py); lineTo(px + 0.5f, py + 0.5f) }
             builder.addStroke(GestureDescription.StrokeDescription(path, 0L, 90L))
         }
         dispatchGesture(builder.build(), null, null)
+        showCursorHud(x.toInt(), y.toInt(), safeCount)
+    }
+
+    private fun showCursorHud(x: Int, y: Int, count: Int) {
         try {
             startService(Intent(this, CursorOverlayService::class.java)
-                .putExtra(CursorOverlayService.EXTRA_COUNT, count))
+                .putExtra(CursorOverlayService.EXTRA_COUNT, count)
+                .putExtra(CursorOverlayService.EXTRA_X, x)
+                .putExtra(CursorOverlayService.EXTRA_Y, y))
         } catch (_: Exception) { }
     }
 
@@ -223,11 +294,8 @@ class AutomationAccessibilityService : AccessibilityService() {
         } catch (_: Exception) { }
     }
 
-    private fun hasAny(text: String, phrases: List<String>): Boolean = phrases.any { text.contains(it) }
-
     companion object {
         private const val PREFS = "aurixde"
-        private val LEVEL_REGEX = Regex("(?i)\\b(?:level|stage)\\s*[:#-]?\\s*(\\d+)\\b")
-        private val TOTAL_REGEX = Regex("(?i)\\b(\\d+)\\s*/\\s*(\\d+)\\b")
+        private const val ACTION_COOLDOWN_MS = 1_800L
     }
 }
