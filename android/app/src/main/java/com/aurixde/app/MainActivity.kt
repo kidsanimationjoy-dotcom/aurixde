@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
         root.addView(label("AURIXDE", 30f, Color.WHITE, true))
-        root.addView(label("AUTONOMOUS ANDROID GAME AGENT", 11f, Color.rgb(34, 211, 238), true))
+        root.addView(label("VISION-ASSISTED ANDROID GAME AUTOMATION", 11f, Color.rgb(34, 211, 238), true))
         root.addView(space(18))
         status = label("SYSTEM READY", 15f, Color.rgb(34, 211, 238), true)
         root.addView(panel(status))
@@ -150,7 +150,7 @@ class MainActivity : Activity() {
         root.addView(label("Offline mode recognises supported text buttons. Optional vision mode can inspect screenshots and suggest bounded taps/swipes through your configured HTTPS model. Screenshot sharing requires separate consent.", 11f, Color.GRAY, false))
         root.addView(button("CONFIGURE ONLINE AI", Color.rgb(31, 48, 70)) { showOnlineSettings() })
         root.addView(space(18))
-        root.addView(label("AURIXDE does not guess unknown game mechanics. It recognises supported navigation actions and waits when no safe move is visible. Keep the game foregrounded and the display awake.", 11f, Color.rgb(150, 165, 185), false))
+        root.addView(label("Offline mode handles supported menu controls. Optional vision mode can issue up to five independent touch paths, but waits when the next move is unclear. Keep the game foregrounded and the display awake.", 11f, Color.rgb(150, 165, 185), false))
     }
 
     private fun startAutomation() {
