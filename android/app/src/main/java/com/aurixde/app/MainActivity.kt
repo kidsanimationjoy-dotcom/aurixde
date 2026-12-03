@@ -44,6 +44,21 @@ class MainActivity : Activity() {
         handler.post(refresh)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::cursorCount.isInitialized) {
+            val gamePackage = prefs.getString("current_package", "").orEmpty()
+            val gameName = prefs.getString("current_game", "").orEmpty()
+            val defaultCount = prefs.getInt("default_cursor_count", 1).coerceIn(1, 5)
+            val savedCount = if (gamePackage.isNotBlank() && gameName != "waiting for a game")
+                prefs.getInt("cursor_profile_" + gamePackage, defaultCount).coerceIn(1, 5)
+            else defaultCount
+            cursorCount.progress = savedCount - 1
+            cursorValue.text = "Active touch pointers: " + savedCount
+        }
+        if (::status.isInitialized) renderStatus()
+    }
+
     private fun buildDashboard() {
         val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(8, 13, 22)) }
         val root = LinearLayout(this).apply {
@@ -83,7 +98,10 @@ class MainActivity : Activity() {
         root.addView(duration)
         root.addView(space(12))
         root.addView(section("MULTI-TOUCH POINTERS"))
-        cursorValue = label("Active touch pointers: 1", 13f, Color.WHITE, true)
+        cursorValue = label(
+            "Active touch pointers: " + prefs.getInt("default_cursor_count", 1).coerceIn(1, 5),
+            13f, Color.WHITE, true
+        )
         root.addView(cursorValue)
         cursorCount = SeekBar(this).apply {
             max = 4
