@@ -1,0 +1,251 @@
+package com.aurixde.app
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.InputType
+import android.view.View
+import android.widget.*
+
+class MainActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("aurixde", Context.MODE_PRIVATE) }
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var status: TextView
+    private lateinit var game: TextView
+    private lateinit var progress: TextView
+    private lateinit var state: TextView
+    private lateinit var stopMode: Spinner
+    private lateinit var targetLevel: EditText
+    private lateinit var duration: EditText
+    private lateinit var cursorCount: SeekBar
+    private lateinit var cursorValue: TextView
+
+    private val refresh = object : Runnable {
+        override fun run() { renderStatus(); handler.postDelayed(this, 1000L) }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(8, 13, 22)
+        window.navigationBarColor = Color.rgb(8, 13, 22)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 91)
+        buildDashboard()
+        handler.post(refresh)
+    }
+
+    private fun buildDashboard() {
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(8, 13, 22)) }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(22), dp(20), dp(28))
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+        root.addView(label("AURIXDE", 30f, Color.WHITE, true))
+        root.addView(label("AUTONOMOUS ANDROID GAME AGENT", 11f, Color.rgb(34, 211, 238), true))
+        root.addView(space(18))
+        status = label("SYSTEM READY", 15f, Color.rgb(34, 211, 238), true)
+        root.addView(panel(status))
+        game = label("Detected game: waiting for a game", 15f, Color.WHITE, true)
+        root.addView(panel(game))
+        progress = label("Levels: waiting for visible level information", 14f, Color.LTGRAY, false)
+        root.addView(panel(progress))
+        state = label("Agent: enable Accessibility to detect games", 13f, Color.rgb(175, 190, 210), false)
+        root.addView(panel(state))
+        root.addView(space(18))
+        root.addView(section("AUTOMATION"))
+        root.addView(button("START AUTOPLAY", Color.rgb(8, 145, 178)) { startAutomation() })
+        root.addView(button("STOP NOW", Color.rgb(190, 54, 65)) { stopAutomation() })
+        root.addView(space(12))
+        root.addView(section("STOP CONDITIONS"))
+        stopMode = Spinner(this)
+        val modes = listOf(
+            "Stop at the game start screen", "Stop at a selected level",
+            "Stop when the game is complete", "Stop after a time limit", "Manual stop only"
+        )
+        stopMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
+        stopMode.setSelection(2)
+        root.addView(stopMode)
+        targetLevel = edit("Target level (default 10)", "10", InputType.TYPE_CLASS_NUMBER)
+        root.addView(targetLevel)
+        duration = edit("Session minutes (default 30)", "30", InputType.TYPE_CLASS_NUMBER)
+        root.addView(duration)
+        root.addView(space(12))
+        root.addView(section("VIRTUAL CURSORS"))
+        cursorValue = label("Active touch pointers: 1", 13f, Color.WHITE, true)
+        root.addView(cursorValue)
+        cursorCount = SeekBar(this).apply {
+            max = 4
+            progress = 0
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                    cursorValue.text = "Active touch pointers: " + (value + 1)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        root.addView(cursorCount)
+        root.addView(label("Up to five simultaneous pointer paths can be requested. Device and game support may limit them.", 11f, Color.GRAY, false))
+        root.addView(space(12))
+        root.addView(section("PERMISSIONS & SCREEN ANALYSIS"))
+        root.addView(button("ENABLE ACCESSIBILITY CONTROL", Color.rgb(31, 48, 70)) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        root.addView(button("ALLOW VIRTUAL CURSOR OVERLAY", Color.rgb(31, 48, 70)) {
+            if (!Settings.canDrawOverlays(this)) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+            } else Toast.makeText(this, "Overlay permission already enabled", Toast.LENGTH_SHORT).show()
+        })
+        root.addView(button("START SCREEN ANALYSIS", Color.rgb(31, 48, 70)) { requestScreenCapture() })
+        root.addView(button("STOP SCREEN ANALYSIS", Color.rgb(31, 48, 70)) {
+            startService(Intent(this, MediaProjectionService::class.java).setAction(MediaProjectionService.ACTION_STOP))
+        })
+        root.addView(space(12))
+        root.addView(section("OPTIONAL ONLINE AI"))
+        root.addView(label("Offline mode uses local screen text and safe UI rules. Online advice is optional and sends visible text only to your configured HTTPS endpoint.", 11f, Color.GRAY, false))
+        root.addView(button("CONFIGURE ONLINE AI", Color.rgb(31, 48, 70)) { showOnlineSettings() })
+        root.addView(space(18))
+        root.addView(label("AURIXDE does not guess unknown game mechanics. It recognises supported navigation actions and waits when no safe move is visible. Keep the game foregrounded and the display awake.", 11f, Color.rgb(150, 165, 185), false))
+    }
+
+    private fun startAutomation() {
+        val mode = when (stopMode.selectedItemPosition) {
+            0 -> "AT_START"
+            1 -> "TARGET_LEVEL"
+            2 -> "GAME_COMPLETE"
+            3 -> "TIMER"
+            else -> "MANUAL"
+        }
+        val level = targetLevel.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 10
+        val minutes = duration.text.toString().toLongOrNull()?.coerceIn(1, 720) ?: 30L
+        val count = cursorCount.progress + 1
+        prefs.edit().putBoolean("auto_play", true)
+            .putLong("started_at", System.currentTimeMillis())
+            .putString("stop_mode", mode).putInt("target_level", level)
+            .putLong("duration_minutes", minutes).putInt("cursor_count", count)
+            .putString("agent_state", "Armed — open a supported game").apply()
+        if (Settings.canDrawOverlays(this)) startService(
+            Intent(this, CursorOverlayService::class.java).putExtra(CursorOverlayService.EXTRA_COUNT, count)
+        )
+        Toast.makeText(this, "AURIXDE armed. Open a supported game.", Toast.LENGTH_LONG).show()
+        renderStatus()
+    }
+
+    private fun stopAutomation() {
+        prefs.edit().putBoolean("auto_play", false).putString("agent_state", "Stopped by user").apply()
+        startService(Intent(this, CursorOverlayService::class.java).setAction(CursorOverlayService.ACTION_HIDE))
+        startService(Intent(this, MediaProjectionService::class.java).setAction(MediaProjectionService.ACTION_STOP))
+        renderStatus()
+    }
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION")
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+    }
+
+    @Deprecated("Uses activity result callback for broad Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CAPTURE && resultCode == RESULT_OK && data != null) {
+            val service = Intent(this, MediaProjectionService::class.java)
+                .setAction(MediaProjectionService.ACTION_START)
+                .putExtra(MediaProjectionService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(MediaProjectionService.EXTRA_RESULT_DATA, data)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+        }
+    }
+
+    private fun showOnlineSettings() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
+        val endpoint = EditText(this).apply {
+            hint = "HTTPS endpoint, e.g. https://host/v1"; setSingleLine(true)
+            setText(prefs.getString("online_endpoint", ""))
+        }
+        val model = EditText(this).apply {
+            hint = "Model name"; setSingleLine(true); setText(prefs.getString("online_model", ""))
+        }
+        val token = EditText(this).apply {
+            hint = "API key — encrypted on this device"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        box.addView(endpoint); box.addView(model); box.addView(token)
+        android.app.AlertDialog.Builder(this).setTitle("Online AI settings")
+            .setMessage("Online AI stays off until you enter your own HTTPS endpoint and key. No key is bundled.")
+            .setView(box).setNegativeButton("Cancel", null)
+            .setNeutralButton("Disable") { _, _ ->
+                prefs.edit().putBoolean("online_enabled", false).apply()
+                SecretStore.put(this, "")
+            }.setPositiveButton("Save") { _, _ ->
+                val url = endpoint.text.toString().trim()
+                val modelName = model.text.toString().trim()
+                val key = token.text.toString().trim().ifBlank { SecretStore.get(this) }
+                if (token.text.isNotBlank()) SecretStore.put(this, key)
+                val enabled = url.startsWith("https://", true) && modelName.isNotBlank() && key.isNotBlank()
+                prefs.edit().putString("online_endpoint", url).putString("online_model", modelName)
+                    .putBoolean("online_enabled", enabled).apply()
+                Toast.makeText(this, if (enabled) "Online AI enabled" else "Check the HTTPS endpoint, model and key", Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
+    private fun renderStatus() {
+        val running = prefs.getBoolean("auto_play", false)
+        status.text = if (running) "AUTOPLAY ARMED" else "SYSTEM READY / STOPPED"
+        game.text = "Detected game: " + prefs.getString("current_game", "waiting for a game")
+        val completed = prefs.getInt("levels_completed", 0)
+        val current = prefs.getInt("current_level", 0)
+        val total = prefs.getInt("levels_total", 0)
+        val remaining = if (total > 0) (total - completed).coerceAtLeast(0).toString() else "unknown"
+        progress.text = if (current > 0) "Level " + current + "  •  " + completed +
+            " completed  •  " + remaining + " remaining" else "Levels: waiting for visible level information"
+        state.text = "Agent: " + prefs.getString("agent_state", "Enable Accessibility to detect games") +
+            "\nScreen: " + prefs.getString("screen_capture_state", "Not started")
+    }
+
+    private fun section(value: String) = label(value, 12f, Color.rgb(34, 211, 238), true)
+        .apply { setPadding(0, dp(4), 0, dp(8)) }
+
+    private fun label(value: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(color); setPadding(0, dp(5), 0, dp(5))
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    private fun panel(child: View): View {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(9), dp(14), dp(9))
+            setBackgroundColor(Color.rgb(18, 29, 45)); addView(child)
+        }
+        wrapper.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        return wrapper
+    }
+
+    private fun button(value: String, color: Int, action: () -> Unit) = Button(this).apply {
+        text = value; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(color)
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    }
+
+    private fun edit(hintText: String, value: String, type: Int) = EditText(this).apply {
+        hint = hintText; setText(value); inputType = type; setSingleLine(true)
+        setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+    }
+
+    private fun space(value: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(value)) }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() { handler.removeCallbacks(refresh); super.onDestroy() }
+
+    companion object { private const val REQUEST_CAPTURE = 77 }
+}
