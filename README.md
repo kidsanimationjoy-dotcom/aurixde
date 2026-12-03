@@ -70,12 +70,11 @@ The .litertlm model is deliberately not bundled in the APK; it is too large. Dow
 1. Install AURIXDE.
 2. Enable AURIXDE Game Control in Android Accessibility settings.
 3. Grant overlay permission for visible touch markers.
-4. Press Start Screen Analysis and accept Android's screen-capture prompt.
-5. Start Screen Analysis and accept Android's capture prompt. This enables OCR and screenshot capture.
-6. Choose a stop condition and pointer count, then press Start Autoplay. Basic mode can navigate supported accessible controls without downloading Gemma.
-7. Open the game. If Android does not classify it as a game, return to AURIXDE and use Approve Last Detected App as a Game.
-8. For full screenshot-based visual AI, download Gemma 4 E2B (2.59 GB) in Local Offline Game Brain, then tap Load / Check Local Brain. Use Wi-Fi and keep AURIXDE open during download.
-9. Keep the game foregrounded and the display awake. Press Stop Now to end the session.
+4. Start Screen Analysis and accept Android's screen-capture prompt. This enables OCR and screenshot capture.
+5. Choose a stop condition and pointer count, then press Start Autoplay. Basic mode can navigate supported accessible controls without downloading Gemma.
+6. Open the game. If Android does not classify it as a game, return to AURIXDE and use Approve Last Detected App as a Game.
+7. For full screenshot-based visual AI, download Gemma 4 E2B (2.59 GB) in Local Offline Game Brain, then tap Load / Check Local Brain. Use Wi-Fi and keep AURIXDE open during download.
+8. Keep the game foregrounded and the display awake. Press Stop Now to end the session.
 
 The first model download requires internet. Once the model is verified and installed, local screenshot reasoning works without an API key or cloud inference.
 
