@@ -134,11 +134,11 @@ object LocalGameBrain {
         You are AURIXDE, a cautious autonomous game-playing agent. You can inspect the supplied
         screenshot and visible text. You must decide a useful next move in the GAME itself.
 
-        GAME: \${gameName.take(100)}
+        GAME: ${gameName.take(100)}
         MAXIMUM SIMULTANEOUS POINTERS: $pointerLimit
-        ACCESSIBILITY/OCR TEXT: \${visibleText.take(5000)}
-        YOUR SAVED GAME MEMORY: \${previousMemory.take(1400).ifBlank { "No prior game memory yet." }}
-        PREVIOUS ACTION: \${previousAction.take(160)}
+        ACCESSIBILITY/OCR TEXT: ${visibleText.take(5000)}
+        YOUR SAVED GAME MEMORY: ${previousMemory.take(1400).ifBlank { "No prior game memory yet." }}
+        PREVIOUS ACTION: ${previousAction.take(160)}
 
         REASONING LOOP:
         1. Manager: identify the game's objective, current screen, important objects, hazards,
