@@ -19,18 +19,20 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools
+          packages: ''
           accept-android-sdk-licenses: true
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
       - name: Extract Android source snapshot
         run: tar -xzf source-snapshot/AURIXDE-Android-Source.tar.gz
+      - name: Verify source archive
+        run: tar -tzf source-snapshot/AURIXDE-Android-Source.tar.gz >/dev/null
       - name: Build and test
         run: gradle -p AURIXDE assembleDebug testDebugUnitTest
       - name: Upload debug APK
