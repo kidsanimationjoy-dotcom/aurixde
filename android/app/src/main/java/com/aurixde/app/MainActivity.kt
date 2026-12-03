@@ -106,7 +106,7 @@ class MainActivity : Activity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
                     cursorValue.text = "Active touch pointers: " + (value + 1)
-                    prefs.edit().putInt("default_cursor_count", value + 1).apply()
+                    if (fromUser) prefs.edit().putInt("default_cursor_count", value + 1).apply()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
