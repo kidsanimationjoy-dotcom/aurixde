@@ -1,40 +1,56 @@
 # AURIXDE
 
-Autonomous Android game-assistance software.
+**Autonomous Android game assistant — version 0.2.0 alpha**
 
-**Current milestone: 0.1.0-alpha source snapshot.** AURIXDE currently provides foreground-app detection, user-approved screen capture, on-device OCR, visible level parsing, configurable stop conditions, a virtual cursor overlay, and an accessibility gesture engine that can submit coordinated pointer paths. It is a working foundation for game-specific agents, not yet a universal self-playing AI.
+AURIXDE is a native Android app that watches a game the user opens, identifies its package/name, reads accessible UI text and optional on-device OCR, tracks visible level indicators, and can activate a small set of recognised navigation actions. The user explicitly enables Accessibility, screen capture and (optionally) the cursor overlay.
 
-## Download and open the Android project
+## Current Android project
 
-The complete Android Studio project is stored in [source-snapshot/AURIXDE-Android-Source.tar.gz](source-snapshot/AURIXDE-Android-Source.tar.gz).
+The maintained Android Studio project is in the android/ directory.
 
-1. Download that archive from this repository.
-2. Extract it. It contains an `AURIXDE/` project directory.
-3. Open the extracted `AURIXDE` directory in Android Studio.
-4. Use JDK 17, Gradle 8.7, and Android SDK Platform 35.
-5. Build with `gradle assembleDebug testDebugUnitTest`.
+- Native dark dashboard and game session controls.
+- Foreground game/package identification through Android Accessibility.
+- User-approved MediaProjection screen capture and bundled ML Kit text recognition.
+- Visible level parsing from labels such as Level 12, Stage 4 and 12 / 80.
+- Configurable stop rules: at the game start screen, at a target level, on recognised completion text, after a time limit, or manual stop.
+- Virtual cursor HUD showing a configurable 1–5 pointer set.
+- Accessibility gesture dispatch, including simultaneous pointer paths where Android and the game support them.
+- Offline rule-based navigation agent for visible Play, Start, Continue, Resume, Next and Retry controls.
+- Optional OpenAI-compatible HTTPS advice endpoint. Only visible text is sent; screenshots are not uploaded. The supplied API token is encrypted with Android Keystore.
 
-The debug APK output path is `app/build/outputs/apk/debug/app-debug.apk`.
+## Important limitations
 
-## What this alpha contains
+This is an **alpha**, not a universal game-playing AI. The offline agent currently handles visible navigation and level transitions; it does not yet understand arbitrary real-time mechanics such as aiming, platform movement, puzzle solving, racing or combat. Games rendered entirely into a canvas may expose no accessible button labels, and level counts may not be visible. In those cases AURIXDE waits instead of making random taps. Game-specific strategies and user-trained action profiles are future work.
 
-- Kotlin Android app and dark AURIXDE dashboard.
-- Accessibility service for foreground-app identification and permitted gesture dispatch.
-- User-approved MediaProjection capture and on-device ML Kit text recognition.
-- On-device text-state analysis and a level parser for visible indicators such as `Level 12` or `12 / 80`.
-- Progress counters and stop rules: at game start, at a selected level, on detected final completion, after a timer, or manual stop.
-- Visible virtual cursor overlay and a multi-pointer gesture API (up to five requested pointer paths, subject to Android/device/game support).
-- Optional HTTPS OpenAI-compatible advice endpoint with API key encrypted using Android Keystore.
-- Game-strategy interfaces for adding and testing game-specific play logic.
+Touch automation is permission-gated and may be restricted by a device or a game. Use it only in game modes where automation is allowed. AURIXDE does not hide automation or bypass anti-cheat systems.
 
-## Important limits
+For unattended sessions, the game must remain foregrounded and the phone display awake. Android can stop screen projection when the screen is locked; the app cannot guarantee overnight play with the phone locked.
 
-AURIXDE does **not** yet contain a general AI that can reliably master nearly every Android game. The current offline analyser identifies some visible UI states; actual gameplay logic must be developed and tested for each game or compatible game family. The current automatic interaction is limited to the opt-in exact-label Play/Start/Resume helper; the multi-touch engine is ready for explicit strategies but no game strategy is bundled yet.
+## Build the Android app
 
-Screen capture requires Android's explicit approval for each session. Keep the game foregrounded and the display awake during observation; device locking can stop screen projection on newer Android versions. Multi-pointer gesture support varies by Android version, device and game. Some games prohibit automation; use only supported game modes. AURIXDE does not hide automation or bypass anti-cheat systems.
+Requirements:
 
-This alpha has not been built into an APK in the development container. The GitHub Actions workflow in this repository builds the extracted Android project and uploads a debug APK artifact when the repository is updated.
+- Android Studio with JDK 17
+- Android SDK Platform 35
+- Gradle 8.9 (the GitHub Actions workflow configures this)
+
+Open the android/ directory in Android Studio, then build the app configuration. The debug APK is generated at:
+
+    android/app/build/outputs/apk/debug/app-debug.apk
+
+GitHub Actions builds this module and uploads the aurixde-android-debug-apk artifact when the build succeeds. The artifact is a debug build, not a Play Store release or a signed production package.
+
+## First-use setup
+
+1. Install AURIXDE and open it.
+2. Enable AURIXDE Game Control under Android Accessibility settings.
+3. Grant overlay permission only if you want the cursor HUD.
+4. Start Screen Analysis and accept Android's screen-capture prompt.
+5. Choose a stop condition and pointer count, then press Start Autoplay.
+6. Open a game that permits automation. Keep the game foregrounded and the display awake.
+
+Screen capture is user-approved for each session. Screen text is processed on-device. Online advice remains off until the user supplies an HTTPS endpoint, model and API token.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See LICENSE.
