@@ -7,6 +7,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,11 +32,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Reconstruct current Android source archive
+      - name: Download and verify Android source archive
         run: |
-          cat source-snapshot/verified/current/part*.b64 | base64 --decode > /tmp/AURIXDE-Android-Source.tar.gz
-          tar -tzf /tmp/AURIXDE-Android-Source.tar.gz >/dev/null
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/kidsanimationjoy-dotcom/aurixde/main/source-snapshot/AURIXDE-Android-Source.tar.gz \
+            --output /tmp/AURIXDE-Android-Source.tar.gz
+          test -s /tmp/AURIXDE-Android-Source.tar.gz
+          tar -tzf /tmp/AURIXDE-Android-Source.tar.gz
           tar -xzf /tmp/AURIXDE-Android-Source.tar.gz
+          test -f AURIXDE/settings.gradle || test -f AURIXDE/settings.gradle.kts
       - name: Build and test
         run: gradle -p AURIXDE assembleDebug testDebugUnitTest
       - name: Upload debug APK
