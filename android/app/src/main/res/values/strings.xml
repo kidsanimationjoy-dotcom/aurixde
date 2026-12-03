@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AURIXDE</string>
+    <string name="accessibility_service_name">AURIXDE Game Control</string>
+    <string name="accessibility_service_description">Reads visible game interface labels and performs user-enabled, recognised game actions.</string>
+    <string name="projection_channel">AURIXDE Screen Analysis</string>
+</resources>
