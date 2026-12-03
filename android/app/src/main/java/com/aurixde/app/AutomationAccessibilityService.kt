@@ -367,11 +367,31 @@ class AutomationAccessibilityService : AccessibilityService() {
     }
 
     private fun showCursorHud(x: Int, y: Int, count: Int) {
+        val safeCount = count.coerceIn(1, 5)
+        val positions = ArrayList<Pair<Int, Int>>()
+        val radius = 8f
+        for (index in 0 until safeCount) {
+            val angle = Math.PI * 2.0 * index / safeCount
+            positions.add(
+                Pair(
+                    x + kotlin.math.cos(angle).toFloat().times(radius).toInt(),
+                    y + kotlin.math.sin(angle).toFloat().times(radius).toInt()
+                )
+            )
+        }
+        showCursorHud(positions)
+    }
+
+    private fun showCursorHud(positions: List<Pair<Int, Int>>) {
         try {
+            val flatPositions = IntArray(positions.size * 2)
+            positions.forEachIndexed { index, point ->
+                flatPositions[index * 2] = point.first
+                flatPositions[index * 2 + 1] = point.second
+            }
             startService(Intent(this, CursorOverlayService::class.java)
-                .putExtra(CursorOverlayService.EXTRA_COUNT, count)
-                .putExtra(CursorOverlayService.EXTRA_X, x)
-                .putExtra(CursorOverlayService.EXTRA_Y, y))
+                .putExtra(CursorOverlayService.EXTRA_COUNT, positions.size.coerceIn(1, 5))
+                .putExtra(CursorOverlayService.EXTRA_POSITIONS, flatPositions))
         } catch (_: Exception) { }
     }
 
