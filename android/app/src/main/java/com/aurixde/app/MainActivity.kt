@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var cursorValue: TextView
     private lateinit var brainStatus: TextView
     private var brainDownloadActive = false
+    private var brainLoading = false
 
     private val refresh = object : Runnable {
         override fun run() { renderStatus(); handler.postDelayed(this, 1000L) }
@@ -220,12 +221,18 @@ class MainActivity : Activity() {
 
     private fun localBrainStatusText(): String = when {
         LocalGameBrain.isLoaded() -> "LOCAL BRAIN: LOADED AND READY — Gemma 4 E2B"
-        GameBrainModelInstaller.isInstalled(this) -> "LOCAL BRAIN: DOWNLOADED AND VERIFIED — tap LOAD"
+        brainLoading -> "LOCAL BRAIN: LOADING GEMMA 4 E2B..."
         brainDownloadActive -> "LOCAL BRAIN: DOWNLOADING"
+        GameBrainModelInstaller.isInstalled(this) -> "LOCAL BRAIN: DOWNLOADED AND VERIFIED — tap LOAD"
         else -> "LOCAL BRAIN: NOT INSTALLED"
     }
 
     private fun confirmLocalBrainDownload() {
+        if (GameBrainModelInstaller.isInstalled(this)) {
+            brainStatus.text = localBrainStatusText()
+            Toast.makeText(this, "The verified local brain is already installed.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (brainDownloadActive) {
             Toast.makeText(this, "The model download is already running.", Toast.LENGTH_SHORT).show()
             return
@@ -281,13 +288,24 @@ class MainActivity : Activity() {
     }
 
     private fun loadLocalBrain() {
+        if (LocalGameBrain.isLoaded()) {
+            brainStatus.text = localBrainStatusText()
+            Toast.makeText(this, "Gemma 4 E2B is already loaded.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (brainLoading) {
+            Toast.makeText(this, "The local brain is already loading.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!GameBrainModelInstaller.isInstalled(this)) {
             brainStatus.text = "LOCAL BRAIN: Download the model first."
             Toast.makeText(this, "Download and verify Gemma 4 E2B first.", Toast.LENGTH_LONG).show()
             return
         }
+        brainLoading = true
         brainStatus.text = "LOCAL BRAIN: CHECKING MEMORY AND LOADING GEMMA 4 E2B..."
         LocalGameBrain.warmUp(this) { success, message ->
+            brainLoading = false
             brainStatus.text = if (success) "LOCAL BRAIN: LOADED AND READY — Gemma 4 E2B"
                 else "LOCAL BRAIN: NOT READY — $message"
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
