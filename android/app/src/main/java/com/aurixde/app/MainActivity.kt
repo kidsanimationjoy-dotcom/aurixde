@@ -87,17 +87,27 @@ class MainActivity : Activity() {
         root.addView(cursorValue)
         cursorCount = SeekBar(this).apply {
             max = 4
-            progress = 0
+            progress = (prefs.getInt("default_cursor_count", 1) - 1).coerceIn(0, 4)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
                     cursorValue.text = "Active touch pointers: " + (value + 1)
+                    prefs.edit().putInt("default_cursor_count", value + 1).apply()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val selected = (seekBar?.progress ?: cursorCount.progress) + 1
+                    val gamePackage = prefs.getString("current_package", "").orEmpty()
+                    val currentGame = prefs.getString("current_game", "").orEmpty()
+                    val edit = prefs.edit().putInt("default_cursor_count", selected)
+                    if (gamePackage.isNotBlank() && currentGame != "waiting for a game") {
+                        edit.putInt("cursor_profile_" + gamePackage, selected)
+                    }
+                    edit.apply()
+                }
             })
         }
         root.addView(cursorCount)
-        root.addView(label("The markers follow AURIXDE taps. Multiple pointers create simultaneous touches around the same recognised control; they are not separate independent game agents. Device and game support may limit them.", 11f, Color.GRAY, false))
+        root.addView(label("AURIXDE remembers a pointer count for each detected game after you change it while that game is selected. Multiple pointers touch around one recognised control; they are not separate independent AI players.", 11f, Color.GRAY, false))
         root.addView(space(12))
         root.addView(section("PERMISSIONS & SCREEN ANALYSIS"))
         root.addView(button("ENABLE ACCESSIBILITY CONTROL", Color.rgb(31, 48, 70)) {
@@ -140,6 +150,7 @@ class MainActivity : Activity() {
             .putLong("started_at", System.currentTimeMillis())
             .putString("stop_mode", mode).putInt("target_level", level)
             .putLong("duration_minutes", minutes).putInt("cursor_count", count)
+            .putInt("default_cursor_count", count)
             .putInt("current_level", 0).putInt("levels_completed", 0).putInt("levels_total", 0)
             .putString("current_game", "waiting for a game")
             .putString("last_action", "")
