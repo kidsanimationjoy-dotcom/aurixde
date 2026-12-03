@@ -157,11 +157,24 @@ class AutomationAccessibilityService : AccessibilityService() {
                 } else if (action != null && action != "WAIT") {
                     val freshRoot = rootInActiveWindow ?: return@requestAction
                     val freshNode = findActionByToken(freshRoot, action)
-                    if (freshNode != null && System.currentTimeMillis() - lastActionAt > ACTION_COOLDOWN_MS) {
-                        performNodeAction(freshNode)
-                        lastActionAt = System.currentTimeMillis()
-                        prefs.edit().putString("last_action", action)
-                            .putString("agent_state", "Online suggestion: " + action).apply()
+                    val now = System.currentTimeMillis()
+                    if (now - lastActionAt > ACTION_COOLDOWN_MS) {
+                        if (freshNode != null) {
+                            performNodeAction(freshNode)
+                            lastActionAt = now
+                            prefs.edit().putString("last_action", action)
+                                .putString("agent_state", "Online suggestion: " + action).apply()
+                        } else if (prefs.getBoolean("screen_capture_active", false)) {
+                            val ocrAction = labelsForToken(action).firstNotNullOfOrNull {
+                                findOcrAction(prefs, it)
+                            }
+                            if (ocrAction != null) {
+                                performOcrAction(ocrAction, prefs.getInt("cursor_count", 1).coerceIn(1, 5))
+                                lastActionAt = now
+                                prefs.edit().putString("last_action", action)
+                                    .putString("agent_state", "Online OCR suggestion: " + action).apply()
+                            }
+                        }
                     }
                 }
             }
@@ -218,24 +231,35 @@ class AutomationAccessibilityService : AccessibilityService() {
     }
 
     private fun findOcrSafeAction(prefs: android.content.SharedPreferences, combined: String): OcrAction? {
-        val rawItems = prefs.getString("ocr_items_json", "[]") ?: "[]"
-        val items = try { JSONArray(rawItems) } catch (_: Exception) { JSONArray() }
-        val preferred = GameTextParser.preferredNavigationActions(combined)
-        for (label in preferred) {
-            for (i in 0 until items.length()) {
-                val item = items.optJSONObject(i) ?: continue
-                val rawText = item.optString("text")
-                if (GameTextParser.isForbiddenAction(rawText)) continue
-                if (GameTextParser.normalizeLabel(rawText) != GameTextParser.normalizeLabel(label)) continue
-                val left = item.optInt("left", -1)
-                val top = item.optInt("top", -1)
-                val right = item.optInt("right", -1)
-                val bottom = item.optInt("bottom", -1)
-                val bounds = Rect(left, top, right, bottom)
-                if (!bounds.isEmpty) return OcrAction(label, bounds)
-            }
+        for (label in GameTextParser.preferredNavigationActions(combined)) {
+            findOcrAction(prefs, label)?.let { return it }
         }
         return null
+    }
+
+    private fun findOcrAction(prefs: android.content.SharedPreferences, label: String): OcrAction? {
+        val rawItems = prefs.getString("ocr_items_json", "[]") ?: "[]"
+        val items = try { JSONArray(rawItems) } catch (_: Exception) { JSONArray() }
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val rawText = item.optString("text")
+            if (GameTextParser.isForbiddenAction(rawText)) continue
+            if (GameTextParser.normalizeLabel(rawText) != GameTextParser.normalizeLabel(label)) continue
+            val bounds = Rect(
+                item.optInt("left", -1), item.optInt("top", -1),
+                item.optInt("right", -1), item.optInt("bottom", -1)
+            )
+            if (!bounds.isEmpty) return OcrAction(label, bounds)
+        }
+        return null
+    }
+
+    private fun labelsForToken(token: String): List<String> = when (token) {
+        "PLAY" -> listOf("play", "start", "start game")
+        "CONTINUE" -> listOf("continue", "resume")
+        "NEXT" -> listOf("next", "next level")
+        "RETRY" -> listOf("retry", "try again")
+        else -> emptyList()
     }
 
     private fun performNodeAction(node: AccessibilityNodeInfo) {
