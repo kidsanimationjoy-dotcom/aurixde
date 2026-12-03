@@ -13,6 +13,8 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import kotlin.math.cos
+import kotlin.math.sin
 
 class CursorOverlayService : Service() {
     private var manager: WindowManager? = null
@@ -36,12 +38,11 @@ class CursorOverlayService : Service() {
     private fun showHud(count: Int, screenX: Int, screenY: Int) {
         if (!Settings.canDrawOverlays(this)) return
         val wm = manager ?: (getSystemService(Context.WINDOW_SERVICE) as WindowManager).also { manager = it }
-        val width = 34 + count * 23
-        val height = 52
+        val size = 72
         if (hud == null) {
             hud = CursorHud(this)
             val params = WindowManager.LayoutParams(
-                width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -58,13 +59,13 @@ class CursorOverlayService : Service() {
         if (screenX >= 0 && screenY >= 0) {
             try {
                 val params = hud?.layoutParams as? WindowManager.LayoutParams ?: return
-                params.width = width
-                params.height = height
+                params.width = size
+                params.height = size
                 params.gravity = Gravity.TOP or Gravity.START
-                val maxX = (resources.displayMetrics.widthPixels - width).coerceAtLeast(0)
-                val maxY = (resources.displayMetrics.heightPixels - height).coerceAtLeast(0)
-                params.x = (screenX - width / 2).coerceIn(0, maxX)
-                params.y = (screenY - height / 2).coerceIn(0, maxY)
+                val maxX = (resources.displayMetrics.widthPixels - size).coerceAtLeast(0)
+                val maxY = (resources.displayMetrics.heightPixels - size).coerceAtLeast(0)
+                params.x = (screenX - size / 2).coerceIn(0, maxX)
+                params.y = (screenY - size / 2).coerceIn(0, maxY)
                 wm.updateViewLayout(hud, params)
             } catch (_: Exception) { }
         }
@@ -102,11 +103,15 @@ private class CursorHud(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        for (i in 0 until pointerCount.coerceIn(1, 5)) {
-            val x = 17f + i * 23f
-            canvas.drawCircle(x, 22f, 9f, fill)
-            canvas.drawCircle(x, 22f, 9f, ring)
-            canvas.drawText((i + 1).toString(), x, 26f, label)
+        val count = pointerCount.coerceIn(1, 5)
+        val radius = if (count == 1) 0f else 15f
+        for (i in 0 until count) {
+            val angle = Math.PI * 2.0 * i / count
+            val x = 36f + cos(angle).toFloat() * radius
+            val y = 36f + sin(angle).toFloat() * radius
+            canvas.drawCircle(x, y, 9f, fill)
+            canvas.drawCircle(x, y, 9f, ring)
+            canvas.drawText((i + 1).toString(), x, y + 4f, label)
         }
     }
 }
