@@ -371,12 +371,8 @@ class AutomationAccessibilityService : AccessibilityService() {
     private fun stopAutomation(reason: String) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("auto_play", false).putString("agent_state", reason).apply()
-        try {
-            startService(Intent(this, CursorOverlayService::class.java)
-                .setAction(CursorOverlayService.ACTION_HIDE))
-            startService(Intent(this, MediaProjectionService::class.java)
-                .setAction(MediaProjectionService.ACTION_STOP))
-        } catch (_: Exception) { }
+        try { stopService(Intent(this, CursorOverlayService::class.java)) } catch (_: Exception) { }
+        try { stopService(Intent(this, MediaProjectionService::class.java)) } catch (_: Exception) { }
     }
 
     companion object {
