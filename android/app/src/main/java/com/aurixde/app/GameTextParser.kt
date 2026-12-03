@@ -9,9 +9,12 @@ import java.util.Locale
 object GameTextParser {
     private val levelRegex = Regex("(?i)\\b(?:level|stage)\\s*[:#-]?\\s*(\\d+)\\b")
     private val totalRegex = Regex("(?i)\\b(\\d+)\\s*/\\s*(\\d+)\\b")
-    private val completionPhrases = listOf(
-        "level complete", "level completed", "you win", "victory",
-        "congratulations", "game completed", "all levels complete"
+    private val gameCompletionPhrases = listOf(
+        "all levels complete", "game completed", "game complete",
+        "game finished", "end of game", "campaign complete", "you completed the game"
+    )
+    private val levelCompletionPhrases = listOf(
+        "level complete", "level completed", "you win", "victory", "congratulations"
     )
     private val failurePhrases = listOf("game over", "try again", "failed")
 
@@ -23,7 +26,7 @@ object GameTextParser {
 
     fun isGameComplete(text: String): Boolean {
         val lower = text.lowercase(Locale.ROOT)
-        return completionPhrases.any(lower::contains)
+        return gameCompletionPhrases.any(lower::contains)
     }
 
     fun isAtStartScreen(text: String): Boolean {
@@ -34,7 +37,7 @@ object GameTextParser {
     fun preferredNavigationActions(text: String): List<String> {
         val lower = text.lowercase(Locale.ROOT)
         return when {
-            isGameComplete(lower) -> listOf("next level", "next", "continue")
+            levelCompletionPhrases.any(lower::contains) -> listOf("next level", "next", "continue")
             failurePhrases.any(lower::contains) -> listOf("retry", "try again")
             else -> listOf("continue", "resume", "play", "start game", "start", "next level", "next")
         }
