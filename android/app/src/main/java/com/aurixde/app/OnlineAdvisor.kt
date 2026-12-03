@@ -79,7 +79,7 @@ fun requestVisionAction(
         !prefs.getBoolean("screen_capture_active", false) ||
         !prefs.getBoolean("vision_frame_available", false) ||
         System.currentTimeMillis() - prefs.getLong("vision_frame_saved_at", 0L) > 5_000L ||
-        !frame.isFile || frame.length() !in 1..1_500_000 ||
+        !frame.isFile || frame.length() !in 1L..1_500_000L ||
         !endpoint.startsWith("https://", true) || model.isBlank() || token.isBlank()
     ) {
         callback(null)
