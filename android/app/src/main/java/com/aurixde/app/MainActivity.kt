@@ -125,7 +125,7 @@ class MainActivity : Activity() {
             })
         }
         root.addView(cursorCount)
-        root.addView(label("AURIXDE remembers a pointer count for each detected game after you change it while that game is selected. Multiple pointers touch around one recognised control; they are not separate independent AI players.", 11f, Color.GRAY, false))
+        root.addView(label("AURIXDE remembers a pointer limit for each game. Vision mode can control up to five separate screen positions at once; offline menu navigation may use several touches around the same button.", 11f, Color.GRAY, false))
         root.addView(space(12))
         root.addView(section("GAME APPROVAL"))
         root.addView(button("APPROVE LAST DETECTED APP AS A GAME", Color.rgb(31, 48, 70)) {
