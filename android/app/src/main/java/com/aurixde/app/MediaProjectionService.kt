@@ -18,6 +18,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.util.DisplayMetrics
@@ -38,6 +39,8 @@ class MediaProjectionService : Service() {
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val imageThread = HandlerThread("aurixde-screen-analysis").apply { start() }
+    private val imageHandler = Handler(imageThread.looper)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private var lastOcrAt = 0L
 
@@ -115,7 +118,7 @@ class MediaProjectionService : Service() {
         val width = metrics.widthPixels.coerceAtLeast(1)
         val height = metrics.heightPixels.coerceAtLeast(1)
         reader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
-        reader?.setOnImageAvailableListener({ src -> analyseFrame(src) }, handler)
+        reader?.setOnImageAvailableListener({ src -> analyseFrame(src) }, imageHandler)
         display = activeProjection.createVirtualDisplay(
             "AURIXDE-screen", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, handler
@@ -262,6 +265,7 @@ class MediaProjectionService : Service() {
         try { projection?.stop() } catch (_: Exception) { }
         projection = null
         try { recognizer.close() } catch (_: Exception) { }
+        imageThread.quitSafely()
         super.onDestroy()
     }
 
