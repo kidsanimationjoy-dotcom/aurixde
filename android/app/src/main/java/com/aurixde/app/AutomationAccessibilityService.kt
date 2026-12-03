@@ -76,10 +76,16 @@ class AutomationAccessibilityService : AccessibilityService() {
         } catch (_: Exception) { activePackage }
 
         // Never click in browsers, launchers, payment apps or other unrelated apps.
-        if (appInfo == null || appInfo.category != ApplicationInfo.CATEGORY_GAME) {
+        val explicitlyApproved = prefs.getBoolean("approved_game_" + activePackage, false)
+        if (appInfo == null ||
+            (appInfo.category != ApplicationInfo.CATEGORY_GAME && !explicitlyApproved)
+        ) {
             prefs.edit().putString("current_game", gameName)
                 .putString("current_package", activePackage)
-                .putString("agent_state", "Foreground app is not marked as a game — no actions sent")
+                .putString(
+                    "agent_state",
+                    "Android does not classify this app as a game. Return to AURIXDE and approve it before automation."
+                )
                 .apply()
             return
         }
