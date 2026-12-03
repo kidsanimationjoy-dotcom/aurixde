@@ -123,7 +123,10 @@ class MediaProjectionService : Service() {
             "AURIXDE-screen", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, handler
         )
+        try { File(cacheDir, LATEST_FRAME_FILE).delete() } catch (_: Exception) { }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("vision_frame_available", false)
+            .putLong("vision_frame_saved_at", 0L)
             .putBoolean("screen_capture_active", true)
             .putString("screen_capture_state", "Screen OCR active")
             .putInt("screen_width", width)
