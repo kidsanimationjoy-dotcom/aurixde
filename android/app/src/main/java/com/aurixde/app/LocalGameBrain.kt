@@ -102,8 +102,11 @@ object LocalGameBrain {
 
     private fun ensureEngine(context: Context): Engine {
         val file = GameBrainModelInstaller.modelFile(context)
-        if (!file.isFile || file.length() != GameBrainModelInstaller.MODEL_SIZE_BYTES) {
-            throw IllegalStateException("Download the Gemma 4 E2B local brain before starting visual autoplay.")
+        if (!GameBrainModelInstaller.isInstalled(context)) {
+            throw IllegalStateException("Download and verify the Gemma 4 E2B local brain before starting visual autoplay.")
+        }
+        GameBrainModelInstaller.runtimeMemoryIssue(context)?.let { issue ->
+            throw IllegalStateException(issue)
         }
         if (engine != null && loadedModelPath == file.absolutePath) return engine!!
 
