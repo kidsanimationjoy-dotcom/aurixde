@@ -361,6 +361,8 @@ class AutomationAccessibilityService : AccessibilityService() {
         try {
             startService(Intent(this, CursorOverlayService::class.java)
                 .setAction(CursorOverlayService.ACTION_HIDE))
+            startService(Intent(this, MediaProjectionService::class.java)
+                .setAction(MediaProjectionService.ACTION_STOP))
         } catch (_: Exception) { }
     }
 
