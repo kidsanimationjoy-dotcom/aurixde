@@ -3,8 +3,14 @@ name: AURIXDE Android CI
 on:
   push:
     branches: [ main ]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-ci.yml"
   pull_request:
     branches: [ main ]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-ci.yml"
   workflow_dispatch:
 
 permissions:
@@ -13,6 +19,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,40 +27,23 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: ''
+          packages: ""
           accept-android-sdk-licenses: true
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
-      - name: Reconstruct Android source from verified chunks
-        shell: bash
-        run: |
-          encoded=/tmp/aurixde-source.b64
-          archive=/tmp/AURIXDE-Android-Source.tar.gz
-          # The first committed chunk contains one surplus trailing character;
-          # trim that single character before joining the continuous base64 stream.
-          head -c -1 source-snapshot/verified/current/part00.b64 > "$encoded"
-          for n in {01..11}; do
-            cat "source-snapshot/verified/current/part${n}.b64" >> "$encoded"
-          done
-          base64 --decode "$encoded" > "$archive"
-          gzip -t "$archive"
-          tar -tzf "$archive" > /tmp/aurixde-file-list.txt
-          tar -xzf "$archive"
-          test -f AURIXDE/settings.gradle || test -f AURIXDE/settings.gradle.kts
-          test -f AURIXDE/app/build.gradle || test -f AURIXDE/app/build.gradle.kts
-      - name: Build and test
-        run: gradle -p AURIXDE assembleDebug testDebugUnitTest
+          gradle-version: "8.9"
+      - name: Build debug APK and run unit tests
+        run: gradle -p android clean assembleDebug testDebugUnitTest --stacktrace
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: aurixde-debug-apk
-          path: AURIXDE/app/build/outputs/apk/debug/app-debug.apk
+          name: aurixde-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
