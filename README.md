@@ -13,7 +13,7 @@ The maintained Android Studio project is in the `android/` directory.
 - User-approved MediaProjection with on-device ML Kit OCR and line coordinates for simple canvas buttons.
 - Level parsing for labels such as `Level 12`, `Stage 4` and `12 / 80`.
 - Stop conditions: at the game start screen, at a target level, when whole-game completion text is recognised, after a time limit (including while the game is not foregrounded), or manual stop.
-- One to five simultaneous touch points can be sent around a recognised tap target. Visible pointer markers follow the touch location.
+- Up to five independent touch paths can be sent to separate screen positions in one vision decision. Visible pointer markers are drawn at each path's actual screen position. Offline menu navigation can still cluster multi-touch around one button.
 - Per-game pointer profiles are remembered; a saved profile is used when the same game is detected again.
 - Offline navigation rules for clear Play, Start, Continue, Resume, Next and Retry controls.
 - Optional screenshot-based vision actions through an OpenAI-compatible HTTPS chat-completions endpoint. A vision-capable model may return a bounded tap, swipe, wait or stop action. The response is parsed and validated before the gesture is sent.
@@ -27,7 +27,7 @@ This is an **alpha, not a universal game-playing AI**. Offline mode handles visi
 
 The optional vision mode needs the user to supply an HTTPS-compatible chat-completions endpoint, a vision-capable model name and an API key. The provider may charge for image inference. No key or paid service is bundled. Without this setup, AURIXDE only uses its offline text-navigation rules.
 
-The multiple-pointer feature sends simultaneous touches around one recognised target. It does **not** create five independent AI players or independently reason about five screen locations. A saved pointer count can be configured per game.
+The multiple-pointer feature supports up to five simultaneous touch paths at independent coordinates when the configured vision model returns a multi-action plan. It is one AI agent controlling several touch points, not five separate AI brains. A saved pointer limit can be configured per game.
 
 Android's app category metadata is not always accurate. AURIXDE will not send touches to an unclassified app until the user explicitly approves the last detected app as a game. Some games expose no useful text or controls, so OCR and Accessibility may not be sufficient. Game-specific strategies and user-trained action profiles are not implemented yet.
 
