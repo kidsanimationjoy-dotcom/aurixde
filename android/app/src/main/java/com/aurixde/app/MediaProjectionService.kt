@@ -25,6 +25,11 @@ import android.view.WindowManager
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 class MediaProjectionService : Service() {
     private var projection: MediaProjection? = null
@@ -35,21 +40,47 @@ class MediaProjectionService : Service() {
     private var lastOcrAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
-        val code = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
-        val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-        else {
+        if (intent?.action == ACTION_STOP) {
+            clearCaptureState()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val code = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+            ?: Activity.RESULT_CANCELED
+        val data = if (Build.VERSION.SDK_INT >= 33) {
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
             @Suppress("DEPRECATION")
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
-        if (code != Activity.RESULT_OK || data == null) { stopSelf(); return START_NOT_STICKY }
+        if (code != Activity.RESULT_OK || data == null) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean("screen_capture_active", false)
+                .putString("screen_capture_state", "Screen capture permission not granted").apply()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         makeNotification()
         try {
             val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = mgr.getMediaProjection(code, data)
-            startCapture()
-        } catch (_: Exception) { stopSelf() }
+            val activeProjection = projection ?: throw IllegalStateException("Projection unavailable")
+            // Android requires the callback to be registered before creating a virtual display.
+            activeProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    clearCaptureState()
+                    stopSelf()
+                }
+            }, handler)
+            startCapture(activeProjection)
+        } catch (_: Exception) {
+            clearCaptureState("Screen capture could not start on this device")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -68,83 +99,146 @@ class MediaProjectionService : Service() {
             .setContentTitle("AURIXDE screen analysis active")
             .setContentText("Visible game text is analysed on this device.")
             .setOngoing(true).build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(41, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        else startForeground(41, note)
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(41, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(41, note)
+        }
     }
 
-    private fun startCapture() {
+    private fun startCapture(activeProjection: MediaProjection) {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val w = metrics.widthPixels.coerceAtLeast(1)
-        val h = metrics.heightPixels.coerceAtLeast(1)
-        reader = ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
+        val width = metrics.widthPixels.coerceAtLeast(1)
+        val height = metrics.heightPixels.coerceAtLeast(1)
+        reader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
         reader?.setOnImageAvailableListener({ src -> analyseFrame(src) }, handler)
-        display = projection?.createVirtualDisplay(
-            "AURIXDE-screen", w, h, metrics.densityDpi,
+        display = activeProjection.createVirtualDisplay(
+            "AURIXDE-screen", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, handler
         )
-        getSharedPreferences("aurixde", MODE_PRIVATE).edit()
-            .putBoolean("screen_capture_active", true).putString("screen_capture_state", "Screen OCR active").apply()
-        projection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { stopSelf() }
-        }, handler)
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("screen_capture_active", true)
+            .putString("screen_capture_state", "Screen OCR active")
+            .putInt("screen_width", width)
+            .putInt("screen_height", height)
+            .putLong("last_frame_ms", 0L)
+            .putString("screen_text", "")
+            .putString("ocr_items_json", "[]")
+            .apply()
     }
 
     private fun analyseFrame(src: ImageReader) {
-        val now = System.currentTimeMillis()
-        if (now - lastOcrAt < 1200L) return
         val image = try { src.acquireLatestImage() } catch (_: Exception) { null } ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastOcrAt < OCR_INTERVAL_MS) {
+            image.close()
+            return
+        }
         lastOcrAt = now
-        val bitmap = try { toBitmap(image) } catch (_: Exception) { null } finally { image.close() } ?: return
+        val original = try { toBitmap(image) } catch (_: Exception) { null } finally { image.close() } ?: return
+
+        // OCR a scaled frame to reduce CPU and memory use on mid-range phones.
+        val scale = min(1f, MAX_OCR_DIMENSION.toFloat() / max(original.width, original.height))
+        val bitmap = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                original,
+                (original.width * scale).roundToInt().coerceAtLeast(1),
+                (original.height * scale).roundToInt().coerceAtLeast(1),
+                true
+            ).also { original.recycle() }
+        } else original
+        val scaleX = originalWidth(bitmap, scale) / bitmap.width.toFloat()
+        val scaleY = originalHeight(bitmap, scale) / bitmap.height.toFloat()
+
         try {
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { result ->
-                    getSharedPreferences("aurixde", MODE_PRIVATE).edit()
+                    val items = JSONArray()
+                    for (block in result.textBlocks) {
+                        for (line in block.lines) {
+                            val rect = line.boundingBox ?: continue
+                            items.put(JSONObject()
+                                .put("text", line.text.take(120))
+                                .put("left", (rect.left * scaleX).roundToInt())
+                                .put("top", (rect.top * scaleY).roundToInt())
+                                .put("right", (rect.right * scaleX).roundToInt())
+                                .put("bottom", (rect.bottom * scaleY).roundToInt()))
+                        }
+                    }
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putString("screen_text", result.text.take(8000))
+                        .putString("ocr_items_json", items.toString())
                         .putLong("last_frame_ms", System.currentTimeMillis())
                         .putString("screen_capture_state", "On-device OCR running").apply()
                 }
                 .addOnFailureListener {
-                    getSharedPreferences("aurixde", MODE_PRIVATE).edit()
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putString("screen_capture_state", "Capture active; OCR retrying").apply()
                 }
                 .addOnCompleteListener { bitmap.recycle() }
-        } catch (_: Exception) { bitmap.recycle() }
+        } catch (_: Exception) {
+            bitmap.recycle()
+        }
     }
+
+    // The original display dimensions are held in preferences for the OCR coordinate conversion.
+    private fun originalWidth(bitmap: Bitmap, scale: Float): Float =
+        getSharedPreferences(PREFS, MODE_PRIVATE).getInt("screen_width", bitmap.width).toFloat()
+
+    private fun originalHeight(bitmap: Bitmap, scale: Float): Float =
+        getSharedPreferences(PREFS, MODE_PRIVATE).getInt("screen_height", bitmap.height).toFloat()
 
     private fun toBitmap(image: Image): Bitmap {
         val plane = image.planes[0]
         val buffer = plane.buffer
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
-        val w = image.width
-        val h = image.height
-        val pixels = IntArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * plane.rowStride + x * plane.pixelStride
-            if (i + 3 < bytes.size) {
-                val r = bytes[i].toInt() and 255
-                val g = bytes[i + 1].toInt() and 255
-                val b = bytes[i + 2].toInt() and 255
-                val a = bytes[i + 3].toInt() and 255
-                pixels[y * w + x] = Color.argb(a, r, g, b)
+        val width = image.width
+        val height = image.height
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) for (x in 0 until width) {
+            val index = y * plane.rowStride + x * plane.pixelStride
+            if (index + 3 < bytes.size) {
+                val red = bytes[index].toInt() and 255
+                val green = bytes[index + 1].toInt() and 255
+                val blue = bytes[index + 2].toInt() and 255
+                val alpha = bytes[index + 3].toInt() and 255
+                pixels[y * width + x] = Color.argb(alpha, red, green, blue)
             }
         }
-        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, w, 0, 0, w, h) }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+
+    private fun clearCaptureState(message: String = "Screen analysis stopped") {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("screen_capture_active", false)
+            .putString("screen_capture_state", message)
+            .putString("screen_text", "")
+            .putString("ocr_items_json", "[]")
+            .putLong("last_frame_ms", 0L)
+            .apply()
     }
 
     override fun onDestroy() {
-        getSharedPreferences("aurixde", MODE_PRIVATE).edit()
-            .putBoolean("screen_capture_active", false).putString("screen_capture_state", "Screen analysis stopped").apply()
+        clearCaptureState()
         try { display?.release() } catch (_: Exception) { }
+        display = null
+        try { reader?.setOnImageAvailableListener(null, null); reader?.close() } catch (_: Exception) { }
+        reader = null
         try { projection?.stop() } catch (_: Exception) { }
-        try { reader?.close() } catch (_: Exception) { }
+        projection = null
         try { recognizer.close() } catch (_: Exception) { }
         super.onDestroy()
     }
 
     companion object {
+        private const val PREFS = "aurixde"
+        private const val OCR_INTERVAL_MS = 1_200L
+        private const val MAX_OCR_DIMENSION = 1280
         const val ACTION_START = "com.aurixde.app.START_CAPTURE"
         const val ACTION_STOP = "com.aurixde.app.STOP_CAPTURE"
         const val EXTRA_RESULT_CODE = "projection_result_code"
