@@ -12,8 +12,10 @@ class GameTextParserTest {
         assertEquals(80, GameTextParser.totalLevels("12 / 80"))
     }
 
-    @Test fun recognisesCompletionAndFailureActions() {
-        assertTrue(GameTextParser.isGameComplete("Congratulations! Level complete"))
+    @Test fun distinguishesLevelCompletionFromWholeGameCompletion() {
+        assertFalse(GameTextParser.isGameComplete("Congratulations! Level complete"))
+        assertTrue(GameTextParser.isGameComplete("All levels complete"))
+        assertTrue(GameTextParser.isGameComplete("Game finished"))
         assertEquals(listOf("next level", "next", "continue"),
             GameTextParser.preferredNavigationActions("Level complete"))
         assertEquals(listOf("retry", "try again"),
