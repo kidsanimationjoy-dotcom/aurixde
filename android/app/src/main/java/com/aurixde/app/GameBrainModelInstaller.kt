@@ -10,12 +10,15 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
 object GameBrainModelInstaller {
     const val MODEL_NAME = "Gemma 4 E2B"
     const val MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
     const val MODEL_SIZE_BYTES = 2_588_147_712L
+    const val MODEL_SHA256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
+
     private const val MIN_RAM_BYTES = 7_000_000_000L
     private const val EXTRA_STORAGE_BYTES = 1_500_000_000L
     private const val MODEL_URL =
@@ -30,9 +33,16 @@ object GameBrainModelInstaller {
     fun modelFile(context: Context): File =
         File(File(context.filesDir, "models"), MODEL_FILE_NAME)
 
+    private fun verificationFile(context: Context): File =
+        File(modelFile(context).parentFile, "$MODEL_FILE_NAME.verified")
+
     fun isInstalled(context: Context): Boolean {
         val file = modelFile(context)
-        return file.isFile && file.length() == MODEL_SIZE_BYTES
+        val marker = verificationFile(context)
+        return file.isFile &&
+            file.length() == MODEL_SIZE_BYTES &&
+            marker.isFile &&
+            marker.readText().trim() == MODEL_SHA256
     }
 
     fun compatibilityIssue(context: Context): String? {
@@ -41,7 +51,7 @@ object GameBrainModelInstaller {
         activityManager.getMemoryInfo(memory)
         if (memory.totalMem < MIN_RAM_BYTES) {
             val reported = String.format(Locale.US, "%.1f GB", memory.totalMem / 1_000_000_000.0)
-            return "$MODEL_NAME is designed for phones with 8 GB RAM. Android reports $reported on this device, so the full model may not fit safely."
+            return "$MODEL_NAME is designed for phones with at least 8 GB physical RAM. Android reports $reported on this device, so it may not fit safely."
         }
 
         val modelsDir = File(context.filesDir, "models")
@@ -53,6 +63,18 @@ object GameBrainModelInstaller {
         if (available < required) {
             val freeGb = String.format(Locale.US, "%.1f GB", available / 1_000_000_000.0)
             return "AURIXDE needs about 4.1 GB free storage for this model and its runtime cache. Available: $freeGb."
+        }
+        return null
+    }
+
+    fun runtimeMemoryIssue(context: Context): String? {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memory)
+        val minimumFree = 2_200_000_000L
+        if (memory.availMem < minimumFree) {
+            val availableGb = String.format(Locale.US, "%.1f GB", memory.availMem / 1_000_000_000.0)
+            return "Close other apps before loading Gemma. Android currently reports $availableGb available RAM; AURIXDE needs about 2.2 GB free to start safely."
         }
         return null
     }
@@ -73,19 +95,22 @@ object GameBrainModelInstaller {
                     throw IOException("Could not create the model folder.")
                 }
                 val target = File(directory, MODEL_FILE_NAME)
-                if (target.isFile && target.length() == MODEL_SIZE_BYTES) {
+                val marker = File(directory, "$MODEL_FILE_NAME.verified")
+                if (isInstalled(appContext)) {
                     main.post { listener.onComplete(target) }
                     return@Thread
                 }
+                marker.delete()
                 if (target.exists()) target.delete()
 
                 val partial = File(directory, "$MODEL_FILE_NAME.part")
                 var existingBytes = if (partial.isFile) partial.length() else 0L
-                if (existingBytes >= MODEL_SIZE_BYTES) {
-                    if (existingBytes == MODEL_SIZE_BYTES && partial.renameTo(target)) {
-                        main.post { listener.onComplete(target) }
-                        return@Thread
-                    }
+                if (existingBytes == MODEL_SIZE_BYTES) {
+                    promoteVerifiedFile(partial, target, marker)
+                    main.post { listener.onComplete(target) }
+                    return@Thread
+                }
+                if (existingBytes > MODEL_SIZE_BYTES) {
                     partial.delete()
                     existingBytes = 0L
                 }
@@ -95,7 +120,7 @@ object GameBrainModelInstaller {
                     connectTimeout = 25_000
                     readTimeout = 90_000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "AURIXDE-Android/0.5")
+                    setRequestProperty("User-Agent", "AURIXDE-Android/0.5.0")
                     setRequestProperty("Accept", "application/octet-stream")
                     if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
                 }
@@ -139,13 +164,12 @@ object GameBrainModelInstaller {
 
                 if (partial.length() != MODEL_SIZE_BYTES) {
                     throw IOException(
-                        "Download paused at " + partial.length() + " bytes. Press Download again to resume."
+                        "Download paused at " + partial.length() +
+                            " bytes. Press Download again to resume."
                     )
                 }
-                if (!partial.renameTo(target)) {
-                    partial.copyTo(target, overwrite = true)
-                    partial.delete()
-                }
+
+                promoteVerifiedFile(partial, target, marker)
                 main.post { listener.onComplete(target) }
             } catch (error: Exception) {
                 val message = error.message?.takeIf { it.isNotBlank() }
@@ -155,6 +179,38 @@ object GameBrainModelInstaller {
                 connection?.disconnect()
             }
         }, "aurixde-model-download").start()
+    }
+
+    private fun promoteVerifiedFile(partial: File, target: File, marker: File) {
+        if (!partial.isFile || partial.length() != MODEL_SIZE_BYTES) {
+            throw IOException("The model file is incomplete. Download it again.")
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        partial.inputStream().buffered().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!actualHash.equals(MODEL_SHA256, ignoreCase = true)) {
+            partial.delete()
+            marker.delete()
+            throw IOException("Model checksum verification failed. The incomplete download was removed; retry on a stable connection.")
+        }
+
+        if (!partial.renameTo(target)) {
+            partial.copyTo(target, overwrite = true)
+            partial.delete()
+        }
+        val markerTemp = File(marker.parentFile, marker.name + ".tmp")
+        markerTemp.writeText(MODEL_SHA256)
+        if (!markerTemp.renameTo(marker)) {
+            markerTemp.copyTo(marker, overwrite = true)
+            markerTemp.delete()
+        }
     }
 
     fun humanSize(bytes: Long): String =
