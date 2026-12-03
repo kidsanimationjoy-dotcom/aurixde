@@ -22,6 +22,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import java.io.File
+import java.io.FileOutputStream
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -151,6 +153,7 @@ class MediaProjectionService : Service() {
         } else original
         val scaleX = originalWidth(bitmap, scale) / bitmap.width.toFloat()
         val scaleY = originalHeight(bitmap, scale) / bitmap.height.toFloat()
+        saveLatestFrame(bitmap)
 
         try {
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
@@ -190,6 +193,30 @@ class MediaProjectionService : Service() {
     private fun originalHeight(bitmap: Bitmap, scale: Float): Float =
         getSharedPreferences(PREFS, MODE_PRIVATE).getInt("screen_height", bitmap.height).toFloat()
 
+    private fun saveLatestFrame(bitmap: Bitmap) {
+        val target = File(cacheDir, LATEST_FRAME_FILE)
+        val temporary = File(cacheDir, "$LATEST_FRAME_FILE.tmp")
+        try {
+            FileOutputStream(temporary).use { output ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 62, output)
+                output.flush()
+            }
+            if (target.exists()) target.delete()
+            if (!temporary.renameTo(target)) {
+                temporary.copyTo(target, overwrite = true)
+                temporary.delete()
+            }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean("vision_frame_available", true)
+                .putLong("vision_frame_saved_at", System.currentTimeMillis())
+                .apply()
+        } catch (_: Exception) {
+            temporary.delete()
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean("vision_frame_available", false).apply()
+        }
+    }
+
     private fun toBitmap(image: Image): Bitmap {
         val plane = image.planes[0]
         val buffer = plane.buffer
@@ -219,6 +246,7 @@ class MediaProjectionService : Service() {
             .putString("screen_capture_state", message)
             .putString("screen_text", "")
             .putString("ocr_items_json", "[]")
+            .putBoolean("vision_frame_available", false)
             .putLong("last_frame_ms", 0L)
             .apply()
     }
@@ -239,6 +267,7 @@ class MediaProjectionService : Service() {
         private const val PREFS = "aurixde"
         private const val OCR_INTERVAL_MS = 1_200L
         private const val MAX_OCR_DIMENSION = 1280
+        const val LATEST_FRAME_FILE = "aurixde_latest_frame.jpg"
         const val ACTION_START = "com.aurixde.app.START_CAPTURE"
         const val ACTION_STOP = "com.aurixde.app.STOP_CAPTURE"
         const val EXTRA_RESULT_CODE = "projection_result_code"
