@@ -107,8 +107,9 @@ private class CursorHud(context: Context) : View(context) {
             val x: Float
             val y: Float
             if (hasPoint) {
-                x = positions!![index * 2].toFloat()
-                y = positions[index * 2 + 1].toFloat()
+                val points = positions ?: return
+                x = points[index * 2].toFloat()
+                y = points[index * 2 + 1].toFloat()
             } else {
                 val angle = Math.PI * 2.0 * index / count
                 x = fallbackCenterX + cos(angle).toFloat() * defaultRadius
