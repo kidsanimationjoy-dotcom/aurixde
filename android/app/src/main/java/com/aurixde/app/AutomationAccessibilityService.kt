@@ -63,6 +63,13 @@ class AutomationAccessibilityService : AccessibilityService() {
     private fun scanGame() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (!prefs.getBoolean("auto_play", false)) return
+        if (prefs.getString("stop_mode", "GAME_COMPLETE") == "TIMER") {
+            val elapsed = System.currentTimeMillis() - prefs.getLong("started_at", 0L)
+            if (elapsed >= prefs.getLong("duration_minutes", 30L) * 60_000L) {
+                stopAutomation("Session timer finished")
+                return
+            }
+        }
         val root = rootInActiveWindow ?: return
         val activePackage = root.packageName?.toString() ?: return
         if (activePackage == packageName) return
