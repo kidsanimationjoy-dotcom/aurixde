@@ -150,7 +150,7 @@ class AutomationAccessibilityService : AccessibilityService() {
             prefs.getBoolean("allow_vision_upload", false) &&
             prefs.getBoolean("screen_capture_active", false) &&
             !GameTextParser.isForbiddenAction(combined) &&
-            now - lastOnlineAt > 6_000L && combined.isNotBlank()
+            now - lastOnlineAt > 6_000L
         ) {
             lastOnlineAt = now
             OnlineAdvisor.requestVisionAction(this, gameName, combined) { action ->
