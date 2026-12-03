@@ -145,20 +145,11 @@ class MediaProjectionService : Service() {
             return
         }
         lastOcrAt = now
-        val original = try { toBitmap(image) } catch (_: Exception) { null } finally { image.close() } ?: return
-
-        // OCR a scaled frame to reduce CPU and memory use on mid-range phones.
-        val scale = min(1f, MAX_OCR_DIMENSION.toFloat() / max(original.width, original.height))
-        val bitmap = if (scale < 1f) {
-            Bitmap.createScaledBitmap(
-                original,
-                (original.width * scale).roundToInt().coerceAtLeast(1),
-                (original.height * scale).roundToInt().coerceAtLeast(1),
-                true
-            ).also { original.recycle() }
-        } else original
-        val scaleX = originalWidth(bitmap, scale) / bitmap.width.toFloat()
-        val scaleY = originalHeight(bitmap, scale) / bitmap.height.toFloat()
+        // Downsample while reading the image buffer. This avoids allocating a full-resolution
+        // bitmap and then allocating a second scaled bitmap on the game's hot path.
+        val bitmap = try { toBitmap(image) } catch (_: Exception) { null } finally { image.close() } ?: return
+        val scaleX = originalWidth(bitmap, 1f) / bitmap.width.toFloat()
+        val scaleY = originalHeight(bitmap, 1f) / bitmap.height.toFloat()
         saveLatestFrame(bitmap)
 
         try {
@@ -204,7 +195,7 @@ class MediaProjectionService : Service() {
         val temporary = File(cacheDir, "$LATEST_FRAME_FILE.tmp")
         try {
             FileOutputStream(temporary).use { output ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 62, output)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 58, output)
                 output.flush()
             }
             if (target.exists()) target.delete()
@@ -225,20 +216,29 @@ class MediaProjectionService : Service() {
 
     private fun toBitmap(image: Image): Bitmap {
         val plane = image.planes[0]
-        val buffer = plane.buffer
-        val bytes = ByteArray(buffer.remaining())
-        buffer.get(bytes)
-        val width = image.width
-        val height = image.height
+        val buffer = plane.buffer.duplicate().apply { rewind() }
+        val sourceWidth = image.width
+        val sourceHeight = image.height
+        val scale = min(1f, MAX_OCR_DIMENSION.toFloat() / max(sourceWidth, sourceHeight))
+        val width = (sourceWidth * scale).roundToInt().coerceAtLeast(1)
+        val height = (sourceHeight * scale).roundToInt().coerceAtLeast(1)
         val pixels = IntArray(width * height)
-        for (y in 0 until height) for (x in 0 until width) {
-            val index = y * plane.rowStride + x * plane.pixelStride
-            if (index + 3 < bytes.size) {
-                val red = bytes[index].toInt() and 255
-                val green = bytes[index + 1].toInt() and 255
-                val blue = bytes[index + 2].toInt() and 255
-                val alpha = bytes[index + 3].toInt() and 255
-                pixels[y * width + x] = Color.argb(alpha, red, green, blue)
+        val limit = buffer.limit()
+
+        // Sample only the pixels needed for the reduced frame; respect Android's row/pixel stride.
+        for (y in 0 until height) {
+            val sourceY = ((y + 0.5f) * sourceHeight / height).toInt().coerceIn(0, sourceHeight - 1)
+            val rowOffset = sourceY * plane.rowStride
+            for (x in 0 until width) {
+                val sourceX = ((x + 0.5f) * sourceWidth / width).toInt().coerceIn(0, sourceWidth - 1)
+                val index = rowOffset + sourceX * plane.pixelStride
+                if (index + 3 < limit) {
+                    val red = buffer.get(index).toInt() and 255
+                    val green = buffer.get(index + 1).toInt() and 255
+                    val blue = buffer.get(index + 2).toInt() and 255
+                    val alpha = buffer.get(index + 3).toInt() and 255
+                    pixels[y * width + x] = Color.argb(alpha, red, green, blue)
+                }
             }
         }
         return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
@@ -274,8 +274,8 @@ class MediaProjectionService : Service() {
 
     companion object {
         private const val PREFS = "aurixde"
-        private const val OCR_INTERVAL_MS = 1_200L
-        private const val MAX_OCR_DIMENSION = 1280
+        private const val OCR_INTERVAL_MS = 1_000L
+        private const val MAX_OCR_DIMENSION = 1024
         const val LATEST_FRAME_FILE = "aurixde_latest_frame.jpg"
         const val ACTION_START = "com.aurixde.app.START_CAPTURE"
         const val ACTION_STOP = "com.aurixde.app.STOP_CAPTURE"
