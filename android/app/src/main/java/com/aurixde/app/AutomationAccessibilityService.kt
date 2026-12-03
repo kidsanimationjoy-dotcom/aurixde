@@ -63,8 +63,8 @@ class AutomationAccessibilityService : AccessibilityService() {
 
     private fun scanGame() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (!prefs.getBoolean("auto_play", false)) return
-        if (prefs.getString("stop_mode", "GAME_COMPLETE") == "TIMER") {
+        val automationArmed = prefs.getBoolean("auto_play", false)
+        if (automationArmed && prefs.getString("stop_mode", "GAME_COMPLETE") == "TIMER") {
             val elapsed = System.currentTimeMillis() - prefs.getLong("started_at", 0L)
             if (elapsed >= prefs.getLong("duration_minutes", 30L) * 60_000L) {
                 stopAutomation("Session timer finished")
@@ -82,6 +82,16 @@ class AutomationAccessibilityService : AccessibilityService() {
             if (appInfo != null) packageManager.getApplicationLabel(appInfo).toString()
             else activePackage
         } catch (_: Exception) { activePackage }
+
+        // Keep foreground-app detection alive while idle so the user can approve
+        // a game before arming automation. No actions are dispatched in this state.
+        prefs.edit().putString("current_game", gameName)
+            .putString("current_package", activePackage).apply()
+        if (!automationArmed) {
+            prefs.edit().putString("agent_state", "Foreground app detected. Approve it if it is a game, then start autoplay.")
+                .apply()
+            return
+        }
 
         // Never click in browsers, launchers, payment apps or other unrelated apps.
         val explicitlyApproved = prefs.getBoolean("approved_game_" + activePackage, false)
