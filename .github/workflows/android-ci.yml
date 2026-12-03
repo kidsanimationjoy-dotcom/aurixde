@@ -32,7 +32,7 @@ jobs:
       - name: Reconstruct verified Android source archive
         run: |
           cat source-snapshot/verified/chunk*.b64 | base64 --decode > /tmp/AURIXDE-Android-Source.tar.gz
-          echo "47b24a1b3727f94ef9d11bd36b10045f2957ed339343b0e0d10422c891ca2765  /tmp/AURIXDE-Android-Source.tar.gz" | sha256sum --check
+          echo "87da24f99f9437fa8ca436bd1a5a2d93be9e2c8e09f84830ecd57eca7f1670ec  /tmp/AURIXDE-Android-Source.tar.gz" | sha256sum --check
           tar -tzf /tmp/AURIXDE-Android-Source.tar.gz >/dev/null
           tar -xzf /tmp/AURIXDE-Android-Source.tar.gz
       - name: Build and test
