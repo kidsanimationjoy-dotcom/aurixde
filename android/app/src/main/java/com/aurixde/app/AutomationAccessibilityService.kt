@@ -28,6 +28,7 @@ class AutomationAccessibilityService : AccessibilityService() {
     private var lastActionAt = 0L
     private var lastOnlineAt = 0L
     private var onlineRequestInFlight = false
+    private var selectedGamePackage: String? = null
     private val scanLoop = object : Runnable {
         override fun run() {
             scanGame()
@@ -83,6 +84,15 @@ class AutomationAccessibilityService : AccessibilityService() {
             return
         }
 
+        if (selectedGamePackage != activePackage) {
+            selectedGamePackage = activePackage
+            val savedProfile = prefs.getInt("cursor_profile_" + activePackage, 0)
+            val selectedPointers = if (savedProfile in 1..5) savedProfile
+                else prefs.getInt("default_cursor_count", prefs.getInt("cursor_count", 1)).coerceIn(1, 5)
+            prefs.edit().putInt("cursor_count", selectedPointers)
+                .putString("agent_state", "Loaded " + selectedPointers + "-pointer profile for " + gameName)
+                .apply()
+        }
         prefs.edit().putString("current_game", gameName)
             .putString("current_package", activePackage)
             .putString("agent_state", "Analysing " + gameName).apply()
