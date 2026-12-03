@@ -178,25 +178,32 @@ class AutomationAccessibilityService : AccessibilityService() {
         ) {
             lastOnlineAt = now
             onlineRequestInFlight = true
-            OnlineAdvisor.requestVisionAction(this, gameName, combined) { action ->
+            OnlineAdvisor.requestVisionAction(
+                this, gameName, combined, prefs.getInt("cursor_count", 1).coerceIn(1, 5)
+            ) { actions ->
                 onlineRequestInFlight = false
                 if (!prefs.getBoolean("auto_play", false)) return@requestVisionAction
-                when (action?.type) {
-                    GameActionType.STOP -> stopAutomation("Vision advisor requested a safe stop")
-                    GameActionType.TAP, GameActionType.SWIPE -> {
+                when {
+                    actions == null || actions.isEmpty() ||
+                        actions.any { it.type == GameActionType.WAIT } -> {
+                        prefs.edit().putString("agent_state", "Vision advisor waiting for a clear move").apply()
+                    }
+                    actions.any { it.type == GameActionType.STOP } -> {
+                        stopAutomation("Vision advisor detected a completed game or requested stop")
+                    }
+                    else -> {
                         val current = rootInActiveWindow
                         if (current?.packageName?.toString() != activePackage) {
-                            prefs.edit().putString("agent_state", "Foreground game changed; action discarded").apply()
+                            prefs.edit().putString("agent_state", "Foreground game changed; actions discarded").apply()
                             return@requestVisionAction
                         }
                         if (System.currentTimeMillis() - lastActionAt > ACTION_COOLDOWN_MS) {
-                            performVisionAction(action, prefs)
+                            performVisionActions(actions, prefs)
                             lastActionAt = System.currentTimeMillis()
-                            prefs.edit().putString("last_action", action.type.name)
-                                .putString("agent_state", "Vision action executed").apply()
+                            prefs.edit().putString("last_action", actions.size.toString() + " pointer action(s)")
+                                .putString("agent_state", "Vision actions executed").apply()
                         }
                     }
-                    else -> prefs.edit().putString("agent_state", "Vision advisor waiting for a clear move").apply()
                 }
             }
         } else if (candidate == null) {
@@ -283,41 +290,41 @@ class AutomationAccessibilityService : AccessibilityService() {
         else -> emptyList()
     }
 
-    private fun performVisionAction(action: PlannedGameAction, prefs: android.content.SharedPreferences) {
+    private fun performVisionActions(
+        actions: List<PlannedGameAction>,
+        prefs: android.content.SharedPreferences
+    ) {
         val width = prefs.getInt("screen_width", 0)
         val height = prefs.getInt("screen_height", 0)
         if (width <= 0 || height <= 0) {
-            prefs.edit().putString("agent_state", "Vision action cancelled: screen dimensions unavailable").apply()
+            prefs.edit().putString("agent_state", "Vision actions cancelled: screen dimensions unavailable").apply()
             return
         }
-        val startX = (action.x * width).coerceIn(1f, (width - 1).coerceAtLeast(1).toFloat())
-        val startY = (action.y * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
-        val endX = (action.endX * width).coerceIn(1f, (width - 1).coerceAtLeast(1).toFloat())
-        val endY = (action.endY * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
         val builder = GestureDescription.Builder()
-        val pointerCount = if (action.type == GameActionType.TAP)
-            prefs.getInt("cursor_count", 1).coerceIn(1, 5) else 1
-        if (action.type == GameActionType.TAP) {
-            val radius = 8f
-            for (index in 0 until pointerCount) {
-                val angle = Math.PI * 2.0 * index / pointerCount
-                val x = startX + kotlin.math.cos(angle).toFloat() * radius
-                val y = startY + kotlin.math.sin(angle).toFloat() * radius
-                val path = Path().apply {
-                    moveTo(x, y)
-                    lineTo(x + 0.5f, y + 0.5f)
-                }
-                builder.addStroke(GestureDescription.StrokeDescription(path, 0L, action.durationMs))
-            }
-        } else {
+        val pointerPositions = ArrayList<Pair<Int, Int>>()
+        val boundedActions = actions.take(5).filter {
+            it.type == GameActionType.TAP || it.type == GameActionType.SWIPE
+        }
+        if (boundedActions.isEmpty()) return
+
+        for (action in boundedActions) {
+            val startX = (action.x * width).coerceIn(1f, (width - 1).coerceAtLeast(1).toFloat())
+            val startY = (action.y * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
+            val endX = (action.endX * width).coerceIn(1f, (width - 1).coerceAtLeast(1).toFloat())
+            val endY = (action.endY * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
             val path = Path().apply {
                 moveTo(startX, startY)
-                lineTo(endX, endY)
+                if (action.type == GameActionType.SWIPE) {
+                    lineTo(endX, endY)
+                } else {
+                    lineTo(startX + 0.5f, startY + 0.5f)
+                }
             }
             builder.addStroke(GestureDescription.StrokeDescription(path, 0L, action.durationMs))
+            pointerPositions.add(Pair(startX.toInt(), startY.toInt()))
         }
         if (dispatchGesture(builder.build(), null, null)) {
-            showCursorHud(startX.toInt(), startY.toInt(), pointerCount)
+            showCursorHud(pointerPositions)
         }
     }
 
