@@ -256,7 +256,7 @@ class MainActivity : Activity() {
         }
         box.addView(endpoint); box.addView(model); box.addView(token); box.addView(allowScreenshots)
         android.app.AlertDialog.Builder(this).setTitle("Online AI settings")
-            .setMessage("Online AI is optional. Screenshot sharing is off by default and only starts when you enable the checkbox and start Screen Analysis. Use a vision-capable model.")
+            .setMessage("Online AI is optional. Screenshot sharing is off by default. When enabled, the full visible screen image and OCR text are sent to your HTTPS provider while a game is active; notifications or overlays may also be visible. Dismiss private content first. Use a vision-capable model.")
             .setView(box).setNegativeButton("Cancel", null)
             .setNeutralButton("Disable") { _, _ ->
                  prefs.edit().putBoolean("online_enabled", false).putBoolean("allow_vision_upload", false).apply()
