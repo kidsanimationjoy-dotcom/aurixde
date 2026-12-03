@@ -83,7 +83,7 @@ object LocalGameBrain {
                             Content.ImageFile(screenshot.absolutePath),
                             Content.Text(prompt)
                         )
-                    ).text.orEmpty()
+                    ).toString()
                 } finally {
                     conversation.close()
                 }
