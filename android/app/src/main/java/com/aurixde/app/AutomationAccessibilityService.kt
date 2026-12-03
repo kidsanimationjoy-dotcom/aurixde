@@ -147,35 +147,30 @@ class AutomationAccessibilityService : AccessibilityService() {
         }
 
         if (prefs.getBoolean("online_enabled", false) &&
-            now - lastOnlineAt > 15_000L && combined.isNotBlank()
+            prefs.getBoolean("allow_vision_upload", false) &&
+            prefs.getBoolean("screen_capture_active", false) &&
+            !GameTextParser.isForbiddenAction(combined) &&
+            now - lastOnlineAt > 6_000L && combined.isNotBlank()
         ) {
             lastOnlineAt = now
-            OnlineAdvisor.requestAction(this, gameName, combined) { action ->
-                if (!prefs.getBoolean("auto_play", false)) return@requestAction
-                if (action == "STOP") {
-                    stopAutomation("Online advisor requested a safe pause")
-                } else if (action != null && action != "WAIT") {
-                    val freshRoot = rootInActiveWindow ?: return@requestAction
-                    val freshNode = findActionByToken(freshRoot, action)
-                    val now = System.currentTimeMillis()
-                    if (now - lastActionAt > ACTION_COOLDOWN_MS) {
-                        if (freshNode != null) {
-                            performNodeAction(freshNode)
-                            lastActionAt = now
-                            prefs.edit().putString("last_action", action)
-                                .putString("agent_state", "Online suggestion: " + action).apply()
-                        } else if (prefs.getBoolean("screen_capture_active", false)) {
-                            val ocrAction = labelsForToken(action).firstNotNullOfOrNull {
-                                findOcrAction(prefs, it)
-                            }
-                            if (ocrAction != null) {
-                                performOcrAction(ocrAction, prefs.getInt("cursor_count", 1).coerceIn(1, 5))
-                                lastActionAt = now
-                                prefs.edit().putString("last_action", action)
-                                    .putString("agent_state", "Online OCR suggestion: " + action).apply()
-                            }
+            OnlineAdvisor.requestVisionAction(this, gameName, combined) { action ->
+                if (!prefs.getBoolean("auto_play", false)) return@requestVisionAction
+                when (action?.type) {
+                    GameActionType.STOP -> stopAutomation("Vision advisor requested a safe stop")
+                    GameActionType.TAP, GameActionType.SWIPE -> {
+                        val current = rootInActiveWindow
+                        if (current?.packageName?.toString() != activePackage) {
+                            prefs.edit().putString("agent_state", "Foreground game changed; action discarded").apply()
+                            return@requestVisionAction
+                        }
+                        if (System.currentTimeMillis() - lastActionAt > ACTION_COOLDOWN_MS) {
+                            performVisionAction(action, prefs)
+                            lastActionAt = System.currentTimeMillis()
+                            prefs.edit().putString("last_action", action.type.name)
+                                .putString("agent_state", "Vision action executed").apply()
                         }
                     }
+                    else -> prefs.edit().putString("agent_state", "Vision advisor waiting for a clear move").apply()
                 }
             }
         } else if (candidate == null) {
@@ -260,6 +255,33 @@ class AutomationAccessibilityService : AccessibilityService() {
         "NEXT" -> listOf("next", "next level")
         "RETRY" -> listOf("retry", "try again")
         else -> emptyList()
+    }
+
+    private fun performVisionAction(action: PlannedGameAction, prefs: android.content.SharedPreferences) {
+        val width = prefs.getInt("screen_width", 0)
+        val height = prefs.getInt("screen_height", 0)
+        if (width <= 0 || height <= 0) {
+            prefs.edit().putString("agent_state", "Vision action cancelled: screen dimensions unavailable").apply()
+            return
+        }
+        val startX = (action.x * width).coerceIn(1f, (width - 1).coerceAtLeast(1).toFloat())
+        val startY = (action.y * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
+        val endX = (action.endX * width).coerceIn(1f, (width - 1).coerceAtLeast(1).toFloat())
+        val endY = (action.endY * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
+        val path = Path().apply {
+            moveTo(startX, startY)
+            if (action.type == GameActionType.SWIPE) {
+                lineTo(endX, endY)
+            } else {
+                lineTo(startX + 0.5f, startY + 0.5f)
+            }
+        }
+        val builder = GestureDescription.Builder()
+        builder.addStroke(GestureDescription.StrokeDescription(path, 0L, action.durationMs))
+        if (dispatchGesture(builder.build(), null, null)) {
+            showCursorHud(startX.toInt(), startY.toInt(), if (action.type == GameActionType.TAP)
+                prefs.getInt("cursor_count", 1).coerceIn(1, 5) else 1)
+        }
     }
 
     private fun performNodeAction(node: AccessibilityNodeInfo) {
