@@ -48,6 +48,24 @@ object GameActionParser {
         }
     }
 
+    fun parseAll(raw: String, maxPointers: Int): List<PlannedGameAction>? {
+        val limit = maxPointers.coerceIn(1, 5)
+        val text = raw.trim()
+        val actionsIndex = text.indexOf("\"actions\"")
+        if (actionsIndex < 0) return parse(raw)?.let { listOf(it) }
+
+        val arrayStart = text.indexOf('[', actionsIndex)
+        if (arrayStart < 0) return null
+        val arrayEnd = text.indexOf(']', arrayStart + 1)
+        if (arrayEnd < 0) return null
+        val arrayText = text.substring(arrayStart + 1, arrayEnd)
+        val matches = Regex("\\{[^{}]*\\}").findAll(arrayText).toList()
+        if (matches.isEmpty() || matches.size > limit) return null
+        val actions = matches.map { match -> parse(match.value) ?: return null }
+        if (actions.any { it.type == GameActionType.WAIT || it.type == GameActionType.STOP }) return null
+        return actions
+    }
+
     private fun coordinate(json: String, key: String): Float? {
         val number = numberField(json, key) ?: return null
         if (!number.isFinite() || number < 0.05 || number > 0.95) return null
