@@ -59,7 +59,7 @@ object GameActionParser {
 
     private fun numberField(json: String, key: String): Double? {
         val pattern = Regex(
-            "\"\${Regex.escape(key)}\"\\s*:\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)"
+            "\"" + Regex.escape(key) + "\"\\s*:\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)"
         )
         return pattern.find(json)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
     }
