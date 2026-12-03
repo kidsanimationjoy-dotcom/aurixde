@@ -197,8 +197,8 @@ class MainActivity : Activity() {
 
     private fun stopAutomation() {
         prefs.edit().putBoolean("auto_play", false).putString("agent_state", "Stopped by user").apply()
-        startService(Intent(this, CursorOverlayService::class.java).setAction(CursorOverlayService.ACTION_HIDE))
-        startService(Intent(this, MediaProjectionService::class.java).setAction(MediaProjectionService.ACTION_STOP))
+        stopService(Intent(this, CursorOverlayService::class.java))
+        stopService(Intent(this, MediaProjectionService::class.java))
         renderStatus()
     }
 
