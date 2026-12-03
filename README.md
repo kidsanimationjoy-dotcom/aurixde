@@ -2,6 +2,8 @@
 
 **Android game automation assistant — version 0.5.0 alpha**
 
+Basic accessibility-based navigation can be tried without downloading the large visual model. The Gemma model is optional and enables screenshot-based game reasoning.
+
 AURIXDE is a native Android app with an on-device vision-language game brain. It captures the foreground game with Android MediaProjection, reads visible UI text with ML Kit, asks Gemma 4 E2B to reason over the screenshot, then validates and dispatches a bounded touch plan through Android Accessibility.
 
 ## Local game brain
@@ -31,6 +33,8 @@ The app stores compact memory per game package. It supports up to five separate 
 ## Other Android features
 
 - Native dashboard with Start Autoplay, Stop Now, status and progress.
+- Foreground-app detection runs while idle so the user can approve a game before arming automation.
+- Basic mode can use supported accessible game controls without the local Gemma model; full visual-AI decisions require the model to be downloaded and loaded.
 - Game detection using Android application category, with explicit user approval for games whose category is missing.
 - User-approved MediaProjection and on-device ML Kit OCR.
 - Level parsing for text such as Level 12, Stage 4 and 12 / 80.
@@ -67,10 +71,10 @@ The .litertlm model is deliberately not bundled in the APK; it is too large. Dow
 2. Enable AURIXDE Game Control in Android Accessibility settings.
 3. Grant overlay permission for visible touch markers.
 4. Press Start Screen Analysis and accept Android's screen-capture prompt.
-5. In Local Offline Game Brain, download Gemma 4 E2B (2.59 GB). Use Wi-Fi if possible; keep AURIXDE open during the download.
-6. Tap Load / Check Local Brain and wait for the ready message.
-7. Choose a stop condition and pointer count, then press Start Autoplay.
-8. Open the game. If Android does not classify it as a game, return to AURIXDE and use Approve Last Detected App as a Game.
+5. Start Screen Analysis and accept Android's capture prompt. This enables OCR and screenshot capture.
+6. Choose a stop condition and pointer count, then press Start Autoplay. Basic mode can navigate supported accessible controls without downloading Gemma.
+7. Open the game. If Android does not classify it as a game, return to AURIXDE and use Approve Last Detected App as a Game.
+8. For full screenshot-based visual AI, download Gemma 4 E2B (2.59 GB) in Local Offline Game Brain, then tap Load / Check Local Brain. Use Wi-Fi and keep AURIXDE open during download.
 9. Keep the game foregrounded and the display awake. Press Stop Now to end the session.
 
 The first model download requires internet. Once the model is verified and installed, local screenshot reasoning works without an API key or cloud inference.
