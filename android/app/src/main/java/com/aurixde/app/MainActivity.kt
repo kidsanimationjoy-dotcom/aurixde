@@ -109,6 +109,11 @@ class MainActivity : Activity() {
         root.addView(cursorCount)
         root.addView(label("AURIXDE remembers a pointer count for each detected game after you change it while that game is selected. Multiple pointers touch around one recognised control; they are not separate independent AI players.", 11f, Color.GRAY, false))
         root.addView(space(12))
+        root.addView(section("GAME APPROVAL"))
+        root.addView(button("APPROVE LAST DETECTED APP AS A GAME", Color.rgb(31, 48, 70)) {
+            approveLastDetectedGame()
+        })
+        root.addView(space(8))
         root.addView(section("PERMISSIONS & SCREEN ANALYSIS"))
         root.addView(button("ENABLE ACCESSIBILITY CONTROL", Color.rgb(31, 48, 70)) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -166,6 +171,19 @@ class MainActivity : Activity() {
             Toast.LENGTH_LONG
         ).show()
         renderStatus()
+    }
+
+    private fun approveLastDetectedGame() {
+        val gamePackage = prefs.getString("current_package", "").orEmpty()
+        val gameName = prefs.getString("current_game", "").orEmpty()
+        if (gamePackage.isBlank() || gamePackage == packageName ||
+            gameName.isBlank() || gameName == "waiting for a game"
+        ) {
+            Toast.makeText(this, "Open the game first, then return here to approve it.", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.edit().putBoolean("approved_game_" + gamePackage, true).apply()
+        Toast.makeText(this, gameName + " approved for AURIXDE automation.", Toast.LENGTH_LONG).show()
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
