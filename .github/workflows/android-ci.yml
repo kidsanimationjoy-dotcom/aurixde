@@ -60,6 +60,16 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -memory 4096
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -memory 2048 -cores 2
           disable-animations: true
-          script: gradle -p android connectedDebugAndroidTest --stacktrace
+          script: |
+            adb logcat -c
+            gradle --stop || true
+            set +e
+            gradle -p android --no-daemon -Dorg.gradle.jvmargs=-Xmx1536m connectedDebugAndroidTest --stacktrace
+            result=$?
+            if [ "$result" -ne 0 ]; then
+              echo "===== AURIXDE EMULATOR LOGCAT (last 2500 lines) ====="
+              adb logcat -d -v threadtime | tail -n 2500
+            fi
+            exit "$result"
