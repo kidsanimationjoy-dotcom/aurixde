@@ -271,19 +271,30 @@ class AutomationAccessibilityService : AccessibilityService() {
         val startY = (action.y * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
         val endX = (action.endX * width).coerceIn(1f, (width - 1).coerceAtLeast(1).toFloat())
         val endY = (action.endY * height).coerceIn(1f, (height - 1).coerceAtLeast(1).toFloat())
-        val path = Path().apply {
-            moveTo(startX, startY)
-            if (action.type == GameActionType.SWIPE) {
-                lineTo(endX, endY)
-            } else {
-                lineTo(startX + 0.5f, startY + 0.5f)
-            }
-        }
         val builder = GestureDescription.Builder()
-        builder.addStroke(GestureDescription.StrokeDescription(path, 0L, action.durationMs))
+        val pointerCount = if (action.type == GameActionType.TAP)
+            prefs.getInt("cursor_count", 1).coerceIn(1, 5) else 1
+        if (action.type == GameActionType.TAP) {
+            val radius = 8f
+            for (index in 0 until pointerCount) {
+                val angle = Math.PI * 2.0 * index / pointerCount
+                val x = startX + kotlin.math.cos(angle).toFloat() * radius
+                val y = startY + kotlin.math.sin(angle).toFloat() * radius
+                val path = Path().apply {
+                    moveTo(x, y)
+                    lineTo(x + 0.5f, y + 0.5f)
+                }
+                builder.addStroke(GestureDescription.StrokeDescription(path, 0L, action.durationMs))
+            }
+        } else {
+            val path = Path().apply {
+                moveTo(startX, startY)
+                lineTo(endX, endY)
+            }
+            builder.addStroke(GestureDescription.StrokeDescription(path, 0L, action.durationMs))
+        }
         if (dispatchGesture(builder.build(), null, null)) {
-            showCursorHud(startX.toInt(), startY.toInt(), if (action.type == GameActionType.TAP)
-                prefs.getInt("cursor_count", 1).coerceIn(1, 5) else 1)
+            showCursorHud(startX.toInt(), startY.toInt(), pointerCount)
         }
     }
 
