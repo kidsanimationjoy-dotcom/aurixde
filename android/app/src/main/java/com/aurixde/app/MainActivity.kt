@@ -177,15 +177,14 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Start Screen Analysis and approve Android's capture prompt first.", Toast.LENGTH_LONG).show()
             return
         }
-        if (!GameBrainModelInstaller.isInstalled(this)) {
-            Toast.makeText(this, "Download and verify the local Gemma game brain first.", Toast.LENGTH_LONG).show()
+        val localBrainReady = GameBrainModelInstaller.isInstalled(this) && LocalGameBrain.isLoaded()
+        if (!localBrainReady) {
+            Toast.makeText(
+                this,
+                "Basic mode will use supported on-screen game controls. Download and load Gemma later for visual AI decisions.",
+                Toast.LENGTH_LONG
+            ).show()
             if (::brainStatus.isInitialized) brainStatus.text = localBrainStatusText()
-            return
-        }
-        if (!LocalGameBrain.isLoaded()) {
-            Toast.makeText(this, "Load the local game brain before starting autoplay.", Toast.LENGTH_LONG).show()
-            loadLocalBrain()
-            return
         }
         val mode = when (stopMode.selectedItemPosition) {
             0 -> "AT_START"
@@ -205,15 +204,20 @@ class MainActivity : Activity() {
             .putInt("current_level", 0).putInt("levels_completed", 0).putInt("levels_total", 0)
             .putString("current_game", "waiting for a game")
             .putString("last_action", "")
-            .putString("agent_state", "Armed — open a game that Android classifies as a game").apply()
+            .putString(
+                "agent_state",
+                if (localBrainReady) "Armed — local visual AI ready; open a supported game"
+                else "Basic mode armed — supported accessible controls only; local visual AI not loaded"
+            ).apply()
         if (Settings.canDrawOverlays(this)) startService(
             Intent(this, CursorOverlayService::class.java).putExtra(CursorOverlayService.EXTRA_COUNT, count)
         )
         Toast.makeText(
             this,
-            if (prefs.getBoolean("screen_capture_active", false))
-                "AURIXDE armed. Open a supported game."
-            else "AURIXDE armed. Enable Screen Analysis for games with canvas-only buttons.",
+            if (localBrainReady)
+                "AURIXDE armed with local visual AI. Open a supported game."
+            else
+                "AURIXDE basic mode armed. It can use supported accessible controls; load Gemma for visual AI gameplay.",
             Toast.LENGTH_LONG
         ).show()
         renderStatus()
