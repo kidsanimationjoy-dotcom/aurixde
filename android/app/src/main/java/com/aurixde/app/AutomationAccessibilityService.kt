@@ -30,10 +30,12 @@ class AutomationAccessibilityService : AccessibilityService() {
     private var lastOnlineAt = 0L
     private var onlineRequestInFlight = false
     private var selectedGamePackage: String? = null
+    private var lastScanAt = 0L
     private val scanLoop = object : Runnable {
         override fun run() {
+            lastScanAt = System.currentTimeMillis()
             scanGame()
-            handler.postDelayed(this, 900L)
+            handler.postDelayed(this, SCAN_INTERVAL_MS)
         }
     }
 
@@ -47,6 +49,9 @@ class AutomationAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        // Game UIs can emit many content-change events per frame. Coalesce them so
+        // accessibility scanning does not compete with the game's renderer.
+        if (System.currentTimeMillis() - lastScanAt < EVENT_SCAN_THROTTLE_MS) return
         handler.removeCallbacks(scanLoop)
         handler.post(scanLoop)
     }
@@ -477,7 +482,9 @@ class AutomationAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val PREFS = "aurixde"
-        private const val ACTION_COOLDOWN_MS = 1_800L
-        private const val BRAIN_REQUEST_INTERVAL_MS = 12_000L
+        private const val SCAN_INTERVAL_MS = 800L
+        private const val EVENT_SCAN_THROTTLE_MS = 350L
+        private const val ACTION_COOLDOWN_MS = 1_100L
+        private const val BRAIN_REQUEST_INTERVAL_MS = 10_000L
     }
 }
