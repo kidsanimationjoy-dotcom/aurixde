@@ -3,6 +3,7 @@ package com.aurixde.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -55,8 +56,6 @@ object OnlineAdvisor {
             main.post { callback(answer) }
         }
     }
-}
-
 
 /**
  * Vision mode is opt-in. It sends one compressed current game frame plus OCR text
