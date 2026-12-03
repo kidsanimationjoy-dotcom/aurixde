@@ -62,7 +62,7 @@ object GameActionParser {
         val matches = Regex("\\{[^{}]*\\}").findAll(arrayText).toList()
         if (matches.isEmpty() || matches.size > limit) return null
         val actions = matches.map { match -> parse(match.value) ?: return null }
-        if (actions.any { it.type == GameActionType.WAIT || it.type == GameActionType.STOP }) return null
+        if (actions.size > 1 && actions.any { it.type == GameActionType.WAIT || it.type == GameActionType.STOP }) return null
         return actions
     }
 
