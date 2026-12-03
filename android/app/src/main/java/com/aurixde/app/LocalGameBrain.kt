@@ -105,10 +105,10 @@ object LocalGameBrain {
         if (!GameBrainModelInstaller.isInstalled(context)) {
             throw IllegalStateException("Download and verify the Gemma 4 E2B local brain before starting visual autoplay.")
         }
+        if (engine != null && loadedModelPath == file.absolutePath) return engine!!
         GameBrainModelInstaller.runtimeMemoryIssue(context)?.let { issue ->
             throw IllegalStateException(issue)
         }
-        if (engine != null && loadedModelPath == file.absolutePath) return engine!!
 
         // CPU is chosen for broad Android GPU compatibility and to reduce interference
         // with the game's renderer. Inference runs on this dedicated background thread.
