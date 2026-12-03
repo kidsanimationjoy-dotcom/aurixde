@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import java.io.File
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import java.util.Locale
@@ -170,7 +171,67 @@ class AutomationAccessibilityService : AccessibilityService() {
             }
         }
 
-        if (prefs.getBoolean("online_enabled", false) &&
+        if (GameBrainModelInstaller.isInstalled(this) &&
+            prefs.getBoolean("screen_capture_active", false) &&
+            !GameTextParser.isForbiddenAction(combined) &&
+            !onlineRequestInFlight && now - lastOnlineAt > BRAIN_REQUEST_INTERVAL_MS
+        ) {
+            lastOnlineAt = now
+            onlineRequestInFlight = true
+            val gameMemoryKey = "game_memory_" + activePackage
+            val previousActionKey = "game_previous_action_" + activePackage
+            val previousMemory = prefs.getString(gameMemoryKey, "").orEmpty()
+            val previousAction = prefs.getString(previousActionKey, "").orEmpty()
+            val frame = File(cacheDir, MediaProjectionService.LATEST_FRAME_FILE)
+            LocalGameBrain.requestDecision(
+                this,
+                frame,
+                gameName,
+                combined,
+                prefs.getInt("cursor_count", 1).coerceIn(1, 5),
+                previousMemory,
+                previousAction
+            ) { decision, error ->
+                onlineRequestInFlight = false
+                if (!prefs.getBoolean("auto_play", false)) return@requestDecision
+                if (error != null || decision == null) {
+                    prefs.edit().putString(
+                        "agent_state",
+                        "Local game brain paused safely: " + (error ?: "No valid decision")
+                    ).apply()
+                    return@requestDecision
+                }
+
+                prefs.edit().putString(gameMemoryKey, decision.memory).apply()
+                if (decision.status == "GAME_COMPLETE" ||
+                    decision.actions.any { it.type == GameActionType.STOP }
+                ) {
+                    stopAutomation("Local AI recognised that the whole game is complete")
+                    return@requestDecision
+                }
+                if (decision.actions.isEmpty() ||
+                    decision.actions.any { it.type == GameActionType.WAIT }
+                ) {
+                    prefs.edit().putString("agent_state", "Local brain is watching and waiting for a clear move").apply()
+                    return@requestDecision
+                }
+
+                val current = rootInActiveWindow
+                if (current?.packageName?.toString() != activePackage) {
+                    prefs.edit().putString("agent_state", "Foreground game changed; local AI actions discarded").apply()
+                    return@requestDecision
+                }
+                if (System.currentTimeMillis() - lastActionAt > ACTION_COOLDOWN_MS) {
+                    performVisionActions(decision.actions, prefs)
+                    lastActionAt = System.currentTimeMillis()
+                    val summary = decision.actions.joinToString(", ") { it.type.name }.take(160)
+                    prefs.edit().putString(previousActionKey, summary)
+                        .putString("last_action", summary)
+                        .putString("agent_state", "Gemma local brain executed " + decision.actions.size + " pointer action(s)")
+                        .apply()
+                }
+            }
+        } else if (prefs.getBoolean("online_enabled", false) &&
             prefs.getBoolean("allow_vision_upload", false) &&
             prefs.getBoolean("screen_capture_active", false) &&
             !GameTextParser.isForbiddenAction(combined) &&
@@ -406,5 +467,6 @@ class AutomationAccessibilityService : AccessibilityService() {
     companion object {
         private const val PREFS = "aurixde"
         private const val ACTION_COOLDOWN_MS = 1_800L
+        private const val BRAIN_REQUEST_INTERVAL_MS = 12_000L
     }
 }
