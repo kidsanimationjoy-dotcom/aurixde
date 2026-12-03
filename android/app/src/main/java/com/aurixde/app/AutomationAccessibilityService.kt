@@ -485,6 +485,6 @@ class AutomationAccessibilityService : AccessibilityService() {
         private const val SCAN_INTERVAL_MS = 800L
         private const val EVENT_SCAN_THROTTLE_MS = 350L
         private const val ACTION_COOLDOWN_MS = 1_100L
-        private const val BRAIN_REQUEST_INTERVAL_MS = 10_000L
+        private const val BRAIN_REQUEST_INTERVAL_MS = 12_000L
     }
 }
