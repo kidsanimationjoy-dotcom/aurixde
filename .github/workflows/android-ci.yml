@@ -32,15 +32,23 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Download and verify Android source archive
+      - name: Reconstruct Android source from verified chunks
+        shell: bash
         run: |
-          curl --fail --location --retry 3 \
-            https://raw.githubusercontent.com/kidsanimationjoy-dotcom/aurixde/main/source-snapshot/AURIXDE-Android-Source.tar.gz \
-            --output /tmp/AURIXDE-Android-Source.tar.gz
-          test -s /tmp/AURIXDE-Android-Source.tar.gz
-          tar -tzf /tmp/AURIXDE-Android-Source.tar.gz
-          tar -xzf /tmp/AURIXDE-Android-Source.tar.gz
+          encoded=/tmp/aurixde-source.b64
+          archive=/tmp/AURIXDE-Android-Source.tar.gz
+          # The first committed chunk contains one surplus trailing character;
+          # trim that single character before joining the continuous base64 stream.
+          head -c -1 source-snapshot/verified/current/part00.b64 > "$encoded"
+          for n in {01..11}; do
+            cat "source-snapshot/verified/current/part${n}.b64" >> "$encoded"
+          done
+          base64 --decode "$encoded" > "$archive"
+          gzip -t "$archive"
+          tar -tzf "$archive" > /tmp/aurixde-file-list.txt
+          tar -xzf "$archive"
           test -f AURIXDE/settings.gradle || test -f AURIXDE/settings.gradle.kts
+          test -f AURIXDE/app/build.gradle || test -f AURIXDE/app/build.gradle.kts
       - name: Build and test
         run: gradle -p AURIXDE assembleDebug testDebugUnitTest
       - name: Upload debug APK
