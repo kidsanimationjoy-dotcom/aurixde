@@ -1,33 +1,39 @@
 # AURIXDE
 
-**Android game assistant — version 0.3.0 alpha**
+**Android game automation assistant — version 0.4.0 alpha**
 
-AURIXDE is a native Android app that can identify supported foreground games, read visible interface text, recognise a limited set of navigation controls and track visible level counters. The user explicitly enables Android Accessibility and, when needed, screen capture and the visible touch-pointer HUD.
+AURIXDE is a native Android app that watches a game the user opens, analyses accessible UI text and (with user approval) screenshots, and can issue validated touch actions. It includes a dashboard, stop conditions, level tracking, per-game pointer profiles and an optional vision-model connection.
 
 ## Current Android project
 
 The maintained Android Studio project is in the `android/` directory.
 
-- Native dashboard with Start Autoplay, Stop Now, stop conditions and progress status.
-- Foreground package identification. For safety, automated actions are sent only to apps Android categorises as games; other foreground apps are observed but not clicked.
-- User-approved MediaProjection with on-device ML Kit OCR. OCR line text and screen coordinates are used to find explicit canvas buttons.
-- Visible level parsing for labels such as `Level 12`, `Stage 4` and `12 / 80`.
-- Stop conditions: stop at the game start screen, at a target level, on recognised completion text, after a time limit, or manual stop.
-- Visible pointer markers follow the last recognised touch action.
-- One to five simultaneous touch points can be dispatched within the same recognised button area. These are multi-touch inputs to one control, not independent agents navigating different parts of a game.
-- Offline navigation rules for explicit Play, Start, Continue, Resume, Next and Retry controls.
-- Optional OpenAI-compatible HTTPS text advisor. Only visible text is sent; screenshots are not uploaded. The supplied API token is encrypted using Android Keystore.
-- Unit tests cover text/level parsing, completion detection and purchase/ad-action filtering.
+- Native dashboard with Start Autoplay, Stop Now, stop conditions and live status.
+- Foreground app identification. Apps marked as games by Android are recognised automatically; an app Android does not classify as a game must be explicitly approved by the user before AURIXDE sends actions.
+- User-approved MediaProjection with on-device ML Kit OCR and line coordinates for simple canvas buttons.
+- Level parsing for labels such as `Level 12`, `Stage 4` and `12 / 80`.
+- Stop conditions: at the game start screen, at a target level, when whole-game completion text is recognised, after a time limit (including while the game is not foregrounded), or manual stop.
+- One to five simultaneous touch points can be sent around a recognised tap target. Visible pointer markers follow the touch location.
+- Per-game pointer profiles are remembered; a saved profile is used when the same game is detected again.
+- Offline navigation rules for clear Play, Start, Continue, Resume, Next and Retry controls.
+- Optional screenshot-based vision actions through an OpenAI-compatible HTTPS chat-completions endpoint. A vision-capable model may return a bounded tap, swipe, wait or stop action. The response is parsed and validated before the gesture is sent.
+- Screenshot sharing is **off by default**. It requires both an online endpoint/key and the separate screenshot-consent checkbox. Frames are stored in the app's private cache during capture and deleted when screen analysis stops.
+- API tokens are encrypted with Android Keystore.
+- Unit tests cover level parsing, whole-game versus level completion, action validation, pointer-safe coordinates and forbidden purchase/ad actions. CI also launches the dashboard in an Android emulator.
 
 ## Important limitations
 
-This is an **alpha game assistant, not a universal autonomous game player**. It can automate supported navigation screens and simple games that expose clear button labels or visible text buttons. It does not yet understand arbitrary real-time game mechanics such as aiming, platform movement, puzzle solving, racing or combat, and it does not learn strategies by itself. Game-specific strategies and user-trained action profiles are not implemented.
+This is an **alpha, not a universal game-playing AI**. Offline mode handles visible navigation controls; it does not understand arbitrary real-time gameplay such as platform movement, aiming, racing, combat or complex puzzle solving. Vision mode can help with games that a configured vision model can interpret, but it depends on the selected provider/model, network latency and API usage limits. A vision model can still make mistakes; the coordinate and action validator limits what it can send but cannot guarantee that a gameplay decision is correct.
 
-Android's app-category metadata is used as a safety boundary. Some games are not labelled as games by their developers; those apps will be detected as a foreground app but AURIXDE will not send taps to them. Accessibility/OCR can also miss stylised text, small labels, animations and controls without clear text.
+The optional vision mode needs the user to supply an HTTPS-compatible chat-completions endpoint, a vision-capable model name and an API key. The provider may charge for image inference. No key or paid service is bundled. Without this setup, AURIXDE only uses its offline text-navigation rules.
 
-The multiple pointer setting sends simultaneous touches around the same recognised control. It does not create several independent AI cursors. Device and game support vary. Use automation only in games and modes where it is allowed; AURIXDE does not hide automation or bypass anti-cheat systems.
+The multiple-pointer feature sends simultaneous touches around one recognised target. It does **not** create five independent AI players or independently reason about five screen locations. A saved pointer count can be configured per game.
 
-For unattended sessions, the game must remain foregrounded and the phone display awake. Android may stop screen projection when the display is locked, and AURIXDE cannot guarantee overnight play with the phone locked. Keep the phone plugged in and monitor temperature during long sessions.
+Android's app category metadata is not always accurate. AURIXDE will not send touches to an unclassified app until the user explicitly approves the last detected app as a game. Some games expose no useful text or controls, so OCR and Accessibility may not be sufficient. Game-specific strategies and user-trained action profiles are not implemented yet.
+
+For unattended sessions, the game must remain foregrounded and the phone display awake. Android may stop screen projection when the display is locked. AURIXDE cannot guarantee overnight play with the phone locked or guarantee successful completion in an arbitrary game. Keep the phone plugged in and monitor device temperature during long sessions.
+
+Use automation only in game modes where it is allowed. AURIXDE does not hide automation or bypass anti-cheat systems.
 
 ## Build the Android app
 
@@ -41,19 +47,20 @@ Open the `android/` directory in Android Studio and build the app. The debug APK
 
     android/app/build/outputs/apk/debug/app-debug.apk
 
-GitHub Actions builds the module, runs unit tests and uploads the `aurixde-android-debug-apk` artifact. The debug APK is for testing; it is not a Play Store release or a signed production package.
+GitHub Actions builds the module, runs JVM unit tests, launches an Android emulator smoke test and uploads the `aurixde-android-debug-apk` artifact. The APK is a debug build, not a Play Store release or signed production package.
 
 ## First-use setup
 
 1. Install AURIXDE and open it.
 2. Enable **AURIXDE Game Control** in Android Accessibility settings.
-3. Grant overlay permission if you want the visible touch markers.
-4. Press **Start Screen Analysis** and accept Android's screen-capture prompt. This is needed for games whose buttons are drawn on a canvas.
-5. Choose a stop condition and pointer count, then press **Start Autoplay**.
-6. Open a game. AURIXDE will act only when Android classifies the foreground app as a game and a supported control is recognised.
-7. Press **Stop Now** to end the session.
+3. Grant overlay permission if you want visible pointer markers.
+4. Press **Start Screen Analysis** and accept Android's screen-capture prompt. This is needed for games with canvas-only controls.
+5. Configure an HTTPS vision model endpoint and enable the separate screenshot-consent checkbox only if you want vision-based gameplay decisions. This is optional; offline mode still recognises supported text navigation buttons.
+6. Choose a stop condition and pointer count, then press **Start Autoplay**.
+7. Open a game. If Android does not classify it as a game, return to AURIXDE and use **Approve Last Detected App as a Game**.
+8. Keep the game foregrounded and the display awake. Press **Stop Now** to end the session; automatic stop conditions also stop screen capture and delete the cached frame.
 
-Screen capture requires user approval each session. OCR runs on-device. The online advisor is off until the user supplies an HTTPS endpoint, model and API token.
+Screen capture requires user approval each session. OCR runs on-device. Screenshot frames are sent to the configured provider only when the separate consent option is enabled.
 
 ## License
 
