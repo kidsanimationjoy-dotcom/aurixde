@@ -173,6 +173,7 @@ class AutomationAccessibilityService : AccessibilityService() {
 
         if (GameBrainModelInstaller.isInstalled(this) &&
             prefs.getBoolean("screen_capture_active", false) &&
+            now - prefs.getLong("last_frame_ms", 0L) < 5_000L &&
             !GameTextParser.isForbiddenAction(combined) &&
             !onlineRequestInFlight && now - lastOnlineAt > BRAIN_REQUEST_INTERVAL_MS
         ) {
