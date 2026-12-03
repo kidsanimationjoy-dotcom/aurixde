@@ -98,7 +98,7 @@ fun requestVisionAction(
             conn = URL(target).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
             conn.connectTimeout = 9000
-            conn.readTimeout = 18000
+            conn.readTimeout = 30000
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Authorization", "Bearer " + token)
@@ -132,7 +132,7 @@ fun requestVisionAction(
             val body = JSONObject()
                 .put("model", model)
                 .put("temperature", 0.1)
-                .put("max_tokens", 160)
+                .put("max_tokens", 400)
                 .put("messages", messages)
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = conn.responseCode
