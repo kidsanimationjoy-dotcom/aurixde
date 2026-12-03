@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         })
         root.addView(space(12))
         root.addView(section("OPTIONAL ONLINE AI"))
-        root.addView(label("Offline mode uses local screen text and safe UI rules. Online advice is optional and sends visible text only to your configured HTTPS endpoint.", 11f, Color.GRAY, false))
+        root.addView(label("Offline mode recognises supported text buttons. Optional vision mode can inspect screenshots and suggest bounded taps/swipes through your configured HTTPS model. Screenshot sharing requires separate consent.", 11f, Color.GRAY, false))
         root.addView(button("CONFIGURE ONLINE AI", Color.rgb(31, 48, 70)) { showOnlineSettings() })
         root.addView(space(18))
         root.addView(label("AURIXDE does not guess unknown game mechanics. It recognises supported navigation actions and waits when no safe move is visible. Keep the game foregrounded and the display awake.", 11f, Color.rgb(150, 165, 185), false))
@@ -205,12 +205,17 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
-        box.addView(endpoint); box.addView(model); box.addView(token)
+        val allowScreenshots = CheckBox(this).apply {
+            text = "Allow current game screenshots to be sent to this online AI"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("allow_vision_upload", false)
+        }
+        box.addView(endpoint); box.addView(model); box.addView(token); box.addView(allowScreenshots)
         android.app.AlertDialog.Builder(this).setTitle("Online AI settings")
-            .setMessage("Online AI stays off until you enter your own HTTPS endpoint and key. No key is bundled.")
+            .setMessage("Online AI is optional. Screenshot sharing is off by default and only starts when you enable the checkbox and start Screen Analysis. Use a vision-capable model.")
             .setView(box).setNegativeButton("Cancel", null)
             .setNeutralButton("Disable") { _, _ ->
-                prefs.edit().putBoolean("online_enabled", false).apply()
+                 prefs.edit().putBoolean("online_enabled", false).putBoolean("allow_vision_upload", false).apply()
                 SecretStore.put(this, "")
             }.setPositiveButton("Save") { _, _ ->
                 val url = endpoint.text.toString().trim()
@@ -219,7 +224,7 @@ class MainActivity : Activity() {
                 if (token.text.isNotBlank()) SecretStore.put(this, key)
                 val enabled = url.startsWith("https://", true) && modelName.isNotBlank() && key.isNotBlank()
                 prefs.edit().putString("online_endpoint", url).putString("online_model", modelName)
-                    .putBoolean("online_enabled", enabled).apply()
+                    .putBoolean("online_enabled", enabled).putBoolean("allow_vision_upload", enabled && allowScreenshots.isChecked).apply()
                 Toast.makeText(this, if (enabled) "Online AI enabled" else "Check the HTTPS endpoint, model and key", Toast.LENGTH_LONG).show()
             }.show()
     }
