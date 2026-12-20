@@ -8,7 +8,7 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 3. Press Play.
 
 ## Implemented prototype features
-- Procedurally generated training island with buildings and collision.
+- Procedurally generated 3D training environment with buildings and collision.
 - Third-person player controller, keyboard/mouse movement and mobile touch movement/look.
 - One collapsible AI chat panel with an optional code editor in the same panel.
 - Room connect/create/join/ready/start controls through the Socket.IO bridge.
@@ -26,7 +26,7 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 - AI chat: hide/show with the chat button. The code editor is an optional view inside the same chat.
 
 ## Current limitations
-This is still a playable foundation/prototype, not a completed battle royale. Online player hit requests now reach the server-authoritative combat handler, but this is an early prototype: robust lag compensation, anti-cheat, loot economy, squad UI, matchmaking at scale, character animation, final art, voice chat and real AI model responses still need implementation. The AI chat requires server-side provider configuration. H-Coins and tournament records are in-memory prototype data, not durable production accounts or payments.
+This is still a playable foundation/prototype, not a completed high-fidelity 3D game. Online player hit requests now reach the server-authoritative combat handler, but this is an early prototype: robust lag compensation, anti-cheat, loot economy, squad UI, matchmaking at scale, high-fidelity character animation, final art, voice chat and real AI model responses still need implementation. The AI chat requires a locally hosted llama.cpp model server and server-side configuration. H-Coins and tournament records are in-memory prototype data, not durable production accounts or payments.
 
 ## Cross-platform exports
 The same project is exported to:
