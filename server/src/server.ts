@@ -20,16 +20,16 @@ const io = new Server(httpServer, {
 const rooms = new Map<string, RoomState>();
 const tournaments = new TournamentManager();
 const progression = new ProgressionService();
-const ollamaBaseUrl = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434";
-const ollamaModel = process.env.OLLAMA_MODEL ?? "qwen3:8b";
+const localRunnerBaseUrl = process.env.LOCAL_LLM_BASE_URL ?? "http://127.0.0.1:8080/v1";
+const localModel = process.env.LOCAL_LLM_MODEL ?? "Qwen3-4B-Instruct-2507";
 const aiGateway = new AiGateway({
   enabled: process.env.AI_CHAT_ENABLED === "true",
   maxRequestsPerMinute: 8,
   providers: [{
-    id: "local-ollama",
-    kind: "ollama",
-    baseUrl: (ollamaBaseUrl.endsWith("/") ? ollamaBaseUrl.slice(0, -1) : ollamaBaseUrl) + "/v1",
-    model: ollamaModel,
+    id: "local-llama-cpp",
+    kind: "llama.cpp",
+    baseUrl: localRunnerBaseUrl,
+    model: localModel,
     enabled: true,
     specialists: ["general", "code", "visual", "world"]
   }]
@@ -177,13 +177,14 @@ app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realt
 app.get("/ai/status", async (_req, res) => {
   let local = { reachable: false, models: [] as string[] };
   try {
-    const response = await fetch((ollamaBaseUrl.endsWith("/") ? ollamaBaseUrl.slice(0, -1) : ollamaBaseUrl) + "/api/tags");
+    const baseUrl = localRunnerBaseUrl.endsWith("/") ? localRunnerBaseUrl.slice(0, -1) : localRunnerBaseUrl;
+    const response = await fetch(baseUrl + "/models", { signal: AbortSignal.timeout(2500) });
     if (response.ok) {
-      const data = await response.json() as { models?: Array<{ name?: string }> };
-      local = { reachable: true, models: (data.models ?? []).map(model => String(model.name ?? "")).filter(Boolean) };
+      const data = await response.json() as { data?: Array<{ id?: string }> };
+      local = { reachable: true, models: (data.data ?? []).map(model => String(model.id ?? "")).filter(Boolean) };
     }
   } catch { /* Local model runner is optional until installed and started. */ }
-  res.json({ chat: aiGateway.status(), local, selectedModel: ollamaModel });
+  res.json({ chat: aiGateway.status(), local, selectedModel: localModel });
 });
 app.get("/leaderboards", (_req, res) => res.json({ leaders: progression.leaderboard(100) }));
 app.get("/profiles/:id", (req, res) => {
