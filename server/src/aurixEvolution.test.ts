@@ -11,7 +11,7 @@ test("rank order places Heroic before Elite Heroic", () => {
 });
 test("AURIX evolves one rank by spending the required H-Coins", () => {
   const coins = new ProgressionService(); coins.getOrCreate("p1");
-  coins.awardMatch("p1", "Player", 1, true); coins.awardMatch("p1", "Player", 1, true);
+  coins.creditTournament("p1", 1000);
   const evolution = new AurixEvolutionService();
   const result = evolution.evolveWithCoins("p1", amount => coins.debit("p1", amount), 1000);
   assert.equal(result.ok, true);
