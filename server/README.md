@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Default port: 3001. Health endpoint: `GET /health`.
+Default port: 3001. Health endpoint: `GET /health`. Regional directory: `GET /regions`, returning configured region URLs and instance IDs.
 
 ## Docker deployment starter
 
@@ -86,7 +86,7 @@ A disconnected authenticated player has a 30-second in-process grace period. Rec
 - Socket `matchmaking:claim { ticketId }` is used after a global ticket redirects a player to its host instance.
 - Current queue targets: 2 solo, 4 duo, 8 squad.
 - Current queue targets: 2 solo, 4 duo, 8 squad.
-- With `REDIS_URL` and `PUBLIC_SERVER_URL` configured, authenticated players enter a shared Redis queue across regions. The game client loads `/regions` and measures HTTP round-trip time to each configured region. A match ticket chooses the endpoint with the lowest average reported latency across the group, then clients reconnect to that exact instance and claim the ticket using `matchmaking:claim`. If there is no common latency data, the queue falls back to the majority server instance. This requires authenticated accounts, a shared `REGION_ENDPOINTS_JSON` list, and a stable, unique `SERVER_INSTANCE_ID` per server process.
+- With `REDIS_URL` and `PUBLIC_SERVER_URL` configured, authenticated players enter a shared Redis queue across regions. The game client loads `/regions`, verifies each `/health` response matches the configured region and instance ID, and measures HTTP round-trip time to each configured region. A match ticket chooses the endpoint with the lowest average reported latency across the group, then clients reconnect to that exact instance and claim the ticket using `matchmaking:claim`. If there is no common latency data, the queue falls back to the majority server instance. This requires authenticated accounts, a shared `REGION_ENDPOINTS_JSON` list, and a stable, unique `SERVER_INSTANCE_ID` per server process.
 - Without Redis, the server falls back to the local in-process region queue.
 - The Redis queue prevents a player from joining multiple queues, expires abandoned entries and uses two-minute match tickets.
 
