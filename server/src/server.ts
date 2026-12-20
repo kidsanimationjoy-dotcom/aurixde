@@ -44,6 +44,7 @@ const progression = new ProgressionService();
 const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
 if (process.env.AUTH_REQUIRED === "true" && !authService) throw new Error("AUTH_REQUIRED=true needs DATABASE_URL");
 const connectedPlayers = new Map<string, number>();
+const localConnections = new Map<string, number>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const presenceTimers = new Map<string, ReturnType<typeof setInterval>>();
 const DISCONNECT_GRACE_MS = 30_000;
@@ -487,6 +488,7 @@ io.on("connection", async socket => {
   try {
     presenceState = await presence.connect(playerId, socket.id);
     connectedPlayers.set(playerId, presenceState.count);
+    localConnections.set(playerId, (localConnections.get(playerId) ?? 0) + 1);
   } catch {
     socket.disconnect(true);
     return;
@@ -861,11 +863,12 @@ io.on("connection", async socket => {
       const remaining = Math.max(0, (connectedPlayers.get(playerId) ?? 1) - 1);
       disconnectedPresence = { count: remaining, becameOnline: false, becameOffline: remaining === 0 };
     }
-    if (disconnectedPresence.count > 0) {
-      connectedPlayers.set(playerId, disconnectedPresence.count);
-      return;
-    }
-    connectedPlayers.delete(playerId);
+    const localRemaining = Math.max(0, (localConnections.get(playerId) ?? 1) - 1);
+    if (localRemaining > 0) localConnections.set(playerId, localRemaining);
+    else localConnections.delete(playerId);
+    if (disconnectedPresence.count > 0) connectedPlayers.set(playerId, disconnectedPresence.count);
+    else connectedPlayers.delete(playerId);
+    if (localRemaining > 0) return;
     matchmaking.cancel(playerId);
     if (socket.data.isAuthenticated && authService && disconnectedPresence.becameOffline) {
       void authService.listFriends(playerId).then(friends => {
@@ -879,7 +882,7 @@ io.on("connection", async socket => {
     }
     const timer = setTimeout(async () => {
       disconnectTimers.delete(playerId);
-      if (await presence.isOnline(playerId).catch(() => false)) return;
+      if ((localConnections.get(playerId) ?? 0) > 0) return;
       aiGateway.clearPlayer(playerId);
       clearPlayerAiTask(playerId);
       lastEvolveAt.delete(playerId);
