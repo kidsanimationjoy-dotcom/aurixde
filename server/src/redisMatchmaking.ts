@@ -18,7 +18,7 @@ export interface GlobalMatchTicket {
   hostServerUrl: string;
   hostRegion: string;
   hostInstanceId: string;
-  status: "assigned" | "completed";
+  status: "assigned" | "completed" | "cancelled";
   roomCode?: string;
   createdAt: number;
 }
@@ -82,8 +82,26 @@ export class RedisMatchmakingCoordinator {
     };
   }
 
-  async cancel(playerId: string): Promise<boolean> {
-    if (!this.redis.isOpen) return false;
+  async cancel(playerId: string): Promise<{ removed: boolean; ticket?: GlobalMatchTicket }> {
+    if (!this.redis.isOpen) return { removed: false };
+    const assignedTicketId = await this.redis.get("hackathon:mm:player-ticket:" + playerId);
+    if (typeof assignedTicketId === "string") {
+      const rawTicket = await this.redis.get(this.ticketKey(assignedTicketId));
+      if (typeof rawTicket === "string") {
+        const ticket = JSON.parse(rawTicket) as GlobalMatchTicket;
+        if (ticket.status === "assigned") {
+          const cancelled = { ...ticket, status: "cancelled" as const };
+          await this.redis.set(this.ticketKey(ticket.id), JSON.stringify(cancelled), { EX: 30 });
+          await this.redis.del([
+            "hackathon:mm:claims:" + ticket.id,
+            "hackathon:mm:create-lock:" + ticket.id,
+            ...ticket.players.map(entry => "hackathon:mm:player-ticket:" + entry.playerId)
+          ]);
+          return { removed: true, ticket: cancelled };
+        }
+        if (ticket.status === "completed" || ticket.status === "cancelled") return { removed: false };
+      }
+    }
     let removed = false;
     for (const mode of ["solo", "duo", "squad"] as MatchGameMode[]) {
       const count = Number(await this.redis.eval(
@@ -92,8 +110,7 @@ export class RedisMatchmakingCoordinator {
       ));
       if (count > 0) removed = true;
     }
-    if (removed) await this.redis.del("hackathon:mm:player-ticket:" + playerId);
-    return removed;
+    return { removed };
   }
 
   async queueSize(gameMode: MatchGameMode): Promise<number> {
@@ -185,6 +202,7 @@ export class RedisMatchmakingCoordinator {
     if (ticket.hostInstanceId !== serverInstanceId) return { status: "invalid", error: "WRONG_MATCH_REGION_INSTANCE" };
     if (!ticket.players.some(entry => entry.playerId === playerId)) return { status: "invalid", error: "PLAYER_NOT_IN_MATCH_TICKET" };
     if (ticket.status === "completed") return { status: "completed", ticket };
+    if (ticket.status === "cancelled") return { status: "invalid", error: "MATCH_TICKET_CANCELLED" };
     const claimsKey = "hackathon:mm:claims:" + ticketId;
     await this.redis.sAdd(claimsKey, playerId);
     await this.redis.expire(claimsKey, this.ticketTtlSeconds);
