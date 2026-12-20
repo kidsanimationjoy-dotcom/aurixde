@@ -139,6 +139,8 @@ const lastAiRepairAt = new Map<string, number>();
 const evolutionLevels = new Map<string, number>();
 const matchIntervals = new Map<string, ReturnType<typeof setInterval>>();
 const matchTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+const finishedRoomCleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const FINISHED_ROOM_RETENTION_MS = 10 * 60_000;
 
 const roomCode = () => {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -307,6 +309,15 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
   io.to(roomChannel(room)).emit("match:finished", { reason, winningSquad, standings });
   io.emit("leaderboard:update", progression.leaderboard(20));
   emitRoom(room);
+  const cleanupTimer = setTimeout(() => {
+    finishedRoomCleanupTimers.delete(room.code);
+    if (rooms.get(room.code) !== room || room.status !== "finished") return;
+    rooms.delete(room.code);
+    for (const [ticketId, roomCodeValue] of globalTicketRooms) {
+      if (roomCodeValue === room.code) globalTicketRooms.delete(ticketId);
+    }
+  }, FINISHED_ROOM_RETENTION_MS);
+  finishedRoomCleanupTimers.set(room.code, cleanupTimer);
 }
 
 app.get("/health", (_req, res) => res.json({
@@ -1115,6 +1126,7 @@ async function shutdown(): Promise<void> {
   if (globalMatchmakingTimer) clearInterval(globalMatchmakingTimer);
   for (const timer of matchIntervals.values()) clearInterval(timer);
   for (const timer of matchTimeouts.values()) clearTimeout(timer);
+  for (const timer of finishedRoomCleanupTimers.values()) clearTimeout(timer);
   for (const task of activeAiTasks.values()) clearInterval(task.timer);
   httpServer.close();
   httpServer.closeAllConnections();
