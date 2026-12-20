@@ -131,6 +131,15 @@ export class TournamentManager {
     const tournament = this.tournaments.get(id);
     if (!tournament) return { ok: false as const, error: "Tournament not found" };
     this.refresh(tournament, now);
+    if (tournament.status === "completed") {
+      const sameResults = results.length === tournament.results.length && results.every(result => {
+        const existing = tournament.results.find(item => item.participantId === result.participantId);
+        return Boolean(existing && existing.place === result.place && existing.score === result.score && existing.rewardCoins === result.rewardCoins);
+      });
+      return sameResults
+        ? { ok: true as const, results: tournament.results }
+        : { ok: false as const, error: "Tournament results are already published and cannot be changed" };
+    }
     if (tournament.status !== "judging") return { ok: false as const, error: "Tournament must be in judging before results can be published" };
     if (tournament.submissions.size === 0 || results.length === 0) {
       return { ok: false as const, error: "At least one frozen submission must be judged before results can be published" };
