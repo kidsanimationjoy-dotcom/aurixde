@@ -131,18 +131,20 @@ test("Ollama provider calls local inference without an API key", async () => {
   assert.equal(gateway.status().enabled, true);
 });
 
-test("Ollama endpoint is restricted to loopback HTTP or HTTPS", async () => {
-  const gateway = new AiGateway({
-    enabled: true,
-    providers: [{
-      id: "untrusted",
-      kind: "ollama",
-      baseUrl: "http://public.example.test/v1",
-      model: "qwen3:8b",
+test("Ollama endpoints must stay on loopback, even when HTTPS is used", async () => {
+  for (const baseUrl of ["http://public.example.test/v1", "https://models.example.test/v1"]) {
+    const gateway = new AiGateway({
       enabled: true,
-      specialists: ["general"]
-    }]
-  }, async () => new Response("{}"));
-  const result = await gateway.chat("p1", [{ role: "user", content: "Hello" }]);
-  assert.equal(result.ok, false);
+      providers: [{
+        id: "untrusted",
+        kind: "ollama",
+        baseUrl,
+        model: "qwen3:8b",
+        enabled: true,
+        specialists: ["general"]
+      }]
+    }, async () => new Response("{}"));
+    const result = await gateway.chat("p1", [{ role: "user", content: "Hello" }]);
+    assert.equal(result.ok, false, baseUrl);
+  }
 });
