@@ -298,3 +298,101 @@ The useful combined pattern is:
 - llama.cpp: a candidate local runtime with structured output, tool calling, batching and multimodal support where compatible.
 
 HACKATHON should implement these patterns in its own local-first agent platform. It should not claim to clone proprietary model internals or use Astra Pro, Claude or Copilot as hidden inference dependencies.
+
+
+## 12. Additional findings: delegation, security and CI supply-chain
+
+Reviewed against current public documentation on 20 December 2026.
+
+### Delegated workers inherit the parent security envelope
+
+Current ChatGPT/Codex documentation states that subagents inherit the parent session's sandbox and approval settings. A custom agent definition can change instructions and supported model settings, but cannot silently grant itself a different permission boundary.
+
+HACKATHON implication:
+- Establish the permission envelope at the orchestrator/task-controller level.
+- Pass a narrower typed-tool allowlist to each worker.
+- Treat worker identity and worker permissions as separate concepts.
+- A worker must not approve its own output or widen its permissions.
+- If a delegated task needs a new capability, return a request to the orchestrator and follow the same approval policy as the parent task.
+
+Official references:
+- https://learn.chatgpt.com/docs/agent-configuration/subagents
+- https://learn.chatgpt.com/docs/agent-approvals-security
+- https://learn.chatgpt.com/docs/sandboxing
+
+### Progressive disclosure reduces context waste
+
+Claude Code documents that skills load on demand, subagents use separate context windows, and session history can be compacted. Codex similarly recommends keeping AGENTS.md concise and loading reusable skill content when needed.
+
+HACKATHON implication:
+- Always load only the short project invariants and current task summary.
+- Retrieve detailed skill instructions only after task classification.
+- Retrieve project files by relevance, not by dumping the entire repository into the prompt.
+- Keep specialist context separate and return concise, evidence-bearing summaries.
+- Preserve critical safety and project constraints in durable configuration; do not rely on a detail surviving context compaction.
+
+Official references:
+- https://code.claude.com/docs/en/how-claude-code-works
+- https://code.claude.com/docs/en/features-overview
+- https://learn.chatgpt.com/docs/customization/overview
+
+### Deterministic hooks are different from model instructions
+
+Claude and GitHub document hooks that run at defined lifecycle events. GitHub describes hooks as executable checks that can approve or deny tool executions, log actions and apply security checks. Claude distinguishes command/HTTP/MCP hooks from prompt/agent hooks that still rely on model judgment.
+
+HACKATHON implication:
+- Use code-based validators for authorization, schema, size, path, file type and state transitions.
+- Use model-based reviewers only for semantic quality and helpful feedback.
+- A model's statement that it followed a rule is not proof that it did.
+- Record validator version, result, failure reason and task ID.
+
+Official references:
+- https://code.claude.com/docs/en/hooks
+- https://docs.github.com/en/copilot/concepts/customizations/hooks
+
+### CI supply-chain security
+
+GitHub's security guidance recommends explicitly declaring the minimum GITHUB_TOKEN permissions needed by each workflow and pinning third-party Actions to full commit SHAs rather than mutable version tags.
+
+Repository audit observation:
+- The currently inspected HACKATHON workflows use third-party actions referenced by version tags such as @v4.
+- The workflow files should be audited for explicit least-privilege permissions and action pinning before production release.
+- Do not automatically give AI agents permission to change workflow secrets, deployment environments or repository administration settings.
+
+Official reference:
+- https://docs.github.com/en/code-security/tutorials/secure-your-organization/protect-against-threats
+
+### ChatGPT Work's product lesson
+
+ChatGPT Work's public documentation emphasises delegating substantial tasks, following progress, steering the work, and reviewing outputs before important actions are approved.
+
+HACKATHON implication:
+- The chat should expose task progress and meaningful milestones.
+- Players should be able to correct requirements during a task.
+- The system should distinguish draft, validated, awaiting approval and applied states.
+- A task can produce a reviewable artifact without automatically publishing or applying it.
+
+Official references:
+- https://learn.chatgpt.com/docs/get-started-with-work
+- https://chatgpt.com/work/
+
+## 13. Updated architectural decisions
+
+The new evidence strengthens these decisions:
+
+1. One orchestrator owns task planning, task state and approval requests.
+2. Specialists are isolated by context and restricted by typed tool allowlists.
+3. All specialists inherit the orchestrator's top-level safety and permission envelope.
+4. Skills use progressive disclosure; project invariants remain short and durable.
+5. Deterministic hooks and validators enforce non-negotiable rules.
+6. Model-based review is advisory and cannot grant permissions or approve publishing.
+7. Every creation remains a draft until validation and player approval.
+8. GitHub CI workflows should use least-privilege token permissions and reviewed immutable action references before production.
+9. Progress reporting should expose useful milestones, not raw hidden reasoning or private model chain-of-thought.
+10. The local runtime and models must be evaluated on task success, hardware use, latency, concurrency and recovery—not on model size or marketing claims.
+
+## 14. Evidence and implementation boundary
+
+The above are patterns described by public product documentation. They are not evidence that HACKATHON already has these features. The current repository baseline remains as described in Section 9 until the corresponding code, tests and CI runs prove implementation.
+
+This research is not an exhaustive inspection of proprietary Claude, Astra or Copilot internals. The project should implement independently testable equivalents and avoid claiming access to proprietary weights, source code or hidden reasoning systems.
