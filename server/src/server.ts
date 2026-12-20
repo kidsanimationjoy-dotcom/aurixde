@@ -24,6 +24,7 @@ const localRunnerBaseUrl = process.env.LOCAL_LLM_BASE_URL ?? "http://127.0.0.1:8
 const localModel = process.env.LOCAL_LLM_MODEL ?? "Qwen3-4B-Instruct-2507";
 const aiGateway = new AiGateway({
   enabled: process.env.AI_CHAT_ENABLED === "true",
+  localOnly: true,
   maxRequestsPerMinute: 8,
   providers: [{
     id: "local-llama-cpp",
