@@ -17,7 +17,7 @@ Implemented in the repository:
 - A local fallback matchmaking queue and a Redis-backed global queue for solo (2), duo (4) and squad (8); global tickets redirect players to one host instance and require a claim. Also includes 30-second reconnect grace for a still-running room.
 - Optional Redis Socket.IO adapter for cross-instance event fan-out and a Redis-backed global matchmaking queue; neither replicates authoritative room state.
 - Docker deployment starter with PostgreSQL, Redis and migration-on-start.
-- Godot Android/Windows client account controls, friend controls, invite acceptance and matchmaking controls.
+- Godot Android/Windows client account controls, friend controls, invite acceptance, region directory/ping selector and global matchmaking ticket controls.
 
 Still not implemented/deployed:
 - Regional capacity routing, packet-loss/jitter measurement and shared authoritative room state. The Redis queue selects by client-measured worst-case HTTP RTT, with average RTT as a tie-break; it falls back to group majority when latency data is missing.
