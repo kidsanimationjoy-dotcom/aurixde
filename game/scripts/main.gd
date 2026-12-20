@@ -1091,6 +1091,10 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "friends:presence":
 		if social_status_label:
 			social_status_label.text = "Friend presence updated. Refresh friends to see the list."
+	elif event_name == "friend:request" and payload is Dictionary:
+		if social_status_label:
+			social_status_label.text = "NEW FRIEND REQUEST FROM " + str(payload.get("player", {}).get("username", "A player"))
+		_refresh_friends()
 	elif event_name == "matchmaking:assigned" and payload is Dictionary:
 		pending_match_ticket_id = str(payload.get("ticketId", ""))
 		var host_url := str(payload.get("hostServerUrl", ""))
