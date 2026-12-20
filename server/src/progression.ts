@@ -77,6 +77,16 @@ export class ProgressionService {
     return { ...profile };
   }
 
+  debit(id: string, amount: number, now = Date.now()): boolean {
+    const profile = this.profiles.get(id);
+    if (!profile || !Number.isSafeInteger(amount) || amount <= 0 || profile.hCoins < amount) return false;
+    profile.hCoins -= amount;
+    profile.updatedAt = now;
+    this.ledger.push({ id: randomUUID(), playerId: id, amount: -amount, reason: "aurix-evolution", createdAt: now });
+    if (this.ledger.length > 10000) this.ledger.splice(0, this.ledger.length - 10000);
+    return true;
+  }
+
   creditTournament(id: string, amount: number, now = Date.now()): PlayerProfile | null {
     const profile = this.profiles.get(id);
     if (!profile || !Number.isInteger(amount) || amount <= 0) return profile ? { ...profile } : null;
