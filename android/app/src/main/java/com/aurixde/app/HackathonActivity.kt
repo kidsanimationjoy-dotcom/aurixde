@@ -21,7 +21,6 @@ class HackathonActivity : Activity() {
     private lateinit var playerName: EditText
     private lateinit var roomCode: EditText
     private lateinit var status: TextView
-    private lateinit var contentRoot: LinearLayout
     private lateinit var roomDetails: TextView
     private var currentRoomCode: String? = null
 
@@ -72,10 +71,10 @@ class HackathonActivity : Activity() {
         root.addView(space(18))
 
         root.addView(section("WHAT WE'RE BUILDING"))
-        root.addView(feature("01  FIGHTER STUDIO", "Describe an original fighter, abilities and visual style. AI chat and a professional code editor are planned for the creator workspace."))
-        root.addView(feature("02  ARENA STUDIO", "The host will design the arena and set match rules before players are locked in."))
-        root.addView(feature("03  FAIR MULTIPLAYER", "Server-owned health, damage, repair cooldowns and match results."))
-        root.addView(feature("04  TOURNAMENTS", "Timed creative challenges, creator credit, ranks and H-Coins are planned game modes."))
+        root.addView(feature("01  ONE AI CHAT", "One chat creates and edits characters, abilities, arenas and game content. It can collapse to a floating tab during gameplay."))
+        root.addView(feature("02  BATTLE ROYALE", "Large-map solo, duo and squad matches, shrinking safe zone, loot and last-team-standing rules."))
+        root.addView(feature("03  EVOLVING + REPAIRING", "AI tasks run in the background while the player keeps moving and playing. No match pause."))
+        root.addView(feature("04  TOURNAMENTS", "Timed creation challenges, frozen submissions, judging, leaderboards, rewards and creator credits."))
         root.addView(space(12))
         root.addView(text("EARLY DEVELOPMENT BUILD  •  Multiplayer lobby connection only. 3D combat and AI creation are not yet in this Android build.", 11f, muted, false))
     }
@@ -172,7 +171,7 @@ class HackathonActivity : Activity() {
         if (::status.isInitialized) status.text = message
     }
 
-    private fun feature(title: String, description: String) {
+    private fun feature(title: String, description: String): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -182,11 +181,8 @@ class HackathonActivity : Activity() {
         box.addView(text(description, 12f, muted, false))
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.bottomMargin = dp(9)
-        rootAdd(box, params)
-    }
-
-    private fun rootAdd(view: android.view.View, params: LinearLayout.LayoutParams) {
-        contentRoot.addView(view, params)
+        box.layoutParams = params
+        return box
     }
 
     private fun section(value: String) = text(value, 12f, cyan, true)
