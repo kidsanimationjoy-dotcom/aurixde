@@ -303,7 +303,7 @@ func _build_hud() -> void:
 	chat_title.text = "ONE HACKATHON AI CHAT"
 	chat_column.add_child(chat_title)
 	ai_status_label = Label.new()
-	ai_status_label.text = "LOCAL AI: connect to check Ollama."
+	ai_status_label.text = "LOCAL AI: connect to check llama.cpp."
 	ai_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chat_column.add_child(ai_status_label)
 	ai_status_request = HTTPRequest.new()
@@ -568,7 +568,7 @@ func _on_ai_status_completed(result: int, response_code: int, _headers: PackedSt
 	var local_info: Dictionary = parsed.get("local", {})
 	var selected_model := str(parsed.get("selectedModel", "local model"))
 	if not local_info.get("reachable", false):
-		ai_status_label.text = "LOCAL AI: Ollama is not running on the server PC."
+		ai_status_label.text = "LOCAL AI: llama.cpp is not running on the server PC."
 		return
 	var installed_models: Array = local_info.get("models", [])
 	var model_found := false
@@ -576,7 +576,7 @@ func _on_ai_status_completed(result: int, response_code: int, _headers: PackedSt
 		if str(installed_model) == selected_model or str(installed_model).begins_with(selected_model + ":"):
 			model_found = true
 			break
-	ai_status_label.text = "LOCAL AI READY — " + selected_model if model_found else "OLLAMA READY — install " + selected_model + " on the server PC."
+	ai_status_label.text = "LOCAL AI READY — " + selected_model if model_found else "LLAMA.CPP READY — load " + selected_model + " on the server PC."
 
 func _on_network_disconnected() -> void:
 	match_live = false
