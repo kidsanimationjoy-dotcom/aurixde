@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { createServer } from "node:http";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { Server, Socket } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { createClient } from "redis";
@@ -37,6 +37,8 @@ if (redisPubClient && redisSubClient) {
 const rooms = new Map<string, RoomState>();
 const matchmaking = new MatchmakingQueue();
 const serverRegion = (process.env.SERVER_REGION ?? "local").trim().toLowerCase();
+const serverInstanceId = process.env.SERVER_INSTANCE_ID ?? randomUUID();
+const roomChannel = (room: RoomState) => `hackathon:room:${serverInstanceId}:${room.code}`;
 const tournaments = new TournamentManager();
 const progression = new ProgressionService();
 const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
@@ -107,7 +109,7 @@ const publicRoom = (room: RoomState) => ({
   endsAt: room.endsAt
 });
 
-const emitRoom = (room: RoomState) => io.to(room.code).emit("room:state", publicRoom(room));
+const emitRoom = (room: RoomState) => io.to(roomChannel(room)).emit("room:state", publicRoom(room));
 const playerFor = (room: RoomState, id: string) => room.players.get(id);
 const sendError = (socket: Socket, message: string) => socket.emit("game:error", { message });
 
@@ -229,7 +231,7 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
       settlementPersisted
     };
   }));
-  io.to(room.code).emit("match:finished", { reason, winningSquad, standings });
+  io.to(roomChannel(room)).emit("match:finished", { reason, winningSquad, standings });
   io.emit("leaderboard:update", progression.leaderboard(20));
   emitRoom(room);
 }
@@ -506,7 +508,7 @@ io.on("connection", async socket => {
   socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated) });
   const resumedRoom = [...rooms.values()].find(candidate => candidate.players.has(playerId));
   if (resumedRoom) {
-    socket.join(resumedRoom.code);
+    socket.join(roomChannel(resumedRoom));
     socket.emit("match:resume", { room: publicRoom(resumedRoom), reconnectGraceMs: DISCONNECT_GRACE_MS });
     io.to(resumedRoom.code).emit("player:reconnected", { playerId });
     emitRoom(resumedRoom);
@@ -538,7 +540,7 @@ io.on("connection", async socket => {
     const gameMode = payload?.gameMode === "solo" || payload?.gameMode === "duo" ? payload.gameMode : "squad";
     const maxPlayers = Number.isInteger(payload?.maxPlayers) ? Number(payload?.maxPlayers) : MAX_ROOM_PLAYERS;
     const room = createRoom(playerId, socket.data.isAuthenticated ? displayName : (payload?.displayName ?? "Host"), gameMode, maxPlayers);
-    socket.join(room.code);
+    socket.join(roomChannel(room));
     io.to(playerId).emit("profile:update", progression.getProfile(playerId));
     emitRoom(room);
     ack?.({ ok: true, room: publicRoom(room) });
@@ -551,7 +553,7 @@ io.on("connection", async socket => {
     if (room.status !== "lobby") return ack?.({ ok: false, error: "This match has already started" });
     if (room.players.size >= room.maxPlayers) return ack?.({ ok: false, error: "Room is full" });
     room.players.set(playerId, newPlayer(playerId, socket.data.isAuthenticated ? displayName : (payload?.displayName ?? "Player")));
-    socket.join(code);
+    socket.join(roomChannel(room));
     io.to(playerId).emit("profile:update", progression.getProfile(playerId));
     emitRoom(room);
     ack?.({ ok: true, room: publicRoom(room) });
@@ -588,7 +590,7 @@ io.on("connection", async socket => {
       room.players.set(entry.playerId, joined);
     }
     for (const entry of match.players) {
-      io.in(entry.playerId).socketsJoin(room.code);
+      io.in(entry.playerId).socketsJoin(roomChannel(room));
       io.to(entry.playerId).emit("matchmaking:found", {
         room: publicRoom(room),
         region: match.region,
@@ -725,7 +727,7 @@ io.on("connection", async socket => {
     player.positionX = x;
     player.positionZ = z;
     player.lastMoveAt = now;
-    socket.to(room.code).emit("player:moved", { playerId: player.id, x, z, squad: player.squad });
+    socket.to(roomChannel(room)).emit("player:moved", { playerId: player.id, x, z, squad: player.squad });
   });
 
   socket.on("combat:attack", (targetId: string) => {
