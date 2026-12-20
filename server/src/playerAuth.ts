@@ -530,7 +530,7 @@ export class PlayerAuthService {
         charged = nameCardPrice;
       }
       const updated = await client.query(
-        "UPDATE players SET display_name = $2, updated_at = NOW() WHERE id = $1 RETURNING id, username, display_name AS \\"displayName\\", name_cards_remaining AS \\"nameCardsRemaining\\", h_coins AS \\"hCoins\\"",
+        "UPDATE players SET display_name = $2, updated_at = NOW() WHERE id = $1 RETURNING id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", h_coins AS \"hCoins\"",
         [playerId, displayName]
       );
       await client.query("COMMIT");
@@ -543,7 +543,7 @@ export class PlayerAuthService {
 
   async loadPlayerProfile(playerId: string) {
     const result = await this.pool.query(
-      "SELECT id, username, display_name AS \\"displayName\\", name_cards_remaining AS \\"nameCardsRemaining\\", xp, rank_points AS \\"rankPoints\\", h_coins AS \\"hCoins\\", matches_played AS \\"matchesPlayed\\", wins, rank_tier AS \\"rankTier\\" FROM players WHERE id = $1",
+      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\" FROM players WHERE id = $1",
       [playerId]
     );
     const row = result.rows[0];
