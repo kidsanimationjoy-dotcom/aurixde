@@ -1,0 +1,27 @@
+name: HACKATHON Godot client
+
+on:
+  push:
+    paths:
+      - "game/**"
+      - ".github/workflows/hackathon-godot.yml"
+  pull_request:
+    paths:
+      - "game/**"
+      - ".github/workflows/hackathon-godot.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4
+        uses: chickensoft-games/setup-godot@v1
+        with:
+          version: 4.3.0
+          use-dotnet: false
+      - name: Import project resources
+        run: godot --headless --path game --editor --quit
+      - name: Launch project headlessly
+        run: godot --headless --path game --quit-after 5
