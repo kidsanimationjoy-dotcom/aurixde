@@ -324,7 +324,7 @@ func _build_hud() -> void:
 	profile_label = Label.new()
 	profile_label.position = Vector2(24, 78)
 	profile_label.add_theme_font_size_override("font_size", 13)
-	profile_label.text = "RANK: BRONZE  |  XP: 0  |  H-COINS: 0"
+	profile_label.text = "RANK: BRONZE  |  XP: 0  |  HACKACOINS: 0"
 	root.add_child(profile_label)
 
 	var help := Label.new()
@@ -1104,6 +1104,8 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 	if account_player is Dictionary:
 		startup_profile_name = str(account_player.get("displayName", username_field.text.strip_edges()))
 		startup_name_cards = int(account_player.get("nameCardsRemaining", 1))
+		startup_hacoins = int(account_player.get("hCoins", 0))
+		startup_username.text = startup_profile_name
 	if access_token.is_empty():
 		network_status.text = "Server did not return a session token."
 		return
