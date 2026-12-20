@@ -18,6 +18,7 @@ var auth_mode_button: Button
 var auth_request: HTTPRequest
 var auth_register_mode := false
 var access_token := ""
+var pending_join_room_code := ""
 var social_request: HTTPRequest
 var social_action := ""
 var social_status_label: Label
@@ -623,6 +624,10 @@ func _on_network_connected() -> void:
 	if network_status:
 		network_status.text = "CONNECTED — realtime server ready"
 	_check_local_ai_status()
+	if not pending_join_room_code.is_empty():
+		room_code_field.text = pending_join_room_code
+		pending_join_room_code = ""
+		_join_room()
 
 func _check_local_ai_status() -> void:
 	if not ai_status_request or not server_url_field:
@@ -744,14 +749,24 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 			var first_invite: Dictionary = invites[0]
 			room_code = str(first_invite.get("roomCode", ""))
 			room_code_field.text = room_code
-			social_status_label.text += "  |  GAME INVITES: %d — ROOM %s" % [invites.size(), room_code]
+			var invite_region := str(first_invite.get("serverRegion", ""))
+			social_status_label.text += "  |  GAME INVITES: %d — %s ROOM %s" % [invites.size(), invite_region, room_code]
 		else:
 			social_status_label.text += "  |  NO PENDING GAME INVITES"
 	elif social_action == "accept-invite":
 		room_code = str(parsed.get("roomCode", ""))
 		room_code_field.text = room_code
+		var invite_server_url := str(parsed.get("serverUrl", ""))
 		social_status_label.text = "INVITATION ACCEPTED — JOINING ROOM %s" % room_code
-		_join_room()
+		if not invite_server_url.is_empty() and invite_server_url != server_url_field.text.strip_edges():
+			pending_join_room_code = room_code
+			server_url_field.text = invite_server_url
+			var reconnect_error: int = network_bridge.call("connect_to_server", invite_server_url, access_token)
+			if reconnect_error != OK:
+				pending_join_room_code = ""
+				social_status_label.text = "Could not reconnect to the friend's region (%s)." % reconnect_error
+		else:
+			_join_room()
 
 func _server_http_base() -> String:
 	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
@@ -912,6 +927,9 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "game:invite" and payload is Dictionary:
 		room_code = str(payload.get("roomCode", ""))
 		room_code_field.text = room_code
+		var invite_server_url := str(payload.get("serverUrl", ""))
+		if not invite_server_url.is_empty():
+			server_url_field.text = invite_server_url
 		if network_status:
 			network_status.text = "FRIEND INVITED YOU — ROOM %s. OPEN FRIENDS TO ACCEPT." % room_code
 		_refresh_friends()
