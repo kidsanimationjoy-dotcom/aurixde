@@ -62,9 +62,13 @@ export class TournamentManager {
     const mode = input.mode;
     if (!title || !brief || (mode !== "creator" && mode !== "battle-royale" && mode !== "team-creator")) return null;
     const cupType = input.cupType === "open" || input.cupType === "duo" ? input.cupType : null;
-    const validEntryCards = ["tournament-entry-card", "open-cup-entry-card", "duo-cup-entry-card"];
-    const entryCardId = input.entryCardId ? String(input.entryCardId) : null;
-    if (entryCardId && !validEntryCards.includes(entryCardId)) return null;
+    const entryCardId =
+      input.entryCardId === "tournament-entry-card" ||
+      input.entryCardId === "open-cup-entry-card" ||
+      input.entryCardId === "duo-cup-entry-card"
+        ? input.entryCardId
+        : null;
+    if (input.entryCardId && !entryCardId) return null;
     if (entryCardId === "open-cup-entry-card" && cupType !== "open") return null;
     if (entryCardId === "duo-cup-entry-card" && (cupType !== "duo" || mode !== "battle-royale")) return null;
     if (cupType === "duo" && mode !== "battle-royale") return null;
