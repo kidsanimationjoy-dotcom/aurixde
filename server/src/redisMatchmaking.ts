@@ -82,6 +82,19 @@ export class RedisMatchmakingCoordinator {
     };
   }
 
+  async leaveQueue(playerId: string): Promise<boolean> {
+    if (!this.redis.isOpen) return false;
+    let removed = false;
+    for (const mode of ["solo", "duo", "squad"] as MatchGameMode[]) {
+      const count = Number(await this.redis.eval(
+        "local n = redis.call('ZREM', KEYS[1], ARGV[1]); if n > 0 then redis.call('HDEL', KEYS[2], ARGV[1]); redis.call('DEL', ARGV[2] .. ARGV[1]); end; return n",
+        { keys: [this.queueKey(mode), this.dataKey(mode)], arguments: [playerId, "hackathon:mm:player-queue:"] }
+      ));
+      if (count > 0) removed = true;
+    }
+    return removed;
+  }
+
   async cancel(playerId: string): Promise<{ removed: boolean; ticket?: GlobalMatchTicket }> {
     if (!this.redis.isOpen) return { removed: false };
     const assignedTicketId = await this.redis.get("hackathon:mm:player-ticket:" + playerId);
@@ -102,15 +115,7 @@ export class RedisMatchmakingCoordinator {
         if (ticket.status === "completed" || ticket.status === "cancelled") return { removed: false };
       }
     }
-    let removed = false;
-    for (const mode of ["solo", "duo", "squad"] as MatchGameMode[]) {
-      const count = Number(await this.redis.eval(
-        "local n = redis.call('ZREM', KEYS[1], ARGV[1]); if n > 0 then redis.call('HDEL', KEYS[2], ARGV[1]); redis.call('DEL', ARGV[2] .. ARGV[1]); end; return n",
-        { keys: [this.queueKey(mode), this.dataKey(mode)], arguments: [playerId, "hackathon:mm:player-queue:"] }
-      ));
-      if (count > 0) removed = true;
-    }
-    return { removed };
+    return { removed: await this.leaveQueue(playerId) };
   }
 
   async queueSize(gameMode: MatchGameMode): Promise<number> {
