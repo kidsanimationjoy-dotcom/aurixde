@@ -795,3 +795,41 @@ Before production:
 
 This is a configuration and policy gap, not evidence that the current server bootstrap is sending player prompts to a paid provider.
 
+
+
+## 24. AURIX production implementation update — local-only inference and graphics profiles
+
+Implementation changes committed to the default branch on 20 December 2026:
+
+### AURIX identity
+- The in-game assistant's system identity is now AURIX.
+- The AI status response exposes the assistant name as a non-secret display field.
+
+### Local-only provider enforcement
+- `AiGatewayConfig` now supports an explicit `localOnly` policy.
+- When enabled, only `llama.cpp` providers with loopback-only endpoints are retained.
+- The policy filters both the modern provider list and the legacy single-provider configuration, preventing an accidental hosted-provider fallback.
+- The HACKATHON server bootstrap explicitly enables `localOnly: true`.
+- The AI status response reports the active local-only policy and never exposes provider credentials.
+- A regression test checks that hosted Anthropic, hosted OpenAI-compatible, and legacy hosted configuration are rejected while a loopback llama.cpp provider remains available.
+
+### Typed graphics profile drafts
+- Added a `graphics_profile` creation kind with a typed profile: platform, renderer, quality, shadows, anti-aliasing, texture quality, render scale and target frame rate.
+- Renderer compatibility is checked for mobile targets; mobile profiles cannot select Forward+.
+- Render scale is bounded to 0.5–1.0 for mobile and 0.5–1.25 for desktop.
+- Frame-rate targets are restricted to 30, 60, 90 or 120 FPS.
+- Unknown graphics fields are rejected, so arbitrary shader/script payloads cannot enter through this profile contract.
+- Graphics profiles remain proposals requiring player approval. This validator does not apply settings to a live Godot scene or prove a device can sustain the selected profile.
+
+### Verification
+- GitHub Actions run for commit `b9473061aaf853951b0e61d753de1443e565dbcf` completed successfully: TypeScript build and server tests both passed.
+- Runs triggered by the graphics-profile commits and later AURIX identity/test commits were still queued at the time this note was authored. Do not treat them as verified until their results are inspected.
+- No model weights were downloaded or benchmarked as part of this implementation.
+- No actual image/3D generation, durable task orchestration, persistent memory, account authentication or production database was added in this update.
+
+Next implementation priorities:
+1. Inspect and finish the graphics-profile CI run; add Godot-side preview and device capability checks.
+2. Build durable task records and resumable worker orchestration with approval checkpoints.
+3. Add persistent project memory with retrieval scoped to the active project and task.
+4. Replace temporary socket identities with authenticated stable accounts and durable persistence.
+5. Integrate licensed image/3D generation behind a separate validated asset pipeline.
