@@ -38,30 +38,39 @@ Every event defines:
 ## Rewards and progression
 Rewards may include H-Coins, XP, rank points, profile titles, cosmetics and creator credits. Competitive reward ledgers are server-authoritative. H-Coins purchases must use verified payment callbacks and must not create pay-to-win combat stats.
 
-
 ## AURIX evolution eligibility for website tournaments
 
-Players must qualify with their own AURIX before entering the advanced Website Innovation Championship. The gate is based on demonstrated capability, not simply buying levels with H-Coins.
+Players qualify their AURIX through demonstrated creator skills. The rank ladder is a progression of unlocked workflows and verified achievements—not a purchase of intelligence or a claim that a small model has become a larger one.
 
-### AURIX creator ranks
-| Rank | Unlocked capability | Qualification evidence |
+### AURIX creator evolution ladder
+
+| Level | Rank | Unlocked capability and qualification |
 |---|---|---|
-| Level 1 — Spark | Understand a brief, brainstorm and outline a simple page | Complete the AURIX onboarding challenge |
-| Level 2 — Builder | Create a multi-section responsive website draft | Complete a guided landing-page project |
-| Level 3 — Developer | Build a multi-page site with working navigation and forms | Pass a practical website build challenge |
-| Level 4 — Architect | Plan and build a complete, tested website against a detailed brief | Pass a capstone challenge covering responsive design, accessibility, validation, security basics and reliable build output |
-| Level 5 — Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff | Complete an advanced capstone and human-reviewed portfolio assessment |
+| 1 | Spark | Understand a brief, brainstorm and outline a simple page. Earned by completing AURIX onboarding. |
+| 2 | Builder | Create a multi-section responsive website draft. Earned through a guided landing-page project. |
+| 3 | Developer | Build a multi-page site with working navigation and forms. Earned by passing a practical build challenge. |
+| 4 | Architect | Plan and build a complete, tested website against a detailed brief. Requires a capstone covering responsive design, accessibility, validation, security basics and reliable build output. |
+| 5 | Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff. Requires an advanced capstone and reviewed portfolio. |
+| 6 | Elite Heroic | Consistently deliver several complex projects, diagnose failed builds, improve quality from test results and explain important technical decisions. Requires multiple independently verified project challenges. |
+| 7 | Heroic | Deliver excellent end-to-end solutions across different project types, meet demanding quality criteria and successfully revise work after expert feedback. Requires a higher-difficulty portfolio review. |
+| 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects. Requires a Legendary trial and verified portfolio. |
+| 9 | Supreme Legendary | The highest AURIX creator rank. Reserved for sustained exceptional work across multiple advanced challenges, outstanding quality and a final Supreme trial reviewed against a published rubric. |
 
-### Tournament entry rule
-- The advanced Global Website Innovation Championship requires **AURIX Level 4 — Architect**.
-- Players below Level 4 can still use AURIX practice challenges and creator events designed for their current rank; they are not locked out of the whole game.
-- Eligibility is checked by the server from the player's verified profile and passed challenge records, not a level value sent by the client.
-- AURIX rank reflects unlocked workflow capabilities and demonstrated results. It does not claim that a small local model has become a larger or inherently smarter model.
-- H-Coins may unlock cosmetic identity items or non-competitive conveniences, but cannot buy the Architect qualification or improve tournament judging scores.
-- Every competitor in the same bracket receives the same challenge brief, time allowance and permitted tool/model budget. Hardware and model differences are disclosed and accommodated with fair brackets or standardized build resources.
-- Rank can be earned through practice and retakes; clear feedback explains which skills remain to be demonstrated.
+### How evolution works
+- AURIX gains rank only after the player completes the required practical challenges and the server records verified passing results.
+- Each rank unlocks progressively more advanced project workflows, planning depth, validation tools and project-management assistance as those features are actually implemented.
+- Higher rank does not secretly change the underlying model weights or guarantee better answers. Model/runtime upgrades are separate, measured engineering changes.
+- H-Coins cannot buy a rank, skip a challenge, change a result or improve a tournament score.
+- Players can practise, receive clear feedback and retake challenges. A failed attempt never permanently blocks progression.
+- Rank qualification is server-verified from authenticated player identity and challenge records. The client cannot submit its own rank as proof.
+- Hardware and model differences must be disclosed and handled with fair brackets or standardized build resources.
 
-The Level 4 gate is the default rule for this championship. Organizers may publish a different minimum for a specific event before registration opens, but cannot change it after entries begin.
+### Tournament eligibility
+- The advanced Global Website Innovation Championship requires at least **Level 4 — Architect**.
+- Higher-level divisions may be introduced for Elite Heroic, Heroic, Legendary and Supreme Legendary creators, with tougher briefs and judging rubrics published before registration.
+- Supreme Legendary is the highest prestige rank; it is not required for ordinary participation.
+- Players below Architect can enter practice challenges and events designed for their current rank, so the wider game remains accessible.
+- Organizers cannot change a tournament's published minimum rank after registration opens.
 
 ## Global Website Innovation Championship
 
@@ -92,4 +101,4 @@ This is a flagship creator-tournament format. It is a website-building competiti
 A tournament win is a path into production, not a promise that an unreviewed submission is immediately deployed. If an entry cannot pass review or the creator does not consent, the team works with the next eligible finalist or announces that no entry is ready.
 
 ### Implementation boundary
-The current `TournamentManager` supports creator events, joining, frozen JSON submissions, judging status and publishing results. It does **not** yet build websites, execute submissions in an isolated build service, host previews, score automated quality checks, manage creator rights, or deploy winners. Those require separate, testable production services and secure authorization.
+The current `TournamentManager` supports creator events, joining, frozen JSON submissions, judging status and publishing results. It does **not** yet build websites, execute submissions in an isolated build service, host previews, score automated quality checks, manage creator rights, or deploy winners. The AURIX rank ladder above is a product specification; rank challenge records, server-side rank enforcement and tournament division gates still need runtime implementation. Those require separate, testable production services and secure authorization.
