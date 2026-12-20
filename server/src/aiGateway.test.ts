@@ -97,3 +97,52 @@ test("AI gateway rejects a specialist with no configured provider", async () => 
   const result = await gateway.chat("p1", [{ role: "user", content: "Create a scene brief." }], 1000, "visual");
   assert.equal(result.ok, false);
 });
+
+
+test("Ollama provider calls local inference without an API key", async () => {
+  let requestedUrl = "";
+  let requestedHeaders: HeadersInit | undefined;
+  let requestedBody: Record<string, unknown> | undefined;
+  const gateway = new AiGateway({
+    enabled: true,
+    providers: [{
+      id: "local-qwen",
+      kind: "ollama",
+      baseUrl: "http://127.0.0.1:11434/v1",
+      model: "qwen3:8b",
+      enabled: true,
+      specialists: ["general", "code", "visual", "world"]
+    }]
+  }, async (url, init) => {
+    requestedUrl = String(url);
+    requestedHeaders = init?.headers;
+    requestedBody = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ choices: [{ message: { content: "Local model response." } }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  });
+  const result = await gateway.chat("local-player", [{ role: "user", content: "Describe a peaceful island." }]);
+  assert.equal(result.ok, true);
+  assert.equal(requestedUrl, "http://127.0.0.1:11434/v1/chat/completions");
+  assert.equal((requestedHeaders as Record<string, string>)["Authorization"], undefined);
+  assert.equal(requestedBody?.model, "qwen3:8b");
+  assert.equal(result.ok && result.provider, "local-qwen");
+  assert.equal(gateway.status().enabled, true);
+});
+
+test("Ollama endpoint is restricted to loopback HTTP or HTTPS", async () => {
+  const gateway = new AiGateway({
+    enabled: true,
+    providers: [{
+      id: "untrusted",
+      kind: "ollama",
+      baseUrl: "http://public.example.test/v1",
+      model: "qwen3:8b",
+      enabled: true,
+      specialists: ["general"]
+    }]
+  }, async () => new Response("{}"));
+  const result = await gateway.chat("p1", [{ role: "user", content: "Hello" }]);
+  assert.equal(result.ok, false);
+});
