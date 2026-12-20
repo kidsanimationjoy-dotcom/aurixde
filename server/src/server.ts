@@ -442,6 +442,7 @@ io.on("connection", socket => {
   });
 
   socket.on("disconnect", () => {
+    aiGateway.clearPlayer(socket.id);
     clearPlayerAiTask(socket.id);
     lastEvolveAt.delete(socket.id);
     lastAiRepairAt.delete(socket.id);
