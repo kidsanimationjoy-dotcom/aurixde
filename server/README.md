@@ -10,16 +10,25 @@ Default port: 3001. Health endpoint: `GET /health`.
 
 ## Unified AI chat and specialist routing
 
-The player uses one chat interface. The client may send `ai:chat { messages, specialist }`, where specialist is `general`, `code`, `visual`, or `world`. If omitted, it uses `general`. The server routes the request to a configured provider without exposing provider keys to game clients.
+The player uses one chat interface. The client may send `ai:chat { messages, specialist }`, where specialist is `general`, `code`, `visual`, or `world`. If omitted, it uses `general`. The server routes requests to configured providers without exposing provider keys to game clients.
 
 - Primary provider supports OpenAI-compatible `/chat/completions` endpoints, or Anthropic Messages API when `AI_PROVIDER_KIND=anthropic`.
 - Optional second Anthropic provider can handle general and code requests.
-- `GET /ai/status` reports configured provider IDs, model IDs and available text specialists; it never returns API keys.
+- `GET /ai/status` reports configured chat providers and asset-generation availability; it never returns API keys.
 - Provider keys belong only in server environment variables. Never bundle them in Android or Windows builds.
 - AI-generated code is untrusted preview content. It is not executed or deployed by this gateway.
-- Visual and world specialists currently produce structured creative briefs, not rendered 3D models or images. External asset-generation integrations require their own provider credentials, model-specific API adapters, output validation, licensing checks and storage.
+- Visual and world specialists produce structured creative briefs.
 
-Set `AI_CHAT_ENABLED=true`, then configure a primary provider in `.env`. To add the Anthropic specialist, set `ANTHROPIC_ENABLED=true`, `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. Do not commit real keys. The prototype applies an 8-request-per-minute limit per temporary socket session; production needs authenticated account quotas, budgets, timeouts, retries and usage metering.
+## Image and 3D asset generation
+
+The optional fal queue adapter supports an allowlisted image model (`fal-ai/nano-banana-2`) and text-to-3D model (`tripo3d/h3.1/text-to-3d`). It is disabled by default and requires `FAL_ENABLED=true` plus a server-side `FAL_KEY`.
+
+- Socket `ai:asset:generate { kind: "image" | "model3d", prompt }` submits a queued job and returns a job ID.
+- Socket `ai:asset:status { jobId }` checks progress and returns the completed provider result.
+- Jobs are owner-bound to the current socket session and stored in memory; reconnect persistence and durable asset storage are not implemented.
+- Prompts are limited to original, non-combat creative assets. The gateway applies a basic safety filter, not a complete moderation system.
+- The adapter does not download or permanently store generated files. Provider media URLs may expire; production needs validated downloads, malware/content checks, licensing review, storage and asset import validation.
+- Generation is pay-per-use. Keep it disabled until the account owner has reviewed pricing and explicitly configured billing credentials.
 
 ## Room and match
 - `room:create { displayName, gameMode, maxPlayers }` — creates a room (solo, duo or squad; prototype cap 50).
