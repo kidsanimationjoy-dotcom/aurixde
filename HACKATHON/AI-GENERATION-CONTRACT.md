@@ -60,3 +60,8 @@ Validation is not proof that generated content is safe, original, performant or 
 
 ## Honest limitations
 The draft validator is a standalone validation module at this stage; the live AI chat still returns text and does not yet create persisted draft records. Visual and World specialists currently produce text briefs, not finished images or 3D assets. CI validates code and tests, but it cannot prove that a model will fit or run well on a player's physical device.
+
+
+## AURIX rank permissions
+
+See `HACKATHON/AURIX-RANK-POWER-AND-RESTRICTIONS.md` for the nine-rank unlock table and permanent safety/security boundaries. The standalone permission policy is implemented in `server/src/aurixRankPolicy.ts`; it still needs to be wired to authenticated chat and draft creation before live enforcement can be claimed.
