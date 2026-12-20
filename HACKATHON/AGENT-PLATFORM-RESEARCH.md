@@ -657,3 +657,113 @@ A generated image is not a game-ready 3D asset. HACKATHON needs distinct validat
 9. Asset provenance/licence ledger and player approval.
 
 No candidate is approved for shipping solely because it produces an attractive preview image or a downloadable mesh.
+
+## 19. Deeper comparative findings: what to borrow and what not to copy
+
+### Claude Code: context architecture
+Claude's current public extension documentation makes a useful distinction between six different jobs:
+- Always-on project context (CLAUDE.md).
+- Reusable task procedures (Skills).
+- Isolated specialist execution (Subagents).
+- Deterministic lifecycle automation (Hooks).
+- Approved external-system access (MCP).
+- Large scripted orchestration across many workers (Dynamic workflows).
+
+HACKATHON should not collapse these into one giant system prompt. Use:
+- A short, versioned project policy always present in the orchestrator.
+- On-demand skill packs for visual design, environment design, code review, performance profiling, release QA and model installation.
+- Specialist workers with explicit input/output schemas and narrow capabilities.
+- Deterministic validators for every boundary that must never be skipped.
+- A tool adapter layer that exposes only approved actions.
+- A durable workflow/task engine for multi-stage creation.
+
+Context should be progressive: retrieve only the project files, approved creations and task notes relevant to the current request. Persist durable decisions outside the model context so summarization or a new chat cannot erase them.
+
+### GitHub Copilot: portable skill and review patterns
+GitHub's documented Agent Skills use a directory containing SKILL.md plus optional scripts and resources. The documented repository locations include .github/skills, .claude/skills and .agents/skills. This gives HACKATHON a portable format for reusable workflows.
+
+GitHub custom agents can define specialist roles and restrict their tools. GitHub hooks can run checks, record activity, and programmatically approve or deny tool calls. These are useful patterns, but the exact hook events and supported settings differ between Copilot surfaces; do not assume a configuration works unchanged across every host.
+
+HACKATHON decision:
+- Store shared skills in a vendor-neutral location and provide thin adapters for each supported development tool.
+- Keep HACKATHON's runtime independent of Claude Code and Copilot.
+- Use code review and CI as independent verification, not as proof that a feature works on real Android/Windows devices.
+- Do not pre-authorize broad shell or filesystem tools for a model-generated skill. Review scripts and grant only the narrowest capability required.
+
+### GPT-6 Astra: safety and oversight lessons from public material
+OpenAI's public Astra safety overview and launch material describe stronger task-boundary adherence, resistance to prompt injection in browsing/workplace tasks, monitoring of tool-using trajectories, and controls around consequential actions. The safety overview also reports that monitorability has limits under adversarial conditions.
+
+The transferable engineering lesson is not to trust a model's private reasoning trace as the sole safety mechanism. HACKATHON should observe and validate externally verifiable behaviour:
+1. Which task was requested and which permissions were granted.
+2. Which tool was called, with validated arguments and a bounded target.
+3. Which data was read or changed.
+4. Which validator and policy checks passed or failed.
+5. Whether a human/player approved the consequential change.
+6. Whether the result can be rolled back.
+7. Whether the final response accurately states what was completed and what remains.
+
+Never store or expose private chain-of-thought. Store concise action records, tool inputs/outputs with sensitive fields redacted, policy decisions, validation summaries and artifact hashes. A model saying it followed policy is not evidence that it did.
+
+### Combined HACKATHON architecture
+Use one visible chat and one orchestrator. Internally, the orchestrator may create a task graph:
+- Understand request and retrieve relevant context.
+- Produce a plan with bounded sub-tasks.
+- Ask a focused clarification only if a consequential choice is missing.
+- Route independent tasks to isolated specialists.
+- Collect typed proposals, not arbitrary executable instructions.
+- Validate schemas, permissions, licences, file limits and platform budgets.
+- Preview changes in an isolated project copy.
+- Require approval before applying changes to the player's project.
+- Run automated checks and capture results.
+- Save the approved artifact, provenance and task summary.
+- Offer rollback to the previous approved version.
+
+Workers should not be able to expand their own permissions, approve their own consequential changes, or bypass the orchestrator. A worker's output is untrusted input until validated.
+
+## 20. Fresh source-code audit: implementation reality
+
+This audit was performed against the repository's current default branch, not inferred from the research documents.
+
+### What exists now
+- The server has tests for the AI gateway, creation validator, game types, progression and tournaments.
+- The AI gateway supports a local llama.cpp endpoint and has tests for loopback-only local endpoints.
+- Four specialist labels exist: General, Code, Visual and World.
+- The specialists currently use different prompt instructions routed through one selected model; they are not separate expert models or autonomous workers.
+- Visual and World return text briefs. There is no connected image or 3D asset worker.
+- The creation validator accepts character appearance, peaceful environment, UI component, non-combat interaction and code preview drafts. It does not yet accept a typed GraphicsProfileDraft.
+- The current AI background task event is a timed progress simulation. It does not yet create a durable LLM-backed job with persisted steps, retries or cancellation.
+- Room state, tournament state, player profiles and H-Coins ledger are in process memory. Socket IDs currently act as player identities.
+- The server package has build and test scripts. The CI workflow runs typecheck/build and tests.
+
+### Gaps that materially affect readiness
+1. **Identity and persistence:** add authenticated stable player IDs and PostgreSQL-backed accounts, profiles, room metadata, tournament records, approved creations and H-Coins ledger. Use database transactions and idempotency keys for rewards.
+2. **Durable tasks:** add a task table and worker queue with queued/running/waiting-for-approval/succeeded/failed/cancelled states, checkpoints, retry ceilings, deadlines and cancellation. A process restart must not erase task history.
+3. **Real orchestration:** add intent classification, context retrieval, task planning, specialist dispatch, tool permission checks and final verification. Keep one chat surface.
+4. **Typed visual output:** add GraphicsProfileDraft with strict enums and numeric bounds, renderer capability checks, preview/apply/revise/cancel and rollback. Never accept arbitrary shader source or script execution from the model.
+5. **Asset production:** add separate image and 3D worker adapters only after exact model licence, dependency licence, hardware, output format and redistribution checks. Add mesh/material/texture/LOD/rig/import validation and provenance.
+6. **Security controls:** replace permissive wildcard CORS defaults with explicit deployment origins; authenticate sockets; rate-limit by stable account and IP; validate payload schemas and sizes; add audit events and moderation/reporting. Do not rely on socket IDs as authorization.
+7. **Distributed multiplayer:** use a shared state/coordination layer and reconnect/resume design before horizontal scaling. A single process with Maps and intervals is a prototype, not a multi-instance service.
+8. **CI supply chain:** declare minimal workflow permissions, pin third-party actions to reviewed full commit SHAs, prefer reproducible dependency installation from a committed lockfile, and add dependency/security scanning. Run integration tests and platform export checks separately.
+9. **Quality evidence:** create a task benchmark set and record success rate, schema-valid rate, approval/revision rate, hallucinated-completion rate, latency, peak RAM/VRAM, cost (zero paid inference target), and crash/recovery results. Do not claim one-million-user capacity without load tests.
+
+### CI interpretation
+The latest documentation-only commit did not trigger the server workflow because that workflow is path-filtered to server files and its own workflow file. An empty workflow-run result for that documentation commit is therefore not a failed build and is not evidence of a passing build. For code changes, inspect the corresponding Actions run and logs before marking them verified.
+
+## 21. Source register for this update
+
+Claude:
+- https://code.claude.com/docs/en/features-overview
+- https://code.claude.com/docs/en/hooks
+- https://support.claude.com/en/articles/14554000-claude-code-power-user-tips
+- https://claude.com/resources/articles/steering-claude-code-skills-hooks-rules-subagents-and-more
+
+GitHub:
+- https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills
+- https://docs.github.com/en/copilot/concepts/customizations/custom-agents
+- https://docs.github.com/en/copilot/concepts/customizations/hooks
+
+OpenAI:
+- https://openai.com/index/gpt-6-astra/
+- https://openai.com/index/safety-overview-gpt-6-astra/
+- https://deploymentsafety.openai.com/gpt-6-3-astra/safety-overview
+
