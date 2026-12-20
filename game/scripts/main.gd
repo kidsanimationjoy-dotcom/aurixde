@@ -19,6 +19,7 @@ var movement_sync_timer := 0.0
 var local_health := 100
 var remote_players: Dictionary = {}
 var prompt_editor: TextEdit
+var code_editor: CodeEdit
 var tournament_request: HTTPRequest
 var tournament_list: ItemList
 var tournament_details: Label
