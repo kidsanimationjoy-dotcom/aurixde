@@ -1,0 +1,224 @@
+extends Node3D
+
+const PLAYER_SCRIPT = preload("res://scripts/player.gd")
+var player: CharacterBody3D
+var hud: CanvasLayer
+var match_time := 600.0
+var safe_radius := 115.0
+var zone_mesh: MeshInstance3D
+var status_label: Label
+
+func _ready() -> void:
+	_build_world()
+	_build_player()
+	_build_hud()
+	_build_zone()
+	_add_training_targets()
+	_update_status()
+
+func _process(delta: float) -> void:
+	match_time = maxf(0.0, match_time - delta)
+	if match_time < 540.0:
+		safe_radius = maxf(18.0, safe_radius - delta * 0.16)
+	if zone_mesh:
+		zone_mesh.scale = Vector3(safe_radius / 115.0, 1.0, safe_radius / 115.0)
+	_update_status()
+
+func _build_world() -> void:
+	var world := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.025, 0.08, 0.16)
+	sky_material.sky_horizon_color = Color(0.18, 0.35, 0.43)
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.55, 0.66, 0.78)
+	environment.ambient_light_energy = 0.8
+	world.environment = environment
+	add_child(world)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48, -32, 0)
+	sun.light_energy = 1.3
+	add_child(sun)
+
+	var ground := StaticBody3D.new()
+	var ground_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(300, 300)
+	ground_mesh.mesh = plane
+	var ground_mat := StandardMaterial3D.new()
+	ground_mat.albedo_color = Color(0.12, 0.24, 0.19)
+	ground_mat.roughness = 1.0
+	ground_mesh.material_override = ground_mat
+	ground.add_child(ground_mesh)
+	var floor_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(300, 1, 300)
+	floor_shape.shape = box
+	floor_shape.position.y = -0.55
+	ground.add_child(floor_shape)
+	add_child(ground)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7319
+	for i in range(45):
+		var x := rng.randf_range(-105, 105)
+		var z := rng.randf_range(-105, 105)
+		if Vector2(x, z).length() < 16:
+			continue
+		var width := rng.randf_range(5, 12)
+		var depth := rng.randf_range(5, 12)
+		var height := rng.randf_range(3, 14)
+		_add_building(Vector3(x, height / 2.0, z), Vector3(width, height, depth), rng)
+
+func _add_building(position: Vector3, size: Vector3, rng: RandomNumberGenerator) -> void:
+	var body := StaticBody3D.new()
+	body.position = position
+	var mesh_node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12 + rng.randf() * 0.12, 0.18 + rng.randf() * 0.12, 0.26 + rng.randf() * 0.16)
+	mat.roughness = 0.85
+	mesh_node.material_override = mat
+	body.add_child(mesh_node)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.set_script(PLAYER_SCRIPT)
+	player.position = Vector3(0, 0.2, 8)
+	add_child(player)
+
+func _build_zone() -> void:
+	zone_mesh = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 113.5
+	torus.outer_radius = 115.0
+	zone_mesh.mesh = torus
+	zone_mesh.position.y = 0.08
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.05, 0.8, 1.0, 0.65)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	zone_mesh.material_override = mat
+	add_child(zone_mesh)
+
+func _add_training_targets() -> void:
+	for i in range(8):
+		var target := MeshInstance3D.new()
+		var mesh := CapsuleMesh.new()
+		mesh.radius = 0.45
+		mesh.height = 1.8
+		target.mesh = mesh
+		target.position = Vector3(cos(i * TAU / 8.0) * 25, 0.9, sin(i * TAU / 8.0) * 25)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.92, 0.35, 0.18)
+		target.material_override = mat
+		add_child(target)
+
+func _build_hud() -> void:
+	hud = CanvasLayer.new()
+	add_child(hud)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(root)
+
+	var title := Label.new()
+	title.text = "HACKATHON  /  BATTLE ROYALE PROTOTYPE"
+	title.position = Vector2(24, 18)
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", Color(0.25, 0.9, 1))
+	root.add_child(title)
+
+	status_label = Label.new()
+	status_label.position = Vector2(24, 54)
+	status_label.add_theme_font_size_override("font_size", 15)
+	root.add_child(status_label)
+
+	var help := Label.new()
+	help.text = "PC: WASD move • Mouse look • Space jump • Esc release mouse"
+	help.position = Vector2(24, 84)
+	help.add_theme_color_override("font_color", Color(0.78, 0.86, 0.94))
+	root.add_child(help)
+
+	var chat_button := Button.new()
+	chat_button.text = "AI CHAT"
+	chat_button.position = Vector2(24, 128)
+	chat_button.size = Vector2(112, 42)
+	root.add_child(chat_button)
+
+	var chat_panel := PanelContainer.new()
+	chat_panel.position = Vector2(24, 180)
+	chat_panel.size = Vector2(340, 300)
+	root.add_child(chat_panel)
+	var chat_column := VBoxContainer.new()
+	chat_panel.add_child(chat_column)
+	var chat_title := Label.new()
+	chat_title.text = "ONE HACKATHON AI CHAT"
+	chat_column.add_child(chat_title)
+	var chat_hint := Label.new()
+	chat_hint.text = "Describe what you want to create or code. This local prototype shows the interface; AI provider connection is a later integration."
+	chat_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_column.add_child(chat_hint)
+	var prompt := TextEdit.new()
+	prompt.placeholder_text = "Create a neon shield ability..."
+	prompt.custom_minimum_size = Vector2(300, 110)
+	chat_column.add_child(prompt)
+	var send := Button.new()
+	send.text = "SEND PROMPT"
+	chat_column.add_child(send)
+	var chat_visible := true
+	chat_button.pressed.connect(func():
+		chat_visible = not chat_visible
+		chat_panel.visible = chat_visible
+		chat_button.text = "HIDE CHAT" if chat_visible else "AI CHAT"
+	)
+	chat_button.text = "HIDE CHAT"
+
+	if OS.has_feature("mobile"):
+		_build_touch_controls(root)
+
+func _build_touch_controls(root: Control) -> void:
+	var pad := GridContainer.new()
+	pad.columns = 3
+	pad.position = Vector2(24, 500)
+	pad.size = Vector2(190, 150)
+	root.add_child(pad)
+	var blank := Control.new()
+	pad.add_child(blank)
+	_add_touch_button(pad, "↑", "move_forward")
+	pad.add_child(Control.new())
+	_add_touch_button(pad, "←", "move_left")
+	_add_touch_button(pad, "↓", "move_back")
+	_add_touch_button(pad, "→", "move_right")
+	var jump := Button.new()
+	jump.text = "JUMP"
+	jump.position = Vector2(230, 560)
+	jump.size = Vector2(100, 58)
+	root.add_child(jump)
+	jump.button_down.connect(func(): Input.action_press("jump"))
+	jump.button_up.connect(func(): Input.action_release("jump"))
+
+func _add_touch_button(parent: GridContainer, label: String, action: String) -> void:
+	var button := Button.new()
+	button.text = label
+	button.custom_minimum_size = Vector2(58, 48)
+	parent.add_child(button)
+	button.button_down.connect(func(): Input.action_press(action))
+	button.button_up.connect(func(): Input.action_release(action))
+
+func _update_status() -> void:
+	if not status_label:
+		return
+	status_label.text = "HEALTH 100  |  PLAYERS 1  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [safe_radius, int(match_time) / 60, int(match_time) % 60]
