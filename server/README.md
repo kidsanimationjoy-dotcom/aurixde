@@ -89,7 +89,7 @@ A disconnected authenticated player has a 30-second in-process grace period. Rec
 - Without Redis, the server falls back to the local in-process region queue.
 - The Redis queue prevents a player from joining multiple queues, expires abandoned entries and uses two-minute match tickets.
 
-This is the first cross-region queue implementation, not a latency-optimized global service. It does not yet measure player-to-region RTT or account for regional server capacity, so redirected players may experience high latency. Each `PUBLIC_SERVER_URL` must identify the exact room-owning instance; do not send players through a load balancer that can route them to another in-memory room process. Shared Redis and PostgreSQL are required across regions. The Redis adapter distributes socket events and presence, but authoritative room state remains on the host instance.
+This is the first cross-region queue implementation, not a latency-optimized global service. It does not yet measure player-to-region RTT or account for regional server capacity, so redirected players may experience high latency. Each `PUBLIC_SERVER_URL` must identify the exact room-owning instance; do not send players through a load balancer that can route them to another in-memory room process. Keep `SERVER_INSTANCE_ID` stable across restarts and unique between instances. Shared Redis and PostgreSQL are required across regions. The Redis adapter distributes socket events and presence, but authoritative room state remains on the host instance.
 
 ## Profiles, H-Coins and match results
 
