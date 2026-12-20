@@ -234,6 +234,11 @@ export class PlayerAuthService {
       if (!request.rows[0]) { await client.query("ROLLBACK"); return { ok: false as const, error: "REQUEST_NOT_FOUND" }; }
       const { sender_id: senderId, receiver_id: receiverId } = request.rows[0];
       if (decision === "accept") {
+        const friendship = await client.query(
+          "SELECT 1 FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid) FOR UPDATE",
+          [invite.rows[0].sender_id, playerId]
+        );
+        if (!friendship.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
         const blocked = await client.query(
           "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
           [senderId, receiverId]
@@ -305,21 +310,29 @@ export class PlayerAuthService {
   async sendRoomInvite(senderId: string, receiverUsernameInput: unknown, roomCode: string, serverRegion: string, serverUrl: string) {
     const receiver = await this.findPlayerByUsername(receiverUsernameInput);
     if (!receiver || receiver.id === senderId) return { ok: false as const, error: "PLAYER_NOT_FOUND" };
-    const friendship = await this.pool.query(
-      "SELECT 1 FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid)",
-      [senderId, receiver.id]
-    );
-    if (!friendship.rowCount) return { ok: false as const, error: "FRIENDS_ONLY" };
-    const blocked = await this.pool.query(
-      "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
-      [senderId, receiver.id]
-    );
-    if (blocked.rowCount) return { ok: false as const, error: "UNAVAILABLE" };
-    const invite = await this.pool.query(
-      "INSERT INTO game_invites (room_code, sender_id, receiver_id, expires_at, server_region, server_url) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes', $4, $5) RETURNING id, room_code AS \"roomCode\", expires_at AS \"expiresAt\", server_region AS \"serverRegion\", server_url AS \"serverUrl\"",
-      [roomCode, senderId, receiver.id, serverRegion, serverUrl || null]
-    );
-    return { ok: true as const, invite: invite.rows[0], receiver };
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const friendship = await client.query(
+        "SELECT 1 FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid) FOR UPDATE",
+        [senderId, receiver.id]
+      );
+      if (!friendship.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "FRIENDS_ONLY" }; }
+      const blocked = await client.query(
+        "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
+        [senderId, receiver.id]
+      );
+      if (blocked.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
+      const invite = await client.query(
+        "INSERT INTO game_invites (room_code, sender_id, receiver_id, expires_at, server_region, server_url) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes', $4, $5) RETURNING id, room_code AS \"roomCode\", expires_at AS \"expiresAt\", server_region AS \"serverRegion\", server_url AS \"serverUrl\"",
+        [roomCode, senderId, receiver.id, serverRegion, serverUrl || null]
+      );
+      await client.query("COMMIT");
+      return { ok: true as const, invite: invite.rows[0], receiver };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
   }
 
   async listRoomInvites(playerId: string) {
