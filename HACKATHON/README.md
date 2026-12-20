@@ -17,8 +17,11 @@ HACKATHON is an original cross-platform 3D multiplayer game prototype with one u
 - Windows desktop: Forward+ renderer for the highest-quality supported desktop visuals.
 - Android: Mobile renderer override with scalable quality settings and lower-cost effects.
 - Original asset pipeline: high-quality character meshes, environment meshes, PBR materials, normal/roughness maps, baked or carefully budgeted dynamic lighting, animation rigs, LODs, occlusion and texture streaming.
+- Default art direction: Cinematic Realism, informed by broad high-fidelity presentation benchmarks from premium games. This is a visual-quality target only; all HACKATHON characters, environments, interfaces and assets remain original.
+- Player graphics: Cinematic Realism, Balanced, Performance, Stylized and Custom profiles, plus individual supported controls for textures, geometry/LOD, shadows, reflections, ambient effects, anti-aliasing and post-processing.
+- AI vibe-coding: players can describe visual changes in the single unified chat. The Visual specialist proposes a bounded GraphicsProfileDraft; the game previews it and waits for Apply, Revise or Cancel. No arbitrary generated shaders/scripts are executed.
 - Scalability tiers: High, Balanced and Performance. The game must detect device capabilities and select conservative defaults rather than assuming desktop hardware.
-- Quality target is an original cinematic 3D presentation, not a copy of another game's proprietary characters, maps, UI or assets.
+- Quality target is original high-fidelity presentation, not a copy of another game's proprietary characters, maps, UI or assets. See [Graphics and Vibe-Coding Research](GRAPHICS-AND-VIBE-CODING-RESEARCH.md).
 
 ## Cross-platform client
 
