@@ -77,7 +77,7 @@ Start with regional gateways in Africa, Europe, Asia-Pacific and North America a
 The current in-memory `rooms`, `ProgressionService`, tournament maps and socket state are single-process only. Multiple server instances would not share this data.
 
 Production target:
-- PostgreSQL for accounts, friends, parties, invitations, match records, tournament results and transactional H-Coins ledger.
+- PostgreSQL for accounts, friends, parties, invitations, match records, tournament results and transactional Hackacoins ledger.
 - Redis for ephemeral presence, matchmaking queues, party/lobby coordination, reconnect tickets, rate limits and Socket.IO cross-instance adapter.
 - Socket.IO Redis adapter or an equivalent pub/sub layer for cross-instance room delivery.
 - Dedicated regional authoritative game-server processes; route each match to one region and one authoritative host.
