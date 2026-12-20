@@ -797,7 +797,13 @@ func _on_startup_primary() -> void:
 			server_url_field.text = startup_server.text.strip_edges()
 			_submit_account_auth()
 		"profile":
-			if startup_name_cards > 0:
+			if startup_username.text.strip_edges() == startup_profile_name:
+				if profile_return_to_home:
+					profile_return_to_home = false
+					_show_startup_page("home")
+				else:
+					_show_startup_page("consent")
+			elif startup_name_cards > 0:
 				_submit_profile_name_change()
 			else:
 				_purchase_name_card()
