@@ -396,3 +396,41 @@ The new evidence strengthens these decisions:
 The above are patterns described by public product documentation. They are not evidence that HACKATHON already has these features. The current repository baseline remains as described in Section 9 until the corresponding code, tests and CI runs prove implementation.
 
 This research is not an exhaustive inspection of proprietary Claude, Astra or Copilot internals. The project should implement independently testable equivalents and avoid claiming access to proprietary weights, source code or hidden reasoning systems.
+
+
+## 15. Follow-up research: skill discovery, isolated work and graphics creation
+
+The latest public documentation reviewed reinforces a useful shared pattern across Claude Code, GitHub Copilot and ChatGPT/Codex:
+
+- Keep always-needed project rules concise and durable.
+- Put specialized procedures in skills that load only when relevant.
+- Use isolated specialist contexts for tasks that require broad research or independent review.
+- Use deterministic hooks for mandatory checks; model-based review remains advisory.
+- Return a concise, evidence-bearing result to the single player-facing orchestrator.
+
+This is a pattern comparison, not a claim that the products share the same implementation. HACKATHON should use an open, portable skill-folder convention where possible and keep its own runtime independent of proprietary agent products.
+
+Recent official references:
+- Claude Code feature overview: https://code.claude.com/docs/en/features-overview
+- Claude Code steering guide: https://claude.com/resources/articles/steering-claude-code-skills-hooks-rules-subagents-and-more
+- GitHub Copilot custom agents: https://docs.github.com/en/copilot/concepts/customizations/custom-agents
+- GitHub Copilot agent skills: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills
+- ChatGPT/Codex skills: https://learn.chatgpt.com/docs/build-skills
+
+### Graphics creation is a first-class chat capability
+
+HACKATHON's single chat should also accept visual-art-direction requests. The Visual specialist should convert plain-language requests into a constrained GraphicsProfileDraft, with device-aware preview, validation, explicit approval and rollback. Players may use the default Cinematic Realism profile, choose a built-in preset, or vibe-code an original visual style. The graphics research document records the proposed controls, Godot renderer split, asset pipeline and acceptance tests:
+
+- [Graphics and Vibe-Coding Research](GRAPHICS-AND-VIBE-CODING-RESEARCH.md)
+
+Call of Duty is referenced only as a broad quality benchmark for high-fidelity presentation. HACKATHON must create original art and must not reproduce protected game assets or branding. The current graphics proposal is research/design, not a completed implementation.
+
+### Current follow-up priorities
+
+1. Benchmark exact local text models and GGUF artifacts on representative target hardware.
+2. Select and test a locally runnable image-generation workflow with verified model/checkpoint licences.
+3. Evaluate 3D asset-generation candidates separately; do not treat image generation as a finished 3D pipeline.
+4. Implement the typed graphics-profile contract, settings UI, preview and rollback.
+5. Add a persistent task queue, project memory and independent verification.
+6. Audit CI permissions and pin third-party GitHub Actions to immutable commit SHAs.
+7. Test Windows and Android builds and profile real devices before making quality or capacity claims.
