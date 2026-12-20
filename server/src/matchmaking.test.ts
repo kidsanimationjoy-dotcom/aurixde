@@ -32,13 +32,14 @@ test("solo queue creates a match when its target is reached", () => {
   assert.equal(queue.queueSize("solo", "eu-west"), 0);
 });
 
-test("skill spread expands with wait time without mixing regions", () => {
+test("matchmaking prefers the closest available skill rating", () => {
   const queue = new MatchmakingQueue();
   queue.enqueue(entry("a", "solo", "eu-west", 1000, 1000));
-  queue.enqueue(entry("b", "solo", "eu-west", 2500, 1000));
-  assert.equal(queue.takeMatch("solo", "eu-west", 2000), null);
-  const match = queue.takeMatch("solo", "eu-west", 30_000);
-  assert.equal(match?.players.length, 2);
+  queue.enqueue(entry("b", "solo", "eu-west", 2500, 1100));
+  queue.enqueue(entry("c", "solo", "eu-west", 1100, 1200));
+  const match = queue.takeMatch("solo", "eu-west", 2000);
+  assert.deepEqual(match?.players.map(player => player.playerId), ["a", "c"]);
+  assert.equal(queue.isQueued("b"), true);
 });
 
 test("duo and squad queues use larger player targets", () => {
