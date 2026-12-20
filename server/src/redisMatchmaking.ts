@@ -47,14 +47,15 @@ export class RedisMatchmakingCoordinator {
     const dataKey = this.dataKey(mode);
     const script = `
       if redis.call('ZSCORE', KEYS[1], ARGV[1]) then return 0 end
-      if redis.call('GET', ARGV[2] .. ARGV[1]) then return -1 end
-      redis.call('ZADD', KEYS[1], ARGV[3], ARGV[1])
-      redis.call('HSET', KEYS[2], ARGV[1], ARGV[4])
+      if redis.call('GET', ARGV[2] .. ARGV[1]) or redis.call('GET', ARGV[3] .. ARGV[1]) then return -1 end
+      redis.call('ZADD', KEYS[1], ARGV[4], ARGV[1])
+      redis.call('HSET', KEYS[2], ARGV[1], ARGV[5])
+      redis.call('SET', ARGV[3] .. ARGV[1], ARGV[6], 'EX', 180)
       return 1
     `;
     const added = Number(await this.redis.eval(script, {
       keys: [queueKey, dataKey],
-      arguments: [entry.playerId, "hackathon:mm:player-ticket:", String(entry.enqueuedAt), JSON.stringify(entry)]
+      arguments: [entry.playerId, "hackathon:mm:player-ticket:", "hackathon:mm:player-queue:", String(entry.enqueuedAt), JSON.stringify(entry), mode]
     }));
     if (added === 0) return { ok: false, error: "ALREADY_QUEUED" };
     if (added < 0) return { ok: false, error: "MATCH_ALREADY_ASSIGNED" };
@@ -70,8 +71,8 @@ export class RedisMatchmakingCoordinator {
     let removed = false;
     for (const mode of ["solo", "duo", "squad"] as MatchGameMode[]) {
       const count = Number(await this.redis.eval(
-        "local n = redis.call('ZREM', KEYS[1], ARGV[1]); redis.call('HDEL', KEYS[2], ARGV[1]); return n",
-        { keys: [this.queueKey(mode), this.dataKey(mode)], arguments: [playerId] }
+        "local n = redis.call('ZREM', KEYS[1], ARGV[1]); redis.call('HDEL', KEYS[2], ARGV[1]); redis.call('DEL', ARGV[2] .. ARGV[1]); return n",
+        { keys: [this.queueKey(mode), this.dataKey(mode)], arguments: [playerId, "hackathon:mm:player-queue:"] }
       ));
       if (count > 0) removed = true;
     }
@@ -92,7 +93,7 @@ export class RedisMatchmakingCoordinator {
     try {
       await this.redis.eval(`
         local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
-        for _, playerId in ipairs(expired) do redis.call('HDEL', KEYS[2], playerId) end
+        for _, playerId in ipairs(expired) do redis.call('HDEL', KEYS[2], playerId); redis.call('DEL', 'hackathon:mm:player-queue:' .. playerId) end
         redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
         return #expired
       `, { keys: [this.queueKey(gameMode), this.dataKey(gameMode)], arguments: [String(now - 120_000)] });
@@ -130,6 +131,7 @@ export class RedisMatchmakingCoordinator {
         for i = 4, #ARGV do
           redis.call('ZREM', KEYS[1], ARGV[i])
           redis.call('HDEL', KEYS[2], ARGV[i])
+          redis.call('DEL', 'hackathon:mm:player-queue:' .. ARGV[i])
           redis.call('SET', 'hackathon:mm:player-ticket:' .. ARGV[i], ARGV[2], 'EX', ARGV[3])
         end
         return 1
