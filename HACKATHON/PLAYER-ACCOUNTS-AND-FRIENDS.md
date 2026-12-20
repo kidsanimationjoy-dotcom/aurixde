@@ -38,6 +38,14 @@ All endpoints below require the bearer token.
 
 A friend request is only accepted by its intended receiver. Self-requests, blocked relationships, and duplicate pending requests are rejected. Public responses expose only player ID, username and display name.
 
+## Public matchmaking
+
+- Socket.IO `matchmaking:join` queues players by game mode and configured `SERVER_REGION`.
+- Current queue targets are 2 for solo, 4 for duo and 8 for squad.
+- The queue prefers players with similar rank-point skill ratings, prevents duplicate queue entries, and supports `matchmaking:cancel`.
+- When a group forms, the server creates a shared room and notifies all queued players; the room host starts the match.
+- This queue is currently process-local and region-local. It is **not yet cross-region matchmaking**. Redis-backed distributed queues, latency measurement, region selection and regional server orchestration are still required.
+
 ## Socket.IO
 
 When a valid `accessToken` is supplied in `socket.handshake.auth.accessToken`, the server binds the socket to the authenticated player's stable UUID. Gameplay room membership and profile events use that stable player ID; the socket ID is only a transport identifier. When `AUTH_REQUIRED=true`, unauthenticated sockets are rejected. During staged rollout, guest sockets remain available when that setting is false.
@@ -49,5 +57,5 @@ Authenticated friends receive `friends:presence` online/offline notifications. R
 - Authenticated player progression is hydrated from PostgreSQL. Match XP, rank points, wins and H-Coins are now settled in a transaction with a unique per-player match result. Guest profiles remain in memory.
 - Game rooms are still in-memory and bound to one server instance.
 - Persistent room invitations are implemented for friends. Party invitations and persistent party membership still need integration.
-- No Redis adapter, distributed matchmaking, regional game servers, cross-instance reconnect restore or deployed global infrastructure exists yet.
+- No Redis adapter, cross-region distributed matchmaking, latency-based region selection, regional game-server orchestration, cross-instance reconnect restore or deployed global infrastructure exists yet.
 - Configure a real managed PostgreSQL database and run end-to-end tests before turning on required authentication for real players.
