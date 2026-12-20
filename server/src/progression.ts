@@ -32,7 +32,7 @@ export function rankTier(points: number): string {
 
 export class ProgressionService {
   private profiles = new Map<string, PlayerProfile>();
-  private ledger: HCoinTransaction[] = [];
+  private ledger: HCoinTransaction[] = [];\n  private rewardedEvents = new Set<string>();
 
   getOrCreate(id: string, displayName = "Player", now = Date.now()): PlayerProfile {
     const existing = this.profiles.get(id);
@@ -75,6 +75,18 @@ export class ProgressionService {
     profile.updatedAt = now;
     this.credit(id, coins, "match-placement", now);
     return { ...profile };
+  }
+
+  creditCompetitiveReward(id: string, eventId: string, amount: number, reason: "match-reward" | "tournament-reward", now = Date.now()):
+    { profile: PlayerProfile; credited: boolean; amount: number } | null {
+    const profile = this.profiles.get(id);
+    if (!profile || !eventId.trim() || eventId.length > 128 || !Number.isSafeInteger(amount) || amount < 0) return null;
+    const key = `${reason}:${eventId}:${id}`;
+    if (this.rewardedEvents.has(key)) return { profile: { ...profile }, credited: false, amount: 0 };
+    this.rewardedEvents.add(key);
+    if (amount > 0) this.credit(id, amount, reason, now);
+    profile.updatedAt = now;
+    return { profile: { ...profile }, credited: amount > 0, amount };
   }
 
   debit(id: string, amount: number, now = Date.now()): boolean {
