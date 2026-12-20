@@ -28,6 +28,14 @@ const connectedPlayers = new Map<string, number>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const DISCONNECT_GRACE_MS = 30_000;
 const authAttempts = new Map<string, { count: number; resetAt: number }>();
+const socialAttempts = new Map<string, { count: number; resetAt: number }>();
+function allowSocialAttempt(key: string): boolean {
+  const now = Date.now(), current = socialAttempts.get(key);
+  if (!current || current.resetAt <= now) { socialAttempts.set(key, { count: 1, resetAt: now + 60_000 }); return true; }
+  if (current.count >= 20) return false;
+  current.count++; return true;
+}
+const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 function allowAuthAttempt(key: string): boolean {
   const now = Date.now(), current = authAttempts.get(key);
   if (!current || current.resetAt <= now) { authAttempts.set(key, { count: 1, resetAt: now + 60_000 }); return true; }
@@ -261,6 +269,7 @@ app.post("/rooms/:code/invites", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
+    if (!allowSocialAttempt(player.id)) return res.status(429).json({ error: "Too many social actions. Try again shortly." });
     const code = String(req.params.code ?? "").toUpperCase().trim();
     const room = rooms.get(code);
     if (!room || room.status !== "lobby" || !room.players.has(player.id)) {
@@ -275,12 +284,13 @@ app.post("/rooms/:code/invites", async (req, res) => {
       expiresAt: result.invite.expiresAt
     });
     return res.status(201).json({ ok: true, invite: result.invite });
-  } catch { return res.status(500).json({ error: "Could not send game invitation" }); }
+  } catch (error) {\n    if (error instanceof AuthError) return res.status(400).json({ error: error.code });\n    return res.status(500).json({ error: "Could not send game invitation" });\n  }
 });
 app.post("/invites/:id/respond", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: "Invalid invitation ID" });
     const result = await authService.respondRoomInvite(player.id, req.params.id, req.body?.decision);
     if (!result.ok) return res.status(400).json(result);
     return res.json({ ok: true, roomCode: result.roomCode, joinEvent: req.body?.decision === "accept" ? "room:join" : null });
@@ -305,9 +315,13 @@ app.post("/friends/requests", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
+    if (!allowSocialAttempt(player.id)) return res.status(429).json({ error: "Too many social actions. Try again shortly." });
     const result = await authService.sendFriendRequest(player.id, req.body?.username);
     return res.status(result.ok ? 201 : 400).json(result);
-  } catch { return res.status(500).json({ error: "Could not send friend request" }); }
+  } catch (error) {
+    if (error instanceof AuthError) return res.status(400).json({ error: error.code });
+    return res.status(500).json({ error: "Could not send friend request" });
+  }
 });
 app.post("/friends/requests/:id/respond", async (req, res) => {
   try {
@@ -321,6 +335,7 @@ app.delete("/friends/:id", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: "Invalid player ID" });
     const removed = await authService.removeFriend(player.id, req.params.id);
     return res.json({ ok: removed });
   } catch { return res.status(500).json({ error: "Could not remove friend" }); }
@@ -329,6 +344,7 @@ app.post("/blocks/:id", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: "Invalid player ID" });
     const blocked = await authService.blockPlayer(player.id, req.params.id);
     return res.status(blocked ? 200 : 404).json({ ok: blocked });
   } catch { return res.status(500).json({ error: "Could not block player" }); }
@@ -337,6 +353,7 @@ app.delete("/blocks/:id", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: "Invalid player ID" });
     const unblocked = await authService.unblockPlayer(player.id, req.params.id);
     return res.json({ ok: unblocked });
   } catch { return res.status(500).json({ error: "Could not unblock player" }); }
