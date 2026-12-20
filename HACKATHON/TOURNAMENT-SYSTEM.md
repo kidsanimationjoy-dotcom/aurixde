@@ -29,18 +29,18 @@ Every event defines:
 
 ## Fairness
 - Equal time windows and standardized AI budgets for competitors in the same bracket.
-- No paid model tier, H-Coins purchase or cosmetic purchase grants a competitive scoring advantage.
+- No paid model tier, Hackacoins purchase or cosmetic purchase grants a competitive scoring advantage.
 - Submissions are version-locked at the deadline.
 - Plagiarism, copied proprietary game assets and attempts to bypass sandbox rules are disqualified.
 - Judge conflicts and tie-break rules are disclosed before the event.
 - Rewards are fixed and disclosed; tournaments are skill/creation competitions, not wagering.
 
 ## Rewards and progression
-Rewards may include H-Coins, XP, rank points, profile titles, cosmetics and creator credits. Competitive reward ledgers are server-authoritative. H-Coins purchases must use verified payment callbacks and must not create pay-to-win combat stats.
+Rewards may include Hackacoins, XP, rank points, profile titles, cosmetics and creator credits. Competitive reward ledgers are server-authoritative. Hackacoins purchases must use verified payment callbacks and must not create pay-to-win combat stats.
 
 ## AURIX evolution eligibility for website tournaments
 
-Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX one rank and unlocks the next tier of creator workflows. This is progression and feature unlocking; it does not magically change underlying model weights.
+Players evolve AURIX by spending earned Hackacoins. Each purchase advances AURIX one rank and unlocks the next tier of creator workflows. This is progression and feature unlocking; it does not magically change underlying model weights.
 
 ### AURIX creator evolution ladder
 
@@ -56,8 +56,8 @@ Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX on
 | 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects. |
 | 9 | Supreme Legendary | The highest AURIX creator rank. |
 
-### H-Coins evolution prices (revised economy proposal)
-| Upgrade | H-Coins |
+### Hackacoins evolution prices (revised economy proposal)
+| Upgrade | Hackacoins |
 |---|---:|
 | Spark → Builder | 1,000 |
 | Builder → Developer | 2,500 |
@@ -69,12 +69,12 @@ Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX on
 | Legendary → Supreme Legendary | 400,000 |
 
 ### How evolution works
-- Players spend H-Coins to purchase the next AURIX evolution tier, one rank at a time.
+- Players spend Hackacoins to purchase the next AURIX evolution tier, one rank at a time.
 - The server checks the authenticated player's balance, debits the exact price and records the transaction before confirming the upgrade.
 - If the player cannot afford the upgrade, their balance and rank remain unchanged.
 - Evolution unlocks additional creation workflows and tools as those features are implemented; it does not magically alter model weights or guarantee better answers.
 - Tournament entry requirements are separate from the purchase process. Players buy evolution ranks; tournament divisions may still require the relevant rank.
-- H-Coins cannot directly buy tournament scores or victories.
+- Hackacoins cannot directly buy tournament scores or victories.
 - Hardware and model differences must be disclosed and handled with fair brackets or standardized build resources.
 
 ### Tournament eligibility
@@ -84,7 +84,7 @@ Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX on
 - Players below Architect can enter practice challenges and events designed for their current rank, so the wider game remains accessible.
 - Organizers cannot change a tournament's published minimum rank after registration opens.
 
-## H-Coins match and tournament reward schedule
+## Hackacoins match and tournament reward schedule
 
 The server reward calculator uses these Spark-rank base rewards. Completed matches only earn match rewards; an incomplete match earns zero.
 
@@ -100,7 +100,7 @@ Battle Royale rewards are based on final placement: 1st 150; 2nd 100; 3rd 80; 4t
 
 Tournament base rewards: champion 1,000; runner-up 600; third 400; top 8 200; qualified 75; other completed participants 30. Tournament administrators publish a fixed reward budget and individual results must stay within it.
 
-The reward calculator supports AURIX rank multipliers: Spark 1.00×, Builder 1.05×, Developer 1.10×, Architect 1.15×, Innovator 1.20×, Heroic 1.25×, Elite Heroic 1.30×, Legendary 1.35×, Supreme Legendary 1.40×. Rewards are rounded down to whole H-Coins. The current live room-finish path uses the Spark multiplier because player AURIX evolution is not yet connected to stable identity. Tournament publishing currently pays its server-published event amounts without applying the rank multiplier. These are modest progression bonuses, not combat-stat advantages.
+The reward calculator supports AURIX rank multipliers: Spark 1.00×, Builder 1.05×, Developer 1.10×, Architect 1.15×, Innovator 1.20×, Heroic 1.25×, Elite Heroic 1.30×, Legendary 1.35×, Supreme Legendary 1.40×. Rewards are rounded down to whole Hackacoins. The current live room-finish path uses the Spark multiplier because player AURIX evolution is not yet connected to stable identity. Tournament publishing currently pays its server-published event amounts without applying the rank multiplier. These are modest progression bonuses, not combat-stat advantages.
 
 The reward engine and idempotent ledger-credit method are implemented and unit-tested. The current live room-finish path maps its existing solo/duo/squad room variants to Battle Royale placement rewards at Spark multiplier. The 1v1, 2v2, 4v4 and Team Duel calculators are ready, but those distinct room types are not yet exposed by the current room-creation protocol. Tournament results continue to use the event's server-published reward amounts within its declared budget; duplicate ledger credits are rejected in-process.
 
@@ -133,4 +133,4 @@ This is a flagship creator-tournament format. It is a website-building competiti
 A tournament win is a path into production, not a promise that an unreviewed submission is immediately deployed. If an entry cannot pass review or the creator does not consent, the team works with the next eligible finalist or announces that no entry is ready.
 
 ### Implementation boundary
-The current `TournamentManager` supports creator events, joining, frozen JSON submissions, judging status and publishing results. It does **not** yet build websites, execute submissions in an isolated build service, host previews, score automated quality checks, manage creator rights, or deploy winners. The AURIX evolution foundation now supports one-rank-at-a-time H-Coins purchases through a server-side debit callback, with a debit ledger entry and tests. It remains in-memory and is not yet wired to authenticated player identity, persistent storage or a live purchase route. Rank-based tournament division helpers exist but are not yet enforced by the live tournament join route.
+The current `TournamentManager` supports creator events, joining, frozen JSON submissions, judging status and publishing results. It does **not** yet build websites, execute submissions in an isolated build service, host previews, score automated quality checks, manage creator rights, or deploy winners. The AURIX evolution foundation now supports one-rank-at-a-time Hackacoins purchases through a server-side debit callback, with a debit ledger entry and tests. It remains in-memory and is not yet wired to authenticated player identity, persistent storage or a live purchase route. Rank-based tournament division helpers exist but are not yet enforced by the live tournament join route.
