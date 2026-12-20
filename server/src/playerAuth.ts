@@ -101,7 +101,7 @@ export class PlayerAuthService {
     try {
       await client.query("BEGIN");
       const inserted = await client.query<AuthenticatedPlayer>(
-        "INSERT INTO players (username, display_name, password_hash, auth_provider) VALUES ($1, $2, $3, 'local') RETURNING id, username, display_name AS \"displayName\"",
+        "INSERT INTO players (username, display_name, password_hash, auth_provider) VALUES ($1, $2, $3, 'local') RETURNING id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\"",
         [username, displayName, passwordHash]
       );
       const result = await this.createSession(client, inserted.rows[0]);
@@ -120,7 +120,7 @@ export class PlayerAuthService {
     const username = normalizeUsername(usernameInput);
     const password = normalizePassword(passwordInput);
     const result = await this.pool.query<AuthenticatedPlayer & { passwordHash: string }>(
-      "SELECT id, username, display_name AS \"displayName\", password_hash AS \"passwordHash\" FROM players WHERE LOWER(username) = LOWER($1) AND auth_provider = 'local'",
+      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", password_hash AS \"passwordHash\" FROM players WHERE LOWER(username) = LOWER($1) AND auth_provider = 'local'",
       [username]
     );
     const row = result.rows[0];
@@ -153,7 +153,7 @@ export class PlayerAuthService {
   async authenticate(accessToken: unknown): Promise<AuthenticatedPlayer | null> {
     if (typeof accessToken !== "string" || accessToken.length < 40 || accessToken.length > 128) return null;
     const result = await this.pool.query<AuthenticatedPlayer>(
-      "SELECT p.id, p.username, p.display_name AS \"displayName\" FROM player_sessions s JOIN players p ON p.id = s.player_id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()",
+      "SELECT p.id, p.username, p.display_name AS \"displayName\", p.name_cards_remaining AS \"nameCardsRemaining\" FROM player_sessions s JOIN players p ON p.id = s.player_id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()",
       [tokenHash(accessToken)]
     );
     if (!result.rows[0]) return null;
