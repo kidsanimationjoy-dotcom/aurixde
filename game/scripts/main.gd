@@ -664,6 +664,7 @@ func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 		mesh.radius = 0.45
 		mesh.height = 1.8
 		mesh_node.mesh = mesh
+		mesh_node.position.y = 0.9
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(0.95, 0.45, 0.18)
 		mesh_node.material_override = material
