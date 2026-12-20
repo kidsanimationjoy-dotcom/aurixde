@@ -3,14 +3,14 @@ export interface AiChatMessage {
   content: string;
 }
 
-export type AiProviderKind = "openai-compatible" | "anthropic";
+export type AiProviderKind = "openai-compatible" | "anthropic" | "ollama";
 export type AiSpecialist = "general" | "code" | "visual" | "world";
 
 export interface AiProviderConfig {
   id: string;
   kind: AiProviderKind;
   baseUrl: string;
-  apiKey: string;
+  apiKey?: string;
   model: string;
   enabled: boolean;
   specialists: AiSpecialist[];
@@ -71,7 +71,7 @@ export class AiGateway {
       specialists: ["general", "code", "visual", "world"]
     }] : [];
     this.providers = [...configured, ...legacy].filter(provider =>
-      provider.enabled && provider.id.trim() && provider.apiKey && provider.model && validEndpoint(provider.baseUrl)
+      provider.enabled && provider.id.trim() && (provider.kind === "ollama" || Boolean(provider.apiKey)) && provider.model && validEndpoint(provider.baseUrl)
     );
   }
 
@@ -146,7 +146,7 @@ export class AiGateway {
         response = await this.fetcher(baseUrl + "/chat/completions", {
           method: "POST",
           headers: {
-            "Authorization": "Bearer " + provider.apiKey,
+            ...(provider.kind === "ollama" ? {} : { "Authorization": "Bearer " + provider.apiKey }),
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
