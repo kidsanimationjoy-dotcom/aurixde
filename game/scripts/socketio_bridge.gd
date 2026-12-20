@@ -4,6 +4,7 @@ signal connected
 signal disconnected
 signal socket_event(event_name: String, payload: Variant)
 signal request_result(request_id: int, result: Variant)
+signal connection_error(message: String)
 
 var peer := WebSocketPeer.new()
 var is_socket_connected := false
@@ -58,6 +59,13 @@ func _handle_packet(packet: String) -> void:
 		return
 	if packet == "2":
 		peer.send_text("3")
+		return
+	if packet.begins_with("44"):
+		var error_data: Variant = JSON.parse_string(packet.substr(2))
+		var message := str(error_data.get("message", "Socket authentication failed.")) if error_data is Dictionary else "Socket authentication failed."
+		connection_error.emit(message)
+		manual_disconnect = true
+		last_server_url = ""
 		return
 	if packet.begins_with("40"):
 		is_socket_connected = true
