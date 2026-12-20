@@ -223,6 +223,34 @@ func _build_hud() -> void:
 	join_room_button.text = "JOIN ROOM"
 	join_room_button.pressed.connect(_join_room)
 	network_column.add_child(join_room_button)
+	var ready_button := Button.new()
+	ready_button.text = "READY"
+	ready_button.pressed.connect(func():
+		if network_bridge and network_bridge.is_socket_connected:
+			network_bridge.emit_event("player:ready", true)
+	)
+	network_column.add_child(ready_button)
+	var start_button := Button.new()
+	start_button.text = "HOST: START MATCH"
+	start_button.pressed.connect(func():
+		if network_bridge and network_bridge.is_socket_connected:
+			network_bridge.emit_event("match:start")
+	)
+	network_column.add_child(start_button)
+	var evolve_button := Button.new()
+	evolve_button.text = "EVOLVE AI (LIVE)"
+	evolve_button.pressed.connect(func():
+		if network_bridge and network_bridge.is_socket_connected:
+			network_bridge.emit_event("ai:task:start", {"kind": "evolving"})
+	)
+	network_column.add_child(evolve_button)
+	var repair_button := Button.new()
+	repair_button.text = "REPAIR AI (LIVE)"
+	repair_button.pressed.connect(func():
+		if network_bridge and network_bridge.is_socket_connected:
+			network_bridge.emit_event("ai:task:start", {"kind": "repairing"})
+	)
+	network_column.add_child(repair_button)
 
 	if OS.has_feature("mobile"):
 		_build_touch_controls(root)
