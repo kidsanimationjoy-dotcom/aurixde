@@ -29,6 +29,8 @@ var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
 var pending_request_kind: Dictionary = {}
 var chat_output: Label
+var ai_status_label: Label
+var ai_status_request: HTTPRequest
 var specialist_select: OptionButton
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
@@ -300,6 +302,13 @@ func _build_hud() -> void:
 	var chat_title := Label.new()
 	chat_title.text = "ONE HACKATHON AI CHAT"
 	chat_column.add_child(chat_title)
+	ai_status_label = Label.new()
+	ai_status_label.text = "LOCAL AI: connect to check Ollama."
+	ai_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_column.add_child(ai_status_label)
+	ai_status_request = HTTPRequest.new()
+	add_child(ai_status_request)
+	ai_status_request.request_completed.connect(_on_ai_status_completed)
 	specialist_select = OptionButton.new()
 	for specialist_name in ["General", "Code", "Visual", "World"]:
 		specialist_select.add_item(specialist_name)
@@ -530,6 +539,44 @@ func _setup_network_bridge() -> void:
 func _on_network_connected() -> void:
 	if network_status:
 		network_status.text = "CONNECTED — realtime server ready"
+	_check_local_ai_status()
+
+func _check_local_ai_status() -> void:
+	if not ai_status_request or not server_url_field:
+		return
+	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
+	if base_url.begins_with("ws://"):
+		base_url = "http://" + base_url.trim_prefix("ws://")
+	elif base_url.begins_with("wss://"):
+		base_url = "https://" + base_url.trim_prefix("wss://")
+	if base_url.is_empty():
+		ai_status_label.text = "LOCAL AI: server address is missing."
+		return
+	ai_status_label.text = "LOCAL AI: checking local model runner…"
+	var request_error := ai_status_request.request(base_url + "/ai/status")
+	if request_error != OK:
+		ai_status_label.text = "LOCAL AI: could not check server status."
+
+func _on_ai_status_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		ai_status_label.text = "LOCAL AI: server status unavailable."
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary:
+		ai_status_label.text = "LOCAL AI: server returned an invalid status."
+		return
+	var local_info: Dictionary = parsed.get("local", {})
+	var selected_model := str(parsed.get("selectedModel", "local model"))
+	if not local_info.get("reachable", false):
+		ai_status_label.text = "LOCAL AI: Ollama is not running on the server PC."
+		return
+	var installed_models: Array = local_info.get("models", [])
+	var model_found := false
+	for installed_model in installed_models:
+		if str(installed_model) == selected_model or str(installed_model).begins_with(selected_model + ":"):
+			model_found = true
+			break
+	ai_status_label.text = "LOCAL AI READY — " + selected_model if model_found else "OLLAMA READY — install " + selected_model + " on the server PC."
 
 func _on_network_disconnected() -> void:
 	match_live = false
