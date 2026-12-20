@@ -15,7 +15,8 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 - Tournament event browser, join and frozen draft submission controls.
 - Player rank, XP and H-Coins display/leaderboard.
 - Background Evolving and Repairing task controls; server reports progress without pausing the match.
-- Stylized energy-pulse training targets with raycast hit detection.
+- Stylized energy-pulse training targets with raycast hit detection in offline practice.
+- Online pulse targeting against visible remote-player collision bodies; the server validates range, team, match state and cooldown before applying damage.
 - Repair-cell pickups that restore a bounded amount of local practice health.
 - Offline practice timer, shrinking safe zone and damage outside the zone.
 
@@ -25,7 +26,7 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 - AI chat: hide/show with the chat button. The code editor is an optional view inside the same chat.
 
 ## Current limitations
-This is still a playable foundation/prototype, not a completed battle royale. Training targets are not networked opponents. Online combat hit registration, loot economy, squad UI, matchmaking at scale, character animation, final art, voice chat and real AI model responses still need implementation. The AI chat requires server-side provider configuration. H-Coins and tournament records are in-memory prototype data, not durable production accounts or payments.
+This is still a playable foundation/prototype, not a completed battle royale. Online player hit requests now reach the server-authoritative combat handler, but this is an early prototype: robust lag compensation, anti-cheat, loot economy, squad UI, matchmaking at scale, character animation, final art, voice chat and real AI model responses still need implementation. The AI chat requires server-side provider configuration. H-Coins and tournament records are in-memory prototype data, not durable production accounts or payments.
 
 ## Cross-platform exports
 The same project is exported to:
