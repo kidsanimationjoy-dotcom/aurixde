@@ -25,7 +25,7 @@ npm run db:migrate
 
 4. Start the server and test `POST /auth/register` and `POST /auth/login`.
 5. Set `AUTH_REQUIRED=true` for a deployment that must reject guest sockets. Keep it false only during a deliberate guest-mode development rollout.
-6. Set `ALLOWED_ORIGIN` to the exact client origins and `SERVER_REGION` to the deployment region (for example, `africa-west`).
+6. Set `ALLOWED_ORIGIN` to the exact client origins, `SERVER_REGION` to the deployment region (for example, `africa-west`), and `PUBLIC_SERVER_URL` to this region's public HTTPS URL.
 
 Passwords are hashed with Node scrypt. Opaque session tokens are generated using cryptographic randomness; only token hashes are stored in PostgreSQL. The game client holds its token in memory and asks the player to sign in again after restarting the app.
 
@@ -52,7 +52,7 @@ All social endpoints require `Authorization: Bearer <accessToken>`.
 - `POST /rooms/:code/invites` — `{ username }`; the sender must be in that open lobby and the recipient must be a friend.
 - `POST /invites/:id/respond` — `{ decision: "accept" | "decline" }`; acceptance returns the room code for the client to join.
 
-Room invitations expire after ten minutes. Friend requests, blocks and invitations are stored in PostgreSQL.
+Room invitations expire after ten minutes. They store the inviter's region and `PUBLIC_SERVER_URL`; accepting an invitation from another region redirects the game client to that region before it joins the room. For this to work, all region instances must share the same PostgreSQL database. Friend requests, blocks and invitations are stored in PostgreSQL.
 
 ### Socket.IO identity and reconnect
 
@@ -68,7 +68,7 @@ A disconnected authenticated player has a 30-second in-process grace period. Rec
 - Players are queued by configured `SERVER_REGION` and mode; the queue prefers similar rank-point ratings.
 - When enough players are found, the server creates a shared room and notifies all participants. The room host starts the match.
 
-This is currently an in-memory queue on one server process. It is not yet worldwide distributed matchmaking. Redis-backed queues, measured latency, region selection and multiple regional game-server deployments are still required.
+This is currently an in-memory queue on one server process. Private friend-room invitations can redirect across regions when all instances share PostgreSQL and publish their own `PUBLIC_SERVER_URL`. Public matchmaking itself is not yet worldwide distributed. Redis-backed queues, measured latency, automatic region selection and multiple regional game-server deployments are still required.
 
 ## Profiles, H-Coins and match results
 
