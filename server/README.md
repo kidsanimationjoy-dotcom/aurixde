@@ -2,33 +2,40 @@
 
 Development prototype for rooms, one in-game AI chat, background AI tasks and tournament flows.
 
+## Local AI setup (no API keys)
+
+HACKATHON is configured to use a locally running Ollama server. No paid inference API, provider account, or API key is required.
+
+1. Install Ollama on the Windows PC that will host the HACKATHON server.
+2. Start Ollama and download a model, for example:
+   `ollama pull qwen3:8b`
+3. Confirm the local model runner responds at `http://127.0.0.1:11434`.
+4. Copy `.env.example` to `.env`, set `AI_CHAT_ENABLED=true`, and keep `OLLAMA_BASE_URL=http://127.0.0.1:11434`.
+5. Start the game server with `npm run dev`.
+6. Open `GET /ai/status` to see whether Ollama is reachable and which models are installed.
+
+The default `qwen3:8b` model is a starting candidate, not a claim that it will run smoothly on every PC. Model weights use disk space and inference needs RAM/VRAM; select a smaller quantized model if the host hardware cannot load it. The server does not automatically download models or send prompts to a cloud provider.
+
+The game client connects to the HACKATHON server. The server calls Ollama locally over loopback, so Android and Windows clients do not need their own model copies or API keys. If the server and Ollama run on different machines, configure a private trusted network endpoint and secure that network before exposing it.
+
+## Unified AI chat and specialist routing
+
+The player uses one chat interface. The client sends `ai:chat { messages, specialist }`, where specialist is `general`, `code`, `visual`, or `world`. If omitted, it uses `general`. All four currently route to the selected local text model with different system instructions.
+
+- `GET /ai/status` reports chat routing, Ollama reachability, installed local model names and the selected model. It never returns credentials.
+- AI-generated code is untrusted preview content. It is not executed or deployed by this gateway.
+- Visual and world specialists currently produce structured creative briefs, not finished images or 3D models.
+- Provider credentials are not part of this configuration. Do not add cloud API keys to game builds.
+
+## Local image and 3D generation
+
+Image and 3D generation are deliberately not represented as connected yet. The previous pay-per-use hosted generation adapter has been removed. The next local integrations will use a local image workflow runner and a separately installed 3D model service, with model weights and licences checked before use. Do not mistake a text brief for a generated asset.
+
 ## Run
     npm install
     npm run dev
 
 Default port: 3001. Health endpoint: `GET /health`.
-
-## Unified AI chat and specialist routing
-
-The player uses one chat interface. The client may send `ai:chat { messages, specialist }`, where specialist is `general`, `code`, `visual`, or `world`. If omitted, it uses `general`. The server routes requests to configured providers without exposing provider keys to game clients.
-
-- Primary provider supports OpenAI-compatible `/chat/completions` endpoints, or Anthropic Messages API when `AI_PROVIDER_KIND=anthropic`.
-- Optional second Anthropic provider can handle general and code requests.
-- `GET /ai/status` reports configured chat providers and asset-generation availability; it never returns API keys.
-- Provider keys belong only in server environment variables. Never bundle them in Android or Windows builds.
-- AI-generated code is untrusted preview content. It is not executed or deployed by this gateway.
-- Visual and world specialists produce structured creative briefs.
-
-## Image and 3D asset generation
-
-The optional fal queue adapter supports an allowlisted image model (`fal-ai/nano-banana-2`) and text-to-3D model (`tripo3d/h3.1/text-to-3d`). It is disabled by default and requires `FAL_ENABLED=true` plus a server-side `FAL_KEY`.
-
-- Socket `ai:asset:generate { kind: "image" | "model3d", prompt }` submits a queued job and returns a job ID.
-- Socket `ai:asset:status { jobId }` checks progress and returns the completed provider result.
-- Jobs are owner-bound to the current socket session and stored in memory; reconnect persistence and durable asset storage are not implemented.
-- Prompts are limited to original, non-combat creative assets. The gateway applies a basic safety filter, not a complete moderation system.
-- The adapter does not download or permanently store generated files. Provider media URLs may expire; production needs validated downloads, malware/content checks, licensing review, storage and asset import validation.
-- Generation is pay-per-use. Keep it disabled until the account owner has reviewed pricing and explicitly configured billing credentials.
 
 ## Room and match
 - `room:create { displayName, gameMode, maxPlayers }` — creates a room (solo, duo or squad; prototype cap 50).
