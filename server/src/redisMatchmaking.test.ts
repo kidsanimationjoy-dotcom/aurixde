@@ -50,11 +50,17 @@ test("Redis presence aggregates sockets across server instances", {
   try {
     const presence = new PlayerPresence(client);
     const playerId = randomUUID();
-    await presence.connect(playerId, "instance-a-" + randomUUID());
-    await presence.connect(playerId, "instance-b-" + randomUUID());
+    const firstConnection = "instance-a-" + randomUUID();
+    const secondConnection = "instance-b-" + randomUUID();
+    await presence.connect(playerId, firstConnection);
+    await presence.connect(playerId, secondConnection);
     assert.equal(await presence.isOnline(playerId), true);
-    const firstDisconnect = await presence.disconnect(playerId, "instance-a-" + randomUUID());
-    assert.equal(firstDisconnect.count, 2);
+    const firstDisconnect = await presence.disconnect(playerId, firstConnection);
+    assert.equal(firstDisconnect.count, 1);
+    assert.equal(firstDisconnect.becameOffline, false);
+    const secondDisconnect = await presence.disconnect(playerId, secondConnection);
+    assert.equal(secondDisconnect.count, 0);
+    assert.equal(secondDisconnect.becameOffline, true);
   } finally {
     await client.quit();
   }
