@@ -78,9 +78,40 @@ Official references:
 - https://docs.github.com/en/actions
 - https://docs.github.com/en/copilot
 
-### Astra Pro: public-information boundary
+### OpenAI GPT-6 Astra: public research and implementation boundary
 
-The private architecture, weights, training details and internal orchestration of Astra Pro are not publicly available in the sources reviewed for this document. Do not claim that HACKATHON has inspected or reproduced Astra's internal reasoning. We can learn from publicly documented ChatGPT Work and Codex workflows, and benchmark our own local models against HACKATHON tasks. Product names and model names should not be treated as evidence that proprietary capabilities can be downloaded or run locally.
+This section distinguishes what can be studied from public evidence from what cannot be inspected or copied.
+
+Publicly documented material reviewed:
+- OpenAI's GPT-6 Astra announcement describes capabilities in software engineering, browsing, computer use and multi-step professional work. It is a capability overview, not a disclosure of model weights or source code.
+- OpenAI's GPT-6.3 Astra system-card material describes safety evaluations, oversight, monitoring and controlled internal deployment. These published evaluations and safeguards are useful research inputs, but they do not reveal the full private training pipeline or model internals.
+- OpenAI's public model-selection documentation explains the intended use of Astra for demanding multi-stage work and describes model/reasoning-level availability as dependent on account and product context.
+- Public Work/Codex documentation describes task delegation, repository work, tools, approval boundaries and reviewable outputs.
+
+Architecture boundary:
+- Public system cards, product documentation, API documentation and published evaluations may be examined and cited.
+- Private model weights, hidden prompts, private training datasets, unpublished source code, internal routing logic and confidential evaluation sets are not available merely because this research is being performed inside ChatGPT.
+- Do not claim HACKATHON has extracted Astra's private reasoning or can reproduce Astra by copying product behaviour.
+- Do not treat a product name or benchmark claim as proof that the model can be downloaded, redistributed or run locally.
+
+What HACKATHON should learn from the public evidence:
+1. Give the player one conversational interface while the system decomposes complex requests into bounded, inspectable tasks.
+2. Keep task planning, execution, verification and final approval as distinct stages.
+3. Show task status and meaningful progress; allow cancellation and safe retry.
+4. Require explicit permission for actions that change project files, publish content or affect other players.
+5. Use deterministic validators and independent tests for critical decisions rather than trusting a model's self-assessment.
+6. Record tool calls, approvals, validation results and provenance in an auditable task history.
+7. Evaluate the complete workflow on HACKATHON-specific tasks, including failure cases, latency, resource use and recovery—not just a single model benchmark.
+
+Implementation decision: use these public patterns as design references for HACKATHON's local orchestrator and safety architecture. Do not depend on Astra or any paid hosted model at runtime; HACKATHON's no-paid-inference and local-model requirements remain unchanged.
+
+Official public references:
+- https://openai.com/index/gpt-6-astra/
+- https://deploymentsafety.openai.com/gpt-6-3-astra/safety-overview
+- https://help.openai.com/en/articles/20001354-choosing-a-model-in-chatgpt
+- https://learn.chatgpt.com/docs/models
+- https://learn.chatgpt.com/docs/get-started-with-work
+
 
 ## 2. Local inference runtime
 
