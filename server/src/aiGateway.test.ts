@@ -148,3 +148,58 @@ test("llama.cpp endpoints must stay on loopback", async () => {
     assert.equal(result.ok, false, baseUrl);
   }
 });
+
+
+test("local-only policy rejects hosted providers and reports the active policy", async () => {
+  let calls = 0;
+  const gateway = new AiGateway({
+    enabled: true,
+    localOnly: true,
+    providers: [
+      {
+        id: "hosted-anthropic",
+        kind: "anthropic",
+        baseUrl: "https://api.anthropic.com",
+        apiKey: "must-not-be-used",
+        model: "claude-test",
+        enabled: true,
+        specialists: ["general"]
+      },
+      {
+        id: "hosted-compatible",
+        kind: "openai-compatible",
+        baseUrl: "https://api.example.test/v1",
+        apiKey: "must-not-be-used",
+        model: "hosted-test",
+        enabled: true,
+        specialists: ["code"]
+      },
+      {
+        id: "local-model",
+        kind: "llama.cpp",
+        baseUrl: "http://127.0.0.1:8080/v1",
+        model: "local-test",
+        enabled: true,
+        specialists: ["visual"]
+      }
+    ]
+  }, async () => {
+    calls++;
+    return new Response(JSON.stringify({ choices: [{ message: { content: "Local-only response." } }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  });
+
+  const status = gateway.status();
+  assert.equal(status.localOnly, true);
+  assert.deepEqual(status.providers.map(provider => provider.id), ["local-model"]);
+
+  const hostedGeneral = await gateway.chat("p-hosted-1", [{ role: "user", content: "Hello" }], 1000, "general");
+  const hostedCode = await gateway.chat("p-hosted-2", [{ role: "user", content: "Review this" }], 1000, "code");
+  const localVisual = await gateway.chat("p-local", [{ role: "user", content: "Describe a calm garden" }], 1000, "visual");
+  assert.equal(hostedGeneral.ok, false);
+  assert.equal(hostedCode.ok, false);
+  assert.equal(localVisual.ok, true);
+  assert.equal(calls, 1);
+});
