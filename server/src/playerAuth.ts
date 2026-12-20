@@ -527,6 +527,112 @@ export class PlayerAuthService {
     } finally { client.release(); }
   }
 
+  async listStoreInventory(playerId: string) {
+    const result = await this.pool.query(
+      "SELECT card_id AS \"cardId\", quantity FROM player_store_card_inventory WHERE player_id = $1 AND quantity > 0 ORDER BY card_id",
+      [playerId]
+    );
+    return result.rows.map(row => ({ cardId: String(row.cardId), quantity: Number(row.quantity) }));
+  }
+
+  async purchaseStoreCard(playerId: string, cardId: string, price: number, requestId: string) {
+    if (!/^[a-z0-9-]{3,64}$/.test(cardId) || !Number.isSafeInteger(price) || price <= 0 ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return { ok: false as const, error: "INVALID_PURCHASE" };
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const playerResult = await client.query<{ h_coins: string | number }>(
+        "SELECT h_coins FROM players WHERE id = $1 FOR UPDATE", [playerId]
+      );
+      const player = playerResult.rows[0];
+      if (!player) { await client.query("ROLLBACK"); return { ok: false as const, error: "PLAYER_NOT_FOUND" }; }
+      const eventId = cardId + ":" + requestId;
+      const previous = await client.query(
+        "SELECT id FROM hcoin_transactions WHERE player_id = $1 AND reason = 'store-card-purchase' AND event_id = $2",
+        [playerId, eventId]
+      );
+      if (previous.rows.length) {
+        const inventory = await client.query(
+          "SELECT quantity FROM player_store_card_inventory WHERE player_id = $1 AND card_id = $2",
+          [playerId, cardId]
+        );
+        await client.query("COMMIT");
+        return {
+          ok: true as const, purchased: true, alreadyProcessed: true, charged: 0,
+          hCoins: Number(player.h_coins), quantity: Number(inventory.rows[0]?.quantity ?? 0)
+        };
+      }
+      if (Number(player.h_coins) < price) {
+        await client.query("ROLLBACK");
+        return { ok: false as const, error: "INSUFFICIENT_HACACOINS", required: price, balance: Number(player.h_coins) };
+      }
+      await client.query(
+        "INSERT INTO hcoin_transactions (player_id, amount, reason, event_id) VALUES ($1, $2, 'store-card-purchase', $3)",
+        [playerId, -price, eventId]
+      );
+      const updatedPlayer = await client.query(
+        "UPDATE players SET h_coins = h_coins - $2, updated_at = NOW() WHERE id = $1 RETURNING h_coins AS \"hCoins\"",
+        [playerId, price]
+      );
+      const updatedInventory = await client.query(
+        "INSERT INTO player_store_card_inventory (player_id, card_id, quantity) VALUES ($1, $2, 1) ON CONFLICT (player_id, card_id) DO UPDATE SET quantity = player_store_card_inventory.quantity + 1, updated_at = NOW() RETURNING quantity",
+        [playerId, cardId]
+      );
+      await client.query("COMMIT");
+      return {
+        ok: true as const, purchased: true, alreadyProcessed: false, charged: price,
+        hCoins: Number(updatedPlayer.rows[0].hCoins), quantity: Number(updatedInventory.rows[0].quantity)
+      };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async redeemTournamentCard(playerId: string, tournamentId: string, cardId: string) {
+    if (!tournamentId || tournamentId.length > 128 || !/^[a-z0-9-]{3,64}$/.test(cardId)) {
+      return { ok: false as const, error: "INVALID_REDEMPTION" };
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const existing = await client.query(
+        "SELECT card_id AS \"cardId\" FROM player_tournament_card_redemptions WHERE player_id = $1 AND tournament_id = $2",
+        [playerId, tournamentId]
+      );
+      if (existing.rows.length) {
+        const sameCard = String(existing.rows[0].cardId) === cardId;
+        await client.query("COMMIT");
+        return sameCard
+          ? { ok: true as const, alreadyRedeemed: true }
+          : { ok: false as const, error: "TOURNAMENT_CARD_ALREADY_REDEEMED" };
+      }
+      const inventory = await client.query<{ quantity: number }>(
+        "SELECT quantity FROM player_store_card_inventory WHERE player_id = $1 AND card_id = $2 FOR UPDATE",
+        [playerId, cardId]
+      );
+      if (!inventory.rows[0] || Number(inventory.rows[0].quantity) < 1) {
+        await client.query("ROLLBACK");
+        return { ok: false as const, error: "TOURNAMENT_CARD_REQUIRED" };
+      }
+      await client.query(
+        "UPDATE player_store_card_inventory SET quantity = quantity - 1, updated_at = NOW() WHERE player_id = $1 AND card_id = $2",
+        [playerId, cardId]
+      );
+      await client.query(
+        "INSERT INTO player_tournament_card_redemptions (player_id, tournament_id, card_id) VALUES ($1, $2, $3)",
+        [playerId, tournamentId, cardId]
+      );
+      await client.query("COMMIT");
+      return { ok: true as const, alreadyRedeemed: false };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
   async changeDisplayName(playerId: string, displayNameInput: unknown) {
     const displayName = String(displayNameInput ?? "").trim();
     if (!/^[A-Za-z0-9_ ]{3,20}$/.test(displayName)) {
