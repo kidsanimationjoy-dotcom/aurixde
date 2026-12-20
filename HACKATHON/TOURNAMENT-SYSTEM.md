@@ -51,8 +51,8 @@ Players qualify their AURIX through demonstrated creator skills. The rank ladder
 | 3 | Developer | Build a multi-page site with working navigation and forms. Earned by passing a practical build challenge. |
 | 4 | Architect | Plan and build a complete, tested website against a detailed brief. Requires a capstone covering responsive design, accessibility, validation, security basics and reliable build output. |
 | 5 | Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff. Requires an advanced capstone and reviewed portfolio. |
-| 6 | Elite Heroic | Consistently deliver several complex projects, diagnose failed builds, improve quality from test results and explain important technical decisions. Requires multiple independently verified project challenges. |
-| 7 | Heroic | Deliver excellent end-to-end solutions across different project types, meet demanding quality criteria and successfully revise work after expert feedback. Requires a higher-difficulty portfolio review. |
+| 6 | Heroic | Deliver excellent end-to-end solutions across different project types, meet demanding quality criteria and successfully revise work after expert feedback. Requires a higher-difficulty portfolio review. |
+| 7 | Elite Heroic | Consistently deliver several exceptionally complex projects, diagnose difficult build failures, improve quality from test results and explain important technical decisions. Requires multiple independently verified advanced project challenges. |
 | 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects. Requires a Legendary trial and verified portfolio. |
 | 9 | Supreme Legendary | The highest AURIX creator rank. Reserved for sustained exceptional work across multiple advanced challenges, outstanding quality and a final Supreme trial reviewed against a published rubric. |
 
@@ -67,7 +67,7 @@ Players qualify their AURIX through demonstrated creator skills. The rank ladder
 
 ### Tournament eligibility
 - The advanced Global Website Innovation Championship requires at least **Level 4 — Architect**.
-- Higher-level divisions may be introduced for Elite Heroic, Heroic, Legendary and Supreme Legendary creators, with tougher briefs and judging rubrics published before registration.
+- Higher-level divisions may be introduced for Heroic, Elite Heroic, Legendary and Supreme Legendary creators, with tougher briefs and judging rubrics published before registration.
 - Supreme Legendary is the highest prestige rank; it is not required for ordinary participation.
 - Players below Architect can enter practice challenges and events designed for their current rank, so the wider game remains accessible.
 - Organizers cannot change a tournament's published minimum rank after registration opens.
