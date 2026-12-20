@@ -4,7 +4,7 @@
 
 The current server can run one authoritative room process per regional endpoint. Authenticated friends and room invitations are stored in PostgreSQL. A friend accepting an invitation can reconnect to the inviter's configured region endpoint before joining the room.
 
-Public matchmaking queues are still local to each server process and region. A player in Africa and a player in Europe will not be placed in the same public queue automatically.
+The Redis adapter distributes Socket.IO events, but it does not share room state or matchmaking queues. Public matchmaking queues are still local to each server process and region. A player in Africa and a player in Europe will not be placed in the same public queue automatically.
 
 ## First public region
 
@@ -22,6 +22,7 @@ For each additional region:
 - Deploy a separate game-server instance with its own stable, directly reachable `PUBLIC_SERVER_URL`.
 - Set a unique `SERVER_REGION`.
 - Point every regional server at the same secured PostgreSQL database so accounts, friendships, invitations and progression are shared.
+- Configure every instance with the same secured `REDIS_URL` to enable cross-instance Socket.IO event fan-out for live friend invites and broadcasts.
 - Do not start a separate independent PostgreSQL database for each region if cross-region accounts and invites must work.
 - Keep each `PUBLIC_SERVER_URL` pinned to the exact room-owning server instance. Do not place multiple independent in-memory room processes behind one undirected load balancer; the room owner must remain reachable.
 - Test a friend invitation from one region to another. The recipient should refresh invitations, accept one, reconnect to the source URL and then join the room.
