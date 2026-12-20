@@ -29,3 +29,15 @@ Transport: Socket.IO over WebSocket with polling fallback. A client connection r
 ## Important limitations before public launch
 
 This is an early room/match logic slice, not a finished fighting game. It does not yet implement physics, movement, hitboxes, latency compensation, reconnect/resume, accounts, database persistence, tournament brackets, AI model calls, asset moderation, or anti-cheat. Combat events currently validate room membership and cooldowns, but need authoritative spatial/range checks once the 3D simulation is integrated. In-memory rooms disappear when the server restarts. Do not expose this prototype as a production public game server.
+
+## Background AI tasks
+
+The AI task lifecycle is available during an active match and never pauses gameplay.
+
+- Client -> server: `ai:task:start` with `{ "kind": "evolving" }` or `{ "kind": "repairing" }`.
+- Server -> room: `ai:task:started` with player ID, task kind, duration and `gameplayPaused: false`.
+- Server -> room: `ai:task:progress` with player ID, task kind and percentage.
+- Server -> room: `ai:task:completed` when finished. Repairing restores a bounded amount of health; Evolving increments a progression marker but currently applies no competitive combat-stat increase.
+- Server -> requesting player: `game:error` when the player is defeated, a task is already active, health is full for repair, or the task is cooling down.
+
+Current prototype durations: Evolving 8 seconds; Repairing 6 seconds. Evolving cooldown: 30 seconds; AI Repairing cooldown: 20 seconds. These are prototype values and should become configurable game-design settings. Tasks are canceled when the match ends or the player disconnects. The current implementation simulates task timing; it is not yet connected to an actual AI model or asset-generation service.
