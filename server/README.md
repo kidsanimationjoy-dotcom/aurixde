@@ -7,8 +7,7 @@ Development prototype for rooms, one in-game AI chat, background AI tasks and to
 HACKATHON is configured to use a locally running Ollama server. No paid inference API, provider account, or API key is required.
 
 1. Install Ollama on the Windows PC that will host the HACKATHON server.
-2. Start Ollama and download a model, for example:
-   `ollama pull qwen3:8b`
+2. Run the consent-based Windows setup script from the repository root: `powershell -ExecutionPolicy Bypass -File server/scripts/setup-local-ai.ps1`. It checks Ollama, asks before downloading, and supports `qwen3:4b` or `qwen3:8b`.
 3. Confirm the local model runner responds at `http://127.0.0.1:11434`.
 4. Copy `.env.example` to `.env`, set `AI_CHAT_ENABLED=true`, and keep `OLLAMA_BASE_URL=http://127.0.0.1:11434`.
 5. Start the game server with `npm run dev`.
