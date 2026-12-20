@@ -297,6 +297,77 @@ export class PlayerAuthService {
     return (result.rowCount ?? 0) > 0;
   }
 
+  async loadProgression(playerId: string) {
+    const result = await this.pool.query(
+      "SELECT id, display_name AS \"displayName\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\", EXTRACT(EPOCH FROM created_at) * 1000 AS \"createdAt\", EXTRACT(EPOCH FROM updated_at) * 1000 AS \"updatedAt\" FROM players WHERE id = $1",
+      [playerId]
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      ...row,
+      xp: Number(row.xp),
+      rankPoints: Number(row.rankPoints),
+      hCoins: Number(row.hCoins),
+      matchesPlayed: Number(row.matchesPlayed),
+      wins: Number(row.wins),
+      createdAt: Number(row.createdAt),
+      updatedAt: Number(row.updatedAt)
+    };
+  }
+
+  async settleMatch(playerId: string, matchId: string, placementInput: number, won: boolean, hCoinReward: number) {
+    if (!matchId || matchId.length > 128 || !Number.isSafeInteger(hCoinReward) || hCoinReward < 0) {
+      throw new Error("Invalid match settlement");
+    }
+    const placement = Math.max(1, Math.floor(placementInput));
+    const xpAwarded = 50 + Math.max(0, 25 - (placement - 1) * 3);
+    const rankPointsAwarded = Math.max(2, 30 - (placement - 1) * 2);
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const player = await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [playerId]);
+      if (!player.rowCount) throw new Error("Player not found");
+      const inserted = await client.query(
+        "INSERT INTO player_match_results (player_id, match_id, placement, won, xp_awarded, rank_points_awarded, hcoins_awarded) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (player_id, match_id) DO NOTHING RETURNING id",
+        [playerId, matchId, placement, won, xpAwarded, rankPointsAwarded, hCoinReward]
+      );
+      if (!inserted.rowCount) {
+        const existing = await client.query(
+          "SELECT id, display_name AS \"displayName\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\", EXTRACT(EPOCH FROM created_at) * 1000 AS \"createdAt\", EXTRACT(EPOCH FROM updated_at) * 1000 AS \"updatedAt\" FROM players WHERE id = $1",
+          [playerId]
+        );
+        await client.query("COMMIT");
+        const row = existing.rows[0];
+        return {
+          ...row, xp: Number(row.xp), rankPoints: Number(row.rankPoints), hCoins: Number(row.hCoins),
+          matchesPlayed: Number(row.matchesPlayed), wins: Number(row.wins),
+          createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt)
+        };
+      }
+      if (hCoinReward > 0) {
+        await client.query(
+          "INSERT INTO hcoin_transactions (player_id, amount, reason, event_id) VALUES ($1, $2, 'match-reward', $3)",
+          [playerId, hCoinReward, matchId]
+        );
+      }
+      const updated = await client.query(
+        "UPDATE players SET xp = xp + $2, rank_points = rank_points + $3, h_coins = h_coins + $4, matches_played = matches_played + 1, wins = wins + $5, rank_tier = CASE WHEN rank_points + $3 >= 9000 THEN 'Champion' WHEN rank_points + $3 >= 5000 THEN 'Diamond' WHEN rank_points + $3 >= 2500 THEN 'Platinum' WHEN rank_points + $3 >= 1200 THEN 'Gold' WHEN rank_points + $3 >= 500 THEN 'Silver' ELSE 'Bronze' END, updated_at = NOW() WHERE id = $1 RETURNING id, display_name AS \"displayName\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\", EXTRACT(EPOCH FROM created_at) * 1000 AS \"createdAt\", EXTRACT(EPOCH FROM updated_at) * 1000 AS \"updatedAt\"",
+        [playerId, xpAwarded, rankPointsAwarded, hCoinReward, won ? 1 : 0]
+      );
+      await client.query("COMMIT");
+      const row = updated.rows[0];
+      return {
+        ...row, xp: Number(row.xp), rankPoints: Number(row.rankPoints), hCoins: Number(row.hCoins),
+        matchesPlayed: Number(row.matchesPlayed), wins: Number(row.wins),
+        createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt)
+      };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
   async close(): Promise<void> {
     await this.pool.end();
   }
