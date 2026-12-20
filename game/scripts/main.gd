@@ -23,6 +23,7 @@ var social_action := ""
 var social_status_label: Label
 var friend_username_field: LineEdit
 var pending_friend_requests: Array[Dictionary] = []
+var pending_room_invites: Array[Dictionary] = []
 var game_mode_select: OptionButton
 var room_code := ""
 var local_player_id := ""
@@ -437,6 +438,10 @@ func _build_hud() -> void:
 	invite_friend_button.text = "INVITE FRIEND TO THIS ROOM"
 	invite_friend_button.pressed.connect(_invite_friend_to_room)
 	network_column.add_child(invite_friend_button)
+	var accept_invite_button := Button.new()
+	accept_invite_button.text = "ACCEPT FIRST ROOM INVITE"
+	accept_invite_button.pressed.connect(_accept_first_room_invite)
+	network_column.add_child(accept_invite_button)
 	social_status_label = Label.new()
 	social_status_label.text = "Friends and room invites require an account."
 	social_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -669,6 +674,13 @@ func _accept_first_friend_request() -> void:
 	var request_id := str(pending_friend_requests[0].get("id", ""))
 	_social_request("/friends/requests/" + request_id + "/respond", HTTPClient.METHOD_POST, {"decision": "accept"}, "accept-friend")
 
+func _accept_first_room_invite() -> void:
+	if pending_room_invites.is_empty():
+		social_status_label.text = "No pending room invitations loaded."
+		return
+	var invite_id := str(pending_room_invites[0].get("id", ""))
+	_social_request("/invites/" + invite_id + "/respond", HTTPClient.METHOD_POST, {"decision": "accept"}, "accept-invite")
+
 func _invite_friend_to_room() -> void:
 	if room_code.is_empty():
 		social_status_label.text = "Create or join a room before inviting a friend."
@@ -708,7 +720,11 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 	elif social_action == "invite-friend":
 		social_status_label.text = "Room invitation sent. It expires in 10 minutes."
 	elif social_action == "invites":
-		var invites: Array = parsed.get("invites", [])
+		pending_room_invites.clear()
+		for invite in parsed.get("invites", []):
+			if invite is Dictionary:
+				pending_room_invites.append(invite)
+		var invites: Array = pending_room_invites
 		if not invites.is_empty():
 			var first_invite: Dictionary = invites[0]
 			room_code = str(first_invite.get("roomCode", ""))
@@ -716,6 +732,11 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 			social_status_label.text += "  |  GAME INVITES: %d — ROOM %s" % [invites.size(), room_code]
 		else:
 			social_status_label.text += "  |  NO PENDING GAME INVITES"
+	elif social_action == "accept-invite":
+		room_code = str(parsed.get("roomCode", ""))
+		room_code_field.text = room_code
+		social_status_label.text = "INVITATION ACCEPTED — JOINING ROOM %s" % room_code
+		_join_room()
 
 func _server_http_base() -> String:
 	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
@@ -853,7 +874,8 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 		room_code = str(payload.get("roomCode", ""))
 		room_code_field.text = room_code
 		if network_status:
-			network_status.text = "FRIEND INVITED YOU — ROOM %s. PRESS JOIN ROOM." % room_code
+			network_status.text = "FRIEND INVITED YOU — ROOM %s. OPEN FRIENDS TO ACCEPT." % room_code
+		_refresh_friends()
 	elif event_name == "friends:presence":
 		if social_status_label:
 			social_status_label.text = "Friend presence updated. Refresh friends to see the list."
