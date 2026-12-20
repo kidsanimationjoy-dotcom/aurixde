@@ -609,7 +609,7 @@ func _submit_tournament_draft() -> void:
 	if selected_tournament_id.is_empty() or not bool(network_bridge.get("is_socket_connected")):
 		tournament_details.text = "Join a live event before submitting."
 		return
-	var draft := prompt_editor.text.strip_edges()
+	var draft := code_editor.text.strip_edges() if code_editor.visible else prompt_editor.text.strip_edges()
 	if draft.is_empty():
 		tournament_details.text = "Write your challenge draft in the one AI chat first."
 		return
@@ -629,11 +629,14 @@ func _send_ai_prompt() -> void:
 	if prompt_text.is_empty():
 		chat_output.text = "Type a creation request first."
 		return
-	var message_text := "Review this GDScript preview and suggest safe improvements:\n" + prompt_text if is_code_view else prompt_text
+	var message_text := "Review this GDScript preview and suggest safe improvements:" + String.chr(10) + prompt_text if is_code_view else prompt_text
 	chat_history.append({"role": "user", "content": message_text})
 	while chat_history.size() > 12:
 		chat_history.pop_front()
 	var request_id: int = network_bridge.call("emit_with_ack", "ai:chat", {"messages": chat_history})
 	pending_request_kind[request_id] = "ai-chat"
 	chat_output.text = "AI IS THINKING… Your match continues while the AI works."
-	prompt_editor.clear()
+	if is_code_view:
+		code_editor.clear()
+	else:
+		prompt_editor.clear()
