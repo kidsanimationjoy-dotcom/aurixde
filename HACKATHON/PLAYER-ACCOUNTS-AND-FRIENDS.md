@@ -44,13 +44,13 @@ A friend request is only accepted by its intended receiver. Self-requests, block
 - Current queue targets are 2 for solo, 4 for duo and 8 for squad.
 - The queue prefers players with similar rank-point skill ratings, prevents duplicate queue entries, and supports `matchmaking:cancel`.
 - When a group forms, the server creates a shared room and notifies all queued players; the room host starts the match.
-- This queue is currently process-local and region-local. It is **not yet cross-region matchmaking**. Redis-backed distributed queues, latency measurement, region selection and regional server orchestration are still required.
+- This queue is currently process-local and region-local. It is **not yet cross-region matchmaking**. Private friend invitations can redirect a player to the inviter's region when shared PostgreSQL and public region URLs are configured. Redis-backed distributed queues, latency measurement, automatic region selection and regional server orchestration are still required.
 
 ## Socket.IO
 
 When a valid `accessToken` is supplied in `socket.handshake.auth.accessToken`, the server binds the socket to the authenticated player's stable UUID. Gameplay room membership and profile events use that stable player ID; the socket ID is only a transport identifier. When `AUTH_REQUIRED=true`, unauthenticated sockets are rejected. During staged rollout, guest sockets remain available when that setting is false.
 
-Authenticated friends receive `friends:presence` online/offline notifications. Room invitations are persisted for ten minutes and delivered in real time when the friend is online. A reconnecting authenticated player rejoins their in-memory room within a 30-second grace period and receives `match:resume`. Presence and reconnect coordination are currently in-process only; Redis TTL presence and distributed reconnect state are still required for multi-instance deployment.
+Authenticated friends receive `friends:presence` online/offline notifications. Room invitations are persisted for ten minutes and include the inviting region URL. When a player accepts an invite from another region, the client reconnects to that region before joining the room. This requires all regional instances to share the same PostgreSQL database and each instance to set its own `PUBLIC_SERVER_URL`. Real-time invite delivery and online presence are still local to one process; an offline or cross-region friend can refresh the persisted invite list. A reconnecting authenticated player rejoins their in-memory room within a 30-second grace period and receives `match:resume`. Redis TTL presence and distributed reconnect state are still required for multi-instance deployment.
 
 ## Remaining production gaps
 
