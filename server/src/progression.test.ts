@@ -32,3 +32,11 @@ test("rank tiers are based on accumulated rank points", () => {
   assert.equal(rankTier(5000), "Diamond");
   assert.equal(rankTier(9000), "Champion");
 });
+
+test("match rewards create and persist a new player profile", () => {
+  const service = new ProgressionService();
+  const profile = service.awardMatch("new-player", "New Player", 4, false, 5000);
+  assert.equal(profile.matchesPlayed, 1);
+  assert.equal(profile.hCoins, 5);
+  assert.equal(service.getProfile("new-player")?.matchesPlayed, 1);
+});
