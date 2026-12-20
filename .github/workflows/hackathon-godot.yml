@@ -1,4 +1,4 @@
-name: HACKATHON Godot client
+name: HACKATHON cross-platform game client
 
 on:
   push:
@@ -16,12 +16,63 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Godot 4
-        uses: chickensoft-games/setup-godot@v1
+      - name: Install Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.3.0
           use-dotnet: false
+          include-templates: true
       - name: Import project resources
         run: godot --headless --path game --editor --quit
       - name: Launch project headlessly
         run: godot --headless --path game --quit-after 5
+
+  windows-export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+      - name: Export Windows desktop build
+        run: |
+          mkdir -p dist
+          godot --headless --path game --export-release "Windows Desktop" ../dist/HACKATHON-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HACKATHON-Windows-Prototype
+          path: dist/HACKATHON-Windows.exe
+          if-no-files-found: error
+
+  android-export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
+      - name: Install Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+      - name: Import project resources
+        run: godot --headless --path game --editor --quit
+      - name: Export Android APK
+        run: |
+          mkdir -p dist
+          godot --headless --path game --export-debug "Android" ../dist/HACKATHON-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HACKATHON-Android-Prototype
+          path: dist/HACKATHON-Android.apk
+          if-no-files-found: error
