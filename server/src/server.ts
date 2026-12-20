@@ -29,7 +29,14 @@ const redisPubClient = process.env.REDIS_URL ? createClient({ url: process.env.R
 const redisSubClient = redisPubClient?.duplicate() ?? null;
 const presence = new PlayerPresence(redisPubClient ?? undefined);
 const serverRegion = (process.env.SERVER_REGION ?? "local").trim().toLowerCase();
-const serverInstanceId = process.env.SERVER_INSTANCE_ID ?? randomUUID();
+const configuredServerInstanceId = (process.env.SERVER_INSTANCE_ID ?? "").trim();
+if (process.env.PUBLIC_SERVER_URL && !configuredServerInstanceId) {
+  throw new Error("PUBLIC_SERVER_URL requires a stable SERVER_INSTANCE_ID");
+}
+if (process.env.PUBLIC_SERVER_URL && !/^[a-z0-9-]{2,48}$/.test(serverRegion)) {
+  throw new Error("Public regional servers need a SERVER_REGION such as africa-west");
+}
+const serverInstanceId = configuredServerInstanceId || randomUUID();
 
 function loadRegionEndpoints(): RegionEndpoint[] {
   let configured: unknown[] = [];
