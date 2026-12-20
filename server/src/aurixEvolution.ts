@@ -1,7 +1,7 @@
 export const AURIX_RANKS = ["Spark", "Builder", "Developer", "Architect", "Innovator", "Heroic", "Elite Heroic", "Legendary", "Supreme Legendary"] as const;
 export type AurixRank = (typeof AURIX_RANKS)[number];
 export type AurixLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-export const AURIX_EVOLUTION_COSTS: Readonly<Record<Exclude<AurixLevel, 1>, number>> = { 2: 100, 3: 250, 4: 500, 5: 1000, 6: 2000, 7: 4000, 8: 8000, 9: 16000 };
+export const AURIX_EVOLUTION_COSTS: Readonly<Record<Exclude<AurixLevel, 1>, number>> = { 2: 1000, 3: 2500, 4: 6000, 5: 15000, 6: 35000, 7: 80000, 8: 180000, 9: 400000 };
 export interface AurixEvolutionProfile { playerId: string; level: AurixLevel; rank: AurixRank; totalCoinsSpent: number; updatedAt: number; }
 export function rankForLevel(level: AurixLevel): AurixRank { return AURIX_RANKS[level - 1]; }
 
