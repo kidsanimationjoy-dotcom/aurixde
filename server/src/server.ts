@@ -25,6 +25,8 @@ const progression = new ProgressionService();
 const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
 if (process.env.AUTH_REQUIRED === "true" && !authService) throw new Error("AUTH_REQUIRED=true needs DATABASE_URL");
 const connectedPlayers = new Map<string, number>();
+const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const DISCONNECT_GRACE_MS = 30_000;
 const authAttempts = new Map<string, { count: number; resetAt: number }>();
 function allowAuthAttempt(key: string): boolean {
   const now = Date.now(), current = authAttempts.get(key);
@@ -416,6 +418,8 @@ io.on("connection", async socket => {
   const displayName = String(socket.data.displayName ?? "Player");
   connectedPlayers.set(playerId, (connectedPlayers.get(playerId) ?? 0) + 1);
   socket.join(playerId);
+  const reconnectTimer = disconnectTimers.get(playerId);
+  if (reconnectTimer) { clearTimeout(reconnectTimer); disconnectTimers.delete(playerId); }
   let sessionProfile;
   try {
     const persistedProfile = socket.data.isAuthenticated && authService ? await authService.loadProgression(playerId) : null;
@@ -425,6 +429,13 @@ io.on("connection", async socket => {
     return;
   }
   socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated) });
+  const resumedRoom = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+  if (resumedRoom) {
+    socket.join(resumedRoom.code);
+    socket.emit("match:resume", { room: publicRoom(resumedRoom), reconnectGraceMs: DISCONNECT_GRACE_MS });
+    io.to(resumedRoom.code).emit("player:reconnected", { playerId });
+    emitRoom(resumedRoom);
+  }
   if (socket.data.isAuthenticated && authService) {
     void authService.listFriends(playerId).then(friends => {
       for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: true });
@@ -723,30 +734,39 @@ io.on("connection", async socket => {
         for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: false });
       }).catch(() => undefined);
     }
-    aiGateway.clearPlayer(playerId);
-    clearPlayerAiTask(playerId);
-    lastEvolveAt.delete(playerId);
-    lastAiRepairAt.delete(playerId);
-    evolutionLevels.delete(playerId);
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
-    if (!room) return;
-    room.players.delete(playerId);
-    if (room.players.size === 0) {
-      const ticker = matchIntervals.get(room.code);
-      if (ticker) clearInterval(ticker);
-      matchIntervals.delete(room.code);
-      const timeout = matchTimeouts.get(room.code);
-      if (timeout) clearTimeout(timeout);
-      matchTimeouts.delete(room.code);
-      rooms.delete(room.code);
-      return;
+    if (room) {
+      io.to(room.code).emit("player:disconnected", { playerId, graceMs: DISCONNECT_GRACE_MS });
+      emitRoom(room);
     }
-    if (room.hostId === playerId) room.hostId = room.players.keys().next().value as string;
-    emitRoom(room);
-    if (room.status === "active") {
-      const aliveSquads = new Set([...room.players.values()].filter(p => p.health > 0).map(p => p.squad));
-      if (aliveSquads.size <= 1) finishRoom(room, "opponent-left");
-    }
+    const timer = setTimeout(() => {
+      disconnectTimers.delete(playerId);
+      aiGateway.clearPlayer(playerId);
+      clearPlayerAiTask(playerId);
+      lastEvolveAt.delete(playerId);
+      lastAiRepairAt.delete(playerId);
+      evolutionLevels.delete(playerId);
+      const expiredRoom = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+      if (!expiredRoom) return;
+      expiredRoom.players.delete(playerId);
+      if (expiredRoom.players.size === 0) {
+        const ticker = matchIntervals.get(expiredRoom.code);
+        if (ticker) clearInterval(ticker);
+        matchIntervals.delete(expiredRoom.code);
+        const timeout = matchTimeouts.get(expiredRoom.code);
+        if (timeout) clearTimeout(timeout);
+        matchTimeouts.delete(expiredRoom.code);
+        rooms.delete(expiredRoom.code);
+        return;
+      }
+      if (expiredRoom.hostId === playerId) expiredRoom.hostId = expiredRoom.players.keys().next().value as string;
+      emitRoom(expiredRoom);
+      if (expiredRoom.status === "active") {
+        const aliveSquads = new Set([...expiredRoom.players.values()].filter(p => p.health > 0).map(p => p.squad));
+        if (aliveSquads.size <= 1) finishRoom(expiredRoom, "opponent-left");
+      }
+    }, DISCONNECT_GRACE_MS);
+    disconnectTimers.set(playerId, timer);
   });
 });
 
