@@ -21,6 +21,14 @@ Never commit database credentials or real session tokens.
 
 Local passwords are hashed with Node's scrypt; session tokens are generated from cryptographic random bytes and only their SHA-256 hashes are stored. Auth routes have a basic per-IP attempt limiter. Production deployment should additionally use an edge/WAF rate limiter and TLS.
 
+## Player names and Name Cards
+
+- Every newly created account receives one free Name Card (`name_cards_remaining = 1`).
+- A player can use the free card to change their display name once. The account username and stable player UUID do not change.
+- After the free card is used, another Name Card costs **5,000 Hackacoins**. The server locks the player row, checks the balance, records the debit in the durable currency ledger and updates the display name in one PostgreSQL transaction.
+- `GET /profile/me` returns the authenticated profile, Hackacoins balance and remaining Name Cards.
+- `POST /profile/name` accepts a display name and uses a free card first; otherwise it charges 5,000 Hackacoins. Insufficient balances are rejected without changing the name.
+
 ## Friends API
 
 All endpoints below require the bearer token.
@@ -56,7 +64,7 @@ Authenticated friends receive `friends:presence` online/offline notifications. R
 
 ## Remaining production gaps
 
-- Authenticated player progression is hydrated from PostgreSQL. Match XP, rank points, wins and H-Coins are now settled in a transaction with a unique per-player match result. Guest profiles remain in memory.
+- Authenticated player progression is hydrated from PostgreSQL. Match XP, rank points, wins and Hackacoins are now settled in a transaction with a unique per-player match result. Guest profiles remain in memory.
 - Game rooms are still in-memory and bound to one server instance.
 - Persistent room invitations are implemented for friends. Party invitations and persistent party membership still need integration.
 - Redis Socket.IO fan-out, TTL presence and a Redis-backed global matchmaking ticket queue are implemented behind configuration. The client measures HTTP RTT to configured regions; the queue selects a region minimizing the group's worst measured RTT, then average RTT. These features are not evidence that regional servers are deployed or that real-world matchmaking has been load-tested.
