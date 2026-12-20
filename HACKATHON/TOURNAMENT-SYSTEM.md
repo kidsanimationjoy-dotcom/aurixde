@@ -56,17 +56,17 @@ Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX on
 | 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects. |
 | 9 | Supreme Legendary | The highest AURIX creator rank. |
 
-### H-Coins evolution prices (initial balance proposal)
+### H-Coins evolution prices (revised economy proposal)
 | Upgrade | H-Coins |
 |---|---:|
-| Spark → Builder | 100 |
-| Builder → Developer | 250 |
-| Developer → Architect | 500 |
-| Architect → Innovator | 1,000 |
-| Innovator → Heroic | 2,000 |
-| Heroic → Elite Heroic | 4,000 |
-| Elite Heroic → Legendary | 8,000 |
-| Legendary → Supreme Legendary | 16,000 |
+| Spark → Builder | 1,000 |
+| Builder → Developer | 2,500 |
+| Developer → Architect | 6,000 |
+| Architect → Innovator | 15,000 |
+| Innovator → Heroic | 35,000 |
+| Heroic → Elite Heroic | 80,000 |
+| Elite Heroic → Legendary | 180,000 |
+| Legendary → Supreme Legendary | 400,000 |
 
 ### How evolution works
 - Players spend H-Coins to purchase the next AURIX evolution tier, one rank at a time.
