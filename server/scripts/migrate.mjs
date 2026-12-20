@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const migrationPath = resolve(here, "../migrations/0001_global_identity_social.sql");
+const migrationPaths = [\n  resolve(here, "../migrations/0001_global_identity_social.sql"),\n  resolve(here, "../migrations/0002_durable_match_results.sql")\n];
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   console.error("DATABASE_URL is required to apply HACKATHON migrations.");
