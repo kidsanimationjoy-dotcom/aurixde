@@ -34,6 +34,8 @@ var social_request: HTTPRequest
 var social_action := ""
 var social_status_label: Label
 var friend_username_field: LineEdit
+var friend_list: ItemList
+var friend_usernames: Array[String] = []
 var pending_friend_requests: Array[Dictionary] = []
 var pending_room_invites: Array[Dictionary] = []
 var game_mode_select: OptionButton
@@ -457,6 +459,10 @@ func _build_hud() -> void:
 	friend_username_field = LineEdit.new()
 	friend_username_field.placeholder_text = "Friend username"
 	network_column.add_child(friend_username_field)
+	friend_list = ItemList.new()
+	friend_list.custom_minimum_size = Vector2(260, 110)
+	friend_list.item_selected.connect(_on_friend_selected)
+	network_column.add_child(friend_list)
 	var add_friend_button := Button.new()
 	add_friend_button.text = "SEND FRIEND REQUEST"
 	add_friend_button.pressed.connect(_send_friend_request)
@@ -716,6 +722,11 @@ func _social_request(path: String, method: int, body: Dictionary, action: String
 	if error != OK:
 		social_status_label.text = "Could not start social request (%s)." % error
 
+func _on_friend_selected(index: int) -> void:
+	if index >= 0 and index < friend_usernames.size():
+		friend_username_field.text = friend_usernames[index]
+		social_status_label.text = "SELECTED FRIEND: " + friend_usernames[index] + " — invite them to your room."
+
 func _send_friend_request() -> void:
 	_social_request("/friends/requests", HTTPClient.METHOD_POST, {"username": friend_username_field.text.strip_edges()}, "add-friend")
 
@@ -756,10 +767,16 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 	if social_action == "friends":
 		var friends: Array = parsed.get("friends", [])
 		var names: PackedStringArray = []
+		friend_list.clear()
+		friend_usernames.clear()
 		for friend in friends:
 			if friend is Dictionary:
-				names.append(str(friend.get("username", "Player")) + (" • ONLINE" if friend.get("online", false) else " • OFFLINE"))
-		social_status_label.text = "FRIENDS: " + (", ".join(names) if not names.is_empty() else "No friends yet.")
+				var username := str(friend.get("username", "Player"))
+				var online := bool(friend.get("online", false))
+				friend_usernames.append(username)
+				friend_list.add_item(username + ("  •  ONLINE" if online else "  •  OFFLINE"))
+				names.append(username + (" • ONLINE" if online else " • OFFLINE"))
+		social_status_label.text = "FRIENDS: " + (", ".join(names) if not names.is_empty() else "No friends yet.") + " — select a friend to invite."
 		_social_request("/friends/requests", HTTPClient.METHOD_GET, {}, "requests")
 	elif social_action == "requests":
 		pending_friend_requests.clear()
