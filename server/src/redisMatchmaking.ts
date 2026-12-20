@@ -2,20 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { MatchGameMode, MatchQueueEntry } from "./matchmaking.js";
 import { matchmakingTarget } from "./matchmaking.js";
 
-type RedisQueueClient = {
-  isOpen: boolean;
-  eval: (...args: any[]) => Promise<any>;
-  set: (...args: any[]) => Promise<any>;
-  get: (...args: any[]) => Promise<any>;
-  zRange: (...args: any[]) => Promise<any>;
-  hMGet: (...args: any[]) => Promise<any>;
-  zCard: (...args: any[]) => Promise<any>;
-  sAdd: (...args: any[]) => Promise<any>;
-  sCard: (...args: any[]) => Promise<any>;
-  expire: (...args: any[]) => Promise<any>;
-  del: (...args: any[]) => Promise<any>;
-};
-
 export interface GlobalQueueEntry extends MatchQueueEntry {
   serverUrl: string;
   serverInstanceId: string;
@@ -35,7 +21,7 @@ export interface GlobalMatchTicket {
 }
 
 export class RedisMatchmakingCoordinator {
-  constructor(private readonly redis: RedisQueueClient, private readonly ticketTtlSeconds = 120) {}
+  constructor(private readonly redis: any, private readonly ticketTtlSeconds = 120) {}
 
   async enqueue(entry: GlobalQueueEntry): Promise<{ ok: true; queueSize: number; targetSize: number } | { ok: false; error: string }> {
     if (!this.redis.isOpen) return { ok: false, error: "GLOBAL_QUEUE_UNAVAILABLE" };
@@ -100,11 +86,12 @@ export class RedisMatchmakingCoordinator {
       const target = matchmakingTarget(gameMode);
       const ids = await this.redis.zRange(this.queueKey(gameMode), 0, 39);
       if (ids.length < target) return null;
-      const values = await this.redis.hMGet(this.dataKey(gameMode), ids);
-      const entries: GlobalQueueEntry[] = values
-        .filter((value: string | null): value is string => Boolean(value))
-        .map((value: string) => JSON.parse(value) as GlobalQueueEntry)
-        .sort((a, b) => a.enqueuedAt - b.enqueuedAt);
+      const values = await this.redis.hMGet(this.dataKey(gameMode), ids) as Array<string | null>;
+      const entries: GlobalQueueEntry[] = [];
+      for (const value of values) {
+        if (typeof value === "string") entries.push(JSON.parse(value) as GlobalQueueEntry);
+      }
+      entries.sort((a: GlobalQueueEntry, b: GlobalQueueEntry) => a.enqueuedAt - b.enqueuedAt);
       if (entries.length < target) return null;
       const anchor = entries[0];
       const group = [anchor, ...entries.slice(1)
