@@ -21,6 +21,14 @@ var access_token := ""
 var pending_join_room_code := ""
 var connected_server_url := ""
 var pending_match_ticket_id := ""
+var region_select: OptionButton
+var region_status_label: Label
+var region_request: HTTPRequest
+var region_probe_request: HTTPRequest
+var region_options: Array[Dictionary] = []
+var region_latencies: Dictionary = {}
+var region_probe_index := 0
+var region_probe_started_ms := 0
 var social_request: HTTPRequest
 var social_action := ""
 var social_status_label: Label
@@ -402,6 +410,25 @@ func _build_hud() -> void:
 	server_url_field.placeholder_text = "https://your-game-server"
 	server_url_field.text = "http://127.0.0.1:3001"
 	network_column.add_child(server_url_field)
+	region_select = OptionButton.new()
+	region_select.add_item("Select region after loading")
+	region_select.item_selected.connect(_on_region_selected)
+	network_column.add_child(region_select)
+	var load_regions_button := Button.new()
+	load_regions_button.text = "LOAD & PING REGIONS"
+	load_regions_button.pressed.connect(_load_regions)
+	network_column.add_child(load_regions_button)
+	region_status_label = Label.new()
+	region_status_label.text = "Region latency not measured."
+	region_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	network_column.add_child(region_status_label)
+	region_request = HTTPRequest.new()
+	add_child(region_request)
+	region_request.request_completed.connect(_on_regions_loaded)
+	region_probe_request = HTTPRequest.new()
+	region_probe_request.timeout = 4.0
+	add_child(region_probe_request)
+	region_probe_request.request_completed.connect(_on_region_probe_completed)
 	var connect_button := Button.new()
 	connect_button.text = "CONNECT"
 	connect_button.pressed.connect(_connect_game_server)
@@ -832,6 +859,75 @@ func _claim_global_match_ticket() -> void:
 	if network_status:
 		network_status.text = "CONNECTING YOU TO YOUR GLOBAL MATCH…"
 
+func _load_regions() -> void:
+	var base_url := _server_http_base()
+	if base_url.is_empty():
+		region_status_label.text = "Enter a server URL first."
+		return
+	region_status_label.text = "Loading regional servers…"
+	var request_error: int = region_request.request(base_url + "/regions")
+	if request_error != OK:
+		region_status_label.text = "Could not request the region directory (%s)." % request_error
+
+func _on_regions_loaded(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		region_status_label.text = "Region directory unavailable. Check the server URL."
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary or not parsed.get("regions", []) is Array:
+		region_status_label.text = "The server returned an invalid region directory."
+		return
+	region_options.clear()
+	region_latencies.clear()
+	region_select.clear()
+	for item in parsed.get("regions", []):
+		if item is Dictionary and not str(item.get("region", "")).is_empty() and not str(item.get("url", "")).is_empty():
+			region_options.append(item)
+			region_select.add_item(str(item.get("region", "")))
+	if region_options.is_empty():
+		region_status_label.text = "No public regional endpoints are configured yet."
+		return
+	region_probe_index = 0
+	region_status_label.text = "Measuring latency to %d region(s)…" % region_options.size()
+	_probe_next_region()
+
+func _probe_next_region() -> void:
+	if region_probe_index >= region_options.size():
+		var best_index := -1
+		var best_latency := 100_000
+		for index in range(region_options.size()):
+			var region := str(region_options[index].get("region", ""))
+			if region_latencies.has(region) and int(region_latencies[region]) < best_latency:
+				best_latency = int(region_latencies[region])
+				best_index = index
+		if best_index >= 0:
+			region_select.select(best_index)
+			server_url_field.text = str(region_options[best_index].get("url", ""))
+			region_status_label.text = "LOWEST PING: %s — %d ms. Press CONNECT to use it." % [str(region_options[best_index].get("region", "")), best_latency]
+		else:
+			region_status_label.text = "No region responded to the latency check."
+		return
+	var endpoint: Dictionary = region_options[region_probe_index]
+	var url := str(endpoint.get("url", "")).trim_suffix("/") + "/health"
+	region_probe_started_ms = Time.get_ticks_msec()
+	var request_error: int = region_probe_request.request(url)
+	if request_error != OK:
+		region_probe_index += 1
+		_probe_next_region()
+
+func _on_region_probe_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if region_probe_index >= region_options.size():
+		return
+	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
+		var region := str(region_options[region_probe_index].get("region", ""))
+		region_latencies[region] = Time.get_ticks_msec() - region_probe_started_ms
+	region_probe_index += 1
+	_probe_next_region()
+
+func _on_region_selected(index: int) -> void:
+	if index >= 0 and index < region_options.size():
+		server_url_field.text = str(region_options[index].get("url", ""))
+
 func _find_public_match() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
 		network_status.text = "Sign in or connect to the game server first."
@@ -841,7 +937,7 @@ func _find_public_match() -> void:
 		mode = "duo"
 	elif game_mode_select.selected == 2:
 		mode = "solo"
-	var request_id: int = network_bridge.call("emit_with_ack", "matchmaking:join", {"gameMode": mode})
+	var request_id: int = network_bridge.call("emit_with_ack", "matchmaking:join", {"gameMode": mode, "latencyByRegion": region_latencies})
 	pending_request_kind[request_id] = "matchmaking-join"
 	network_status.text = "SEARCHING FOR A PUBLIC MATCH…"
 
