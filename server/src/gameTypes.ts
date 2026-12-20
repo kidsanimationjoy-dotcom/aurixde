@@ -28,6 +28,12 @@ export interface PlayerState {
   positionZ: number;
   lastMoveAt: number;
   squad: number;
+  xp: number;
+  rankPoints: number;
+  hCoins: number;
+  matchesPlayed: number;
+  wins: number;
+  rankTier: string;
 }
 
 export interface RoomState {
