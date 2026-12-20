@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createClient } from "redis";
 import { RedisMatchmakingCoordinator } from "./redisMatchmaking.js";
+import { PlayerPresence } from "./playerPresence.js";
 import { selectGlobalMatchGroup, type GlobalQueueEntry } from "./redisMatchmaking.js";
 
 const entry = (playerId: string, instance: string, skill: number, time: number, region = "africa-west"): GlobalQueueEntry => ({
@@ -38,6 +39,25 @@ test("global group selects the majority server instance as host", () => {
 
 test("global group refuses an incomplete player set", () => {
   assert.equal(selectGlobalMatchGroup([entry("a", "a", 1, 1)], 2), null);
+});
+
+test("Redis presence aggregates sockets across server instances", {
+  skip: process.env.HACKATHON_REDIS_TESTS !== "true" || !process.env.REDIS_URL
+}, async () => {
+  const client = createClient({ url: process.env.REDIS_URL });
+  client.on("error", () => undefined);
+  await client.connect();
+  try {
+    const presence = new PlayerPresence(client);
+    const playerId = randomUUID();
+    await presence.connect(playerId, "instance-a-" + randomUUID());
+    await presence.connect(playerId, "instance-b-" + randomUUID());
+    assert.equal(await presence.isOnline(playerId), true);
+    const firstDisconnect = await presence.disconnect(playerId, "instance-a-" + randomUUID());
+    assert.equal(firstDisconnect.count, 2);
+  } finally {
+    await client.quit();
+  }
 });
 
 test("Redis global queue assigns, claims and completes a cross-region match ticket", {
