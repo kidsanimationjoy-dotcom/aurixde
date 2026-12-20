@@ -16,7 +16,7 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
 
     const login = await service.login("first_" + suffix, "SecurePass#12345");
     assert.equal(login.player.id, first.player.id);
-    assert.equal((await service.authenticateToken(login.accessToken))?.id, first.player.id);
+    assert.equal((await service.authenticate(login.accessToken))?.id, first.player.id);
 
     const request = await service.sendFriendRequest(first.player.id, "second_" + suffix);
     assert.equal(request.ok, true);
