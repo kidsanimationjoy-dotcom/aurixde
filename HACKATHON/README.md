@@ -9,7 +9,7 @@ HACKATHON is an original cross-platform battle-royale game with one unified, in-
 - Evolving: the player asks their AI to improve approved creative features or capabilities. The product term is Evolving, not upgrading.
 - Repairing: a bounded repair task runs while the player continues playing.
 - Tournaments: timed creator challenges, team/individual entries, frozen submissions, testing, judging, rankings, rewards and creator credits.
-- Progression: XP, ranks, tournament history and H-Coins. Purchases must not grant competitive power.
+- Progression: XP, Bronze-to-Champion rank tiers, match/tournament history and a server-controlled H-Coins ledger with fixed, deterministic rewards. No random reward mechanics or pay-to-win combat stats.
 
 ## Cross-platform client
 - Shared Godot 4 gameplay project: `game/`.
@@ -47,6 +47,6 @@ The unified chat UI is present in the Godot prototype, but a live model provider
 Default port: 3001. Health: `GET /health`.
 
 ## Current status and production gaps
-This is an active prototype, not a finished commercial game. The Godot scene is a simple procedural training map with basic third-person movement and UI. There is no finished battle royale art/animation, full combat interaction, matchmaking, AI provider connection, account system, durable database, H-Coins ledger, purchase integration, full tournament admin dashboard, or production hosting yet. Server rooms and tournament state are in memory. Authentication, reconnect, anti-cheat, moderation, persistence, load testing and regional scaling are required before public release.
+This is an active prototype, not a finished commercial game. The Godot scene is a simple procedural training map with basic third-person movement, a collapsible unified AI chat, embedded code editor, multiplayer room controls, tournament browser and profile/leaderboard UI. The server includes an in-memory H-Coins ledger, match rewards, rank progression and tournament prize credits. There is no finished battle royale art/animation, production matchmaking, durable account/database system, verified payment integration, full tournament admin dashboard, or production hosting yet. Server rooms and tournament state are in memory. Authentication, reconnect, anti-cheat, moderation, persistence, load testing and regional scaling are required before public release.
 
 One million global concurrent users is a future scalability target, not a current capacity claim. Matches must be sharded into independent regional rooms.
