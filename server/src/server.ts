@@ -208,7 +208,8 @@ app.get("/rooms/:code", (req, res) => {
 });
 
 io.on("connection", socket => {
-  socket.emit("session:welcome", { playerId: socket.id });
+  const sessionProfile = progression.getOrCreate(socket.id, "Player");
+  socket.emit("session:welcome", { playerId: socket.id, profile: sessionProfile });
 
   socket.on("ai:chat", async (payload: { messages?: unknown }, ack?: (value: unknown) => void) => {
     const result = await aiGateway.chat(socket.id, payload?.messages);
@@ -232,6 +233,7 @@ io.on("connection", socket => {
     const maxPlayers = Number.isInteger(payload?.maxPlayers) ? Number(payload?.maxPlayers) : MAX_ROOM_PLAYERS;
     const room = createRoom(socket.id, payload?.displayName ?? "Host", gameMode, maxPlayers);
     socket.join(room.code);
+    io.to(socket.id).emit("profile:update", progression.getProfile(socket.id));
     emitRoom(room);
     ack?.({ ok: true, room: publicRoom(room) });
   });
@@ -244,6 +246,7 @@ io.on("connection", socket => {
     if (room.players.size >= room.maxPlayers) return ack?.({ ok: false, error: "Room is full" });
     room.players.set(socket.id, newPlayer(socket.id, payload?.displayName ?? "Player"));
     socket.join(code);
+    io.to(socket.id).emit("profile:update", progression.getProfile(socket.id));
     emitRoom(room);
     ack?.({ ok: true, room: publicRoom(room) });
   });
