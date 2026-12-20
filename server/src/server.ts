@@ -357,7 +357,7 @@ io.use(async (socket, next) => {
 });
 
 io.on("connection", socket => {
-  const playerId = String(socket.data.playerId ?? playerId);
+  const playerId: string = String(socket.data.playerId ?? socket.id);
   const displayName = String(socket.data.displayName ?? "Player");
   connectedPlayers.set(playerId, (connectedPlayers.get(playerId) ?? 0) + 1);
   socket.join(playerId);
