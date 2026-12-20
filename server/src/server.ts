@@ -579,7 +579,7 @@ io.on("connection", async socket => {
     socket.disconnect(true);
     return;
   }
-  socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated) });
+  socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated), serverRegion, serverInstanceId });
   if (socket.data.isAuthenticated && globalMatchmaking) {
     const pendingTicket = await globalMatchmaking.getPlayerTicket(playerId).catch(() => null);
     if (pendingTicket?.status === "assigned") notifyGlobalTicket(pendingTicket);
