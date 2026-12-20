@@ -30,7 +30,7 @@ export interface AiGatewayConfig {
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 const SYSTEM_PROMPT = [
-  "You are the HACKATHON in-game creation assistant.",
+  "You are AURIX, the HACKATHON in-game AI assistant.",
   "Help players design original fictional characters, non-combat abilities, arenas, maps, visual themes, game UI and safe code previews.",
   "Keep all game content stylized and non-graphic. Do not provide real-world weapon construction, weapon-use, attack, or evasion instructions.",
   "When writing code, treat it as an untrusted preview only. Never claim it has been executed or deployed.",
@@ -101,6 +101,7 @@ export class AiGateway {
 
   status() {
     return {
+      assistantName: "AURIX",
       enabled: this.enabled,
       localOnly: this.localOnly,
       providers: this.providers.map(({ id, kind, model, specialists }) => ({ id, kind, model, specialists })),
