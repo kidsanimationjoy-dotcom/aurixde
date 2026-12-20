@@ -31,6 +31,12 @@ test("tournament lifecycle accepts entries, freezes submissions and publishes re
   ], start + 300_001);
   assert.equal(result.ok, true);
   assert.equal(manager.get(tournament.id, start + 300_002)?.status, "completed");
+  assert.equal(manager.publishResults(tournament.id, [
+    { participantId: "p1", place: 1, score: 95, rewardCoins: 500 }
+  ], start + 300_003).ok, true);
+  assert.equal(manager.publishResults(tournament.id, [
+    { participantId: "p1", place: 1, score: 90, rewardCoins: 500 }
+  ], start + 300_004).ok, false);
 });
 
 test("tournament submissions require entry and reject oversized content", () => {
