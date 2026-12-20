@@ -22,6 +22,12 @@ The one in-game chat uses the Socket.IO `ai:chat` event. It is disabled by defau
 - `player:move { x, z }` — server bounds coordinates and checks movement speed.
 - `ai:task:start { kind: "evolving" | "repairing" }` — background task lifecycle; match continues.
 
+## Profiles, ranks and H-Coins
+- `GET /leaderboards` — rank-ordered profile list.
+- `GET /profiles/:id` — public profile and H-Coins transaction history.
+- Match placements award fixed XP, rank points and H-Coins; approved tournament results can credit H-Coins.
+- The ledger and profiles are currently in memory. No real-money purchase endpoint is enabled; verified payment and age/guardian safeguards are future work.
+
 ## Tournament API
 - `GET /tournaments`, `GET /tournaments/:id`.
 - `POST /tournaments` — requires `TOURNAMENT_ADMIN_KEY` and `x-admin-key`.
