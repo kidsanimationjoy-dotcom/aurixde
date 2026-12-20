@@ -365,8 +365,12 @@ func _build_hud() -> void:
 	network_panel.position = Vector2(390, 100)
 	network_panel.size = Vector2(310, 610)
 	root.add_child(network_panel)
+	var network_scroll := ScrollContainer.new()
+	network_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	network_panel.add_child(network_scroll)
 	var network_column := VBoxContainer.new()
-	network_panel.add_child(network_column)
+	network_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	network_scroll.add_child(network_column)
 	var network_title := Label.new()
 	network_title.text = "MULTIPLAYER"
 	network_column.add_child(network_title)
