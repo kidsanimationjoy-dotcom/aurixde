@@ -40,3 +40,14 @@ test("match rewards create and persist a new player profile", () => {
   assert.equal(profile.hCoins, 5);
   assert.equal(service.getProfile("new-player")?.matchesPlayed, 1);
 });
+
+test("H-Coins debit refuses overdrafts and records evolution spending", () => {
+  const service = new ProgressionService(); service.getOrCreate("evolver");
+  assert.equal(service.debit("evolver", 100), false);
+  service.awardMatch("evolver", "Evolver", 1, true);
+  service.awardMatch("evolver", "Evolver", 1, true);
+  assert.equal(service.debit("evolver", 100), true);
+  assert.equal(service.getProfile("evolver")?.hCoins, 0);
+  assert.equal(service.transactions("evolver").at(-1)?.amount, -100);
+  assert.equal(service.transactions("evolver").at(-1)?.reason, "aurix-evolution");
+});
