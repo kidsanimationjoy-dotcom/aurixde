@@ -833,3 +833,16 @@ Next implementation priorities:
 3. Add persistent project memory with retrieval scoped to the active project and task.
 4. Replace temporary socket identities with authenticated stable accounts and durable persistence.
 5. Integrate licensed image/3D generation behind a separate validated asset pipeline.
+
+
+## 25. AURIX unified-chat automatic specialist routing
+
+AURIX now defaults to automatic intent routing from the player's latest message. The player does not need to choose a specialist panel:
+- Code-related requests route to the Code prompt.
+- Environment/world/landscape requests route to the World prompt.
+- Character appearance, textures, materials, lighting, visual style and UI-design requests route to the Visual prompt.
+- Other requests use General.
+
+The socket chat handler defaults to `auto`; an explicit specialist can still be supplied by trusted clients for controlled testing. Routing is a deterministic keyword-based first pass, not a learned intent model and not an autonomous multi-agent system. All four prompts still use the configured local model. The test suite covers one example for each route.
+
+Future improvement: replace or augment keyword routing with a bounded intent-classification stage, measure routing accuracy on a representative request set, and let the orchestrator dispatch typed tasks only after validation. Keep the single visible chat experience.
