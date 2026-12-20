@@ -71,7 +71,7 @@ All social endpoints require `Authorization: Bearer <accessToken>`.
 - `POST /rooms/:code/invites` — `{ username }`; the sender must be in that open lobby and the recipient must be a friend.
 - `POST /invites/:id/respond` — `{ decision: "accept" | "decline" }`; acceptance returns the room code for the client to join.
 
-Room invitations expire after ten minutes. They store the inviter's region and `PUBLIC_SERVER_URL`; accepting an invitation from another region redirects the game client to that region before it joins the room. For this to work, all region instances must share the same PostgreSQL database. Friend requests, blocks and invitations are stored in PostgreSQL.
+Room invitations expire after ten minutes. They store the inviter's region, exact `PUBLIC_SERVER_URL` and `SERVER_INSTANCE_ID`; accepting an invitation from another region redirects the game client to that exact room-owning instance before it joins the room. For this to work, all region instances must share the same PostgreSQL database. Friend requests, blocks and invitations are stored in PostgreSQL.
 
 ### Socket.IO identity and reconnect
 
