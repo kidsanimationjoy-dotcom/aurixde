@@ -7,6 +7,7 @@ import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, 
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway } from "./aiGateway.js";
 import { ProgressionService } from "./progression.js";
+import { calculateMatchReward } from "./hCoinRewards.js";
 
 const app = express();
 app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
@@ -146,7 +147,12 @@ function finishRoom(room: RoomState, reason: string): void {
     b.health - a.health
   );
   const standings = ordered.map((player, index) => {
-    const profile = progression.awardMatch(player.id, player.displayName, index + 1, player.squad === winningSquad);
+    const placement = index + 1;
+    const hCoinReward = calculateMatchReward("battle-royale", { placement, completed: true }, 1);
+    const profile = progression.awardMatch(player.id, player.displayName, placement, player.squad === winningSquad, Date.now(), {
+      eventId: room.code,
+      hCoinReward
+    });
     Object.assign(player, {
       xp: profile.xp,
       rankPoints: profile.rankPoints,
@@ -214,8 +220,8 @@ app.post("/tournaments/:id/results", (req, res) => {
   const published = tournaments.publishResults(req.params.id, results);
   if (!published.ok) return res.status(400).json({ error: published.error });
   for (const result of published.results) {
-    const profile = progression.creditTournament(result.participantId, result.rewardCoins);
-    if (profile) io.to(result.participantId).emit("profile:update", profile);
+    const reward = progression.creditCompetitiveReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
+    if (reward?.credited) io.to(result.participantId).emit("profile:update", reward.profile);
   }
   io.emit("leaderboard:update", progression.leaderboard(20));
   io.emit("tournament:results", { tournamentId: req.params.id, results: published.results });
