@@ -50,7 +50,7 @@ All three model cards show Apache 2.0. This does not establish that every third-
 - Offer Qwen3-8B only when available system RAM/VRAM and measured tokens-per-second justify it.
 - Measure peak memory, cold-start time, warm response latency, tokens per second, context-memory growth and concurrent request behavior.
 - Never infer model suitability from parameter count alone. Quantization, context length, KV cache, CPU/GPU backend and system memory all affect the result.
-- No weights have been downloaded or run on the user's device as part of this repository change.
+- No weights have been downloaded or run on the user's device as part of this repository change. The 4B GGUF candidate is a third-party conversion and must be checked against its exact model card before use.
 
 ## Model routing inside one chat
 
@@ -83,8 +83,8 @@ A local 3D generation worker remains research-only. Do not promise it until the 
 - [x] Loopback-only local endpoint validation.
 - [x] Local runner/model status endpoint.
 - [x] Bounded creation draft validator and tests.
-- [ ] Remove the old Ollama setup script and environment variables.
-- [ ] Add a consent-based llama.cpp setup/launch workflow.
+- [x] Replace the Ollama setup script and environment variables with llama.cpp configuration.
+- [x] Add a consent-based llama.cpp launch workflow (model artifact still needs final validation).
 - [ ] Connect validated drafts to live chat, preview, approval and revision history.
 - [ ] Integrate local image generation and a separately installed 3D worker after licence/hardware review.
 - [ ] Benchmark actual target PC and Android devices.
