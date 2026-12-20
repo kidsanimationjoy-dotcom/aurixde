@@ -70,7 +70,7 @@ function newPlayer(id: string, displayName: string): PlayerState {
   };
 }
 
-function createRoom(hostId: string, displayName: string): RoomState {
+function createRoom(hostId: string, displayName: string, gameMode: "solo" | "duo" | "squad" = "squad", maxPlayers = MAX_ROOM_PLAYERS): RoomState {
   let code = roomCode();
   while (rooms.has(code)) code = roomCode();
   const room: RoomState = {
