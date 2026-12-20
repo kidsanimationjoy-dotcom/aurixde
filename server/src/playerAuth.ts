@@ -1,8 +1,14 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
 import { Pool, type PoolClient } from "pg";
 
-const scrypt = promisify(scryptCallback);
+function deriveKey(password: string, salt: Buffer, length: number, options: { N: number; r: number; p: number; maxmem: number }): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(password, salt, length, options, (error, derived) => {
+      if (error) reject(error);
+      else resolve(derived as Buffer);
+    });
+  });
+}
 const SCRYPT_N = 1 << 15;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
@@ -43,7 +49,7 @@ function normalizePassword(value: unknown): string {
 
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const derived = await scrypt(password, salt, KEY_LENGTH, {
+  const derived = await deriveKey(password, salt, KEY_LENGTH, {
     N: SCRYPT_N,
     r: SCRYPT_R,
     p: SCRYPT_P,
@@ -58,7 +64,7 @@ async function verifyPassword(password: string, encoded: string): Promise<boolea
   const n = Number(nText), r = Number(rText), p = Number(pText);
   if (n !== SCRYPT_N || r !== SCRYPT_R || p !== SCRYPT_P || !/^[a-f0-9]{32}$/i.test(saltHex) || !/^[a-f0-9]{128}$/i.test(hashHex)) return false;
   const expected = Buffer.from(hashHex, "hex");
-  const actual = await scrypt(password, Buffer.from(saltHex, "hex"), expected.length, {
+  const actual = await deriveKey(password, Buffer.from(saltHex, "hex"), expected.length, {
     N: n, r, p, maxmem: 64 * 1024 * 1024
   }) as Buffer;
   return actual.length === expected.length && timingSafeEqual(actual, expected);
