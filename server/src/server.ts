@@ -510,7 +510,7 @@ io.on("connection", async socket => {
   if (resumedRoom) {
     socket.join(roomChannel(resumedRoom));
     socket.emit("match:resume", { room: publicRoom(resumedRoom), reconnectGraceMs: DISCONNECT_GRACE_MS });
-    io.to(resumedRoom.code).emit("player:reconnected", { playerId });
+    io.to(roomChannel(resumedRoom)).emit("player:reconnected", { playerId });
     emitRoom(resumedRoom);
   }
   if (socket.data.isAuthenticated && authService && presenceState.becameOnline) {
@@ -666,14 +666,14 @@ io.on("connection", async socket => {
     room.safeZoneRadius = 115;
     room.status = "countdown";
     emitRoom(room);
-    io.to(room.code).emit("match:countdown", { seconds: 3 });
+    io.to(roomChannel(room)).emit("match:countdown", { seconds: 3 });
     setTimeout(() => {
       if (room.status !== "countdown") return;
       room.status = "active";
       room.startedAt = Date.now();
       room.endsAt = room.startedAt + room.durationSeconds * 1000;
       emitRoom(room);
-      io.to(room.code).emit("match:started", {
+      io.to(roomChannel(room)).emit("match:started", {
         endsAt: room.endsAt,
         safeZoneRadius: room.safeZoneRadius,
         gameMode: room.gameMode
@@ -696,13 +696,13 @@ io.on("connection", async socket => {
         );
         for (const player of outside) player.health = Math.max(0, player.health - 3);
         if (outside.length) {
-          io.to(room.code).emit("zone:damage", {
+          io.to(roomChannel(room)).emit("zone:damage", {
             playerIds: outside.map(player => player.id),
             damage: 3,
             radius: room.safeZoneRadius
           });
         }
-        io.to(room.code).emit("zone:state", { radius: room.safeZoneRadius, elapsedSeconds: Math.floor(elapsed) });
+        io.to(roomChannel(room)).emit("zone:state", { radius: room.safeZoneRadius, elapsedSeconds: Math.floor(elapsed) });
         emitRoom(room);
         const aliveSquads = new Set([...room.players.values()].filter(p => p.health > 0).map(p => p.squad));
         if (aliveSquads.size <= 1) finishRoom(room, "last-squad-standing");
@@ -745,7 +745,7 @@ io.on("connection", async socket => {
     const damage = attacker.fighter.style === "power" ? 14 : attacker.fighter.style === "agile" ? 8 : 10;
     target.health = Math.max(0, target.health - damage);
     attacker.score += damage;
-    io.to(room.code).emit("combat:hit", {
+    io.to(roomChannel(room)).emit("combat:hit", {
       attackerId: attacker.id,
       targetId: target.id,
       damage,
@@ -792,7 +792,7 @@ io.on("connection", async socket => {
         return;
       }
       const progress = Math.min(100, Math.floor(((Date.now() - task.startedAt) / task.durationMs) * 100));
-      io.to(room.code).emit("ai:task:progress", {
+      io.to(roomChannel(room)).emit("ai:task:progress", {
         playerId: playerId,
         kind,
         progress,
@@ -804,7 +804,7 @@ io.on("connection", async socket => {
       if (kind === "repairing") {
         const restored = Math.min(REPAIR_AMOUNT, 100 - player.health);
         player.health = Math.min(100, player.health + restored);
-        io.to(room.code).emit("ai:task:completed", {
+        io.to(roomChannel(room)).emit("ai:task:completed", {
           playerId: playerId,
           kind,
           restoredHealth: restored,
@@ -815,7 +815,7 @@ io.on("connection", async socket => {
       } else {
         const level = (evolutionLevels.get(playerId) ?? 0) + 1;
         evolutionLevels.set(playerId, level);
-        io.to(room.code).emit("ai:task:completed", {
+        io.to(roomChannel(room)).emit("ai:task:completed", {
           playerId: playerId,
           kind,
           evolutionLevel: level,
@@ -825,7 +825,7 @@ io.on("connection", async socket => {
       }
     }, 500);
     activeAiTasks.set(playerId, task);
-    io.to(room.code).emit("ai:task:started", {
+    io.to(roomChannel(room)).emit("ai:task:started", {
       playerId: playerId,
       kind,
       durationMs,
@@ -842,7 +842,7 @@ io.on("connection", async socket => {
     if (player.health <= 0 || player.health >= 100) return sendError(socket, "Repair is unavailable at current health.");
     player.lastRepairAt = now;
     player.health = Math.min(100, player.health + REPAIR_AMOUNT);
-    io.to(room.code).emit("combat:repaired", {
+    io.to(roomChannel(room)).emit("combat:repaired", {
       playerId: player.id,
       amount: REPAIR_AMOUNT,
       health: player.health
@@ -874,7 +874,7 @@ io.on("connection", async socket => {
     }
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (room) {
-      io.to(room.code).emit("player:disconnected", { playerId, graceMs: DISCONNECT_GRACE_MS });
+      io.to(roomChannel(room)).emit("player:disconnected", { playerId, graceMs: DISCONNECT_GRACE_MS });
       emitRoom(room);
     }
     const timer = setTimeout(async () => {
