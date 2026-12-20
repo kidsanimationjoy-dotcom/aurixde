@@ -42,6 +42,20 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(settled.matchesPlayed, duplicate.matchesPlayed);
     assert.equal(settled.hCoins, duplicate.hCoins);
 
+    const freeNameChange = await service.changeDisplayName(first.player.id, "First Hero");
+    assert.equal(freeNameChange.ok, true);
+    if (!freeNameChange.ok) throw new Error("Free name-card change failed");
+    assert.equal(freeNameChange.nameCardsRemaining, 0);
+    assert.equal(freeNameChange.charged, 0);
+
+    await service.creditReward(first.player.id, "integration-name-funds-" + suffix, 6000, "tournament-reward");
+    const paidNameChange = await service.changeDisplayName(first.player.id, "First Legend");
+    assert.equal(paidNameChange.ok, true);
+    if (!paidNameChange.ok) throw new Error("Paid name-card change failed");
+    assert.equal(paidNameChange.charged, 5000);
+    assert.equal(paidNameChange.hCoins, 1075);
+    assert.equal(paidNameChange.displayName, "First Legend");
+
     const reward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
     const duplicateReward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
     assert.equal(reward?.credited, true);
