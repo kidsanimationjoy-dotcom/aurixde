@@ -234,7 +234,8 @@ app.get("/friends", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
-    return res.json({ friends: await authService.listFriends(player.id) });
+    const friends = await authService.listFriends(player.id);
+    return res.json({ friends: friends.map(friend => ({ ...friend, online: (connectedPlayers.get(friend.id) ?? 0) > 0 })) });
   } catch { return res.status(500).json({ error: "Could not load friends" }); }
 });
 app.get("/friends/requests", async (req, res) => {
@@ -363,6 +364,11 @@ io.on("connection", socket => {
   socket.join(playerId);
   const sessionProfile = progression.getOrCreate(playerId, displayName);
   socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated) });
+  if (socket.data.isAuthenticated && authService) {
+    void authService.listFriends(playerId).then(friends => {
+      for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: true });
+    }).catch(() => undefined);
+  }
 
   socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "auto" | "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
     const result = await aiGateway.chat(playerId, payload?.messages, Date.now(), payload?.specialist ?? "auto");
@@ -651,6 +657,11 @@ io.on("connection", socket => {
     const remaining = Math.max(0, (connectedPlayers.get(playerId) ?? 1) - 1);
     if (remaining > 0) { connectedPlayers.set(playerId, remaining); return; }
     connectedPlayers.delete(playerId);
+    if (socket.data.isAuthenticated && authService) {
+      void authService.listFriends(playerId).then(friends => {
+        for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: false });
+      }).catch(() => undefined);
+    }
     aiGateway.clearPlayer(playerId);
     clearPlayerAiTask(playerId);
     lastEvolveAt.delete(playerId);
