@@ -314,10 +314,13 @@ app.get("/ai/status", async (_req, res) => {
   res.json({ chat: aiGateway.status(), local, selectedModel: localModel });
 });
 app.get("/leaderboards", (_req, res) => res.json({ leaders: progression.leaderboard(100) }));
-app.get("/profiles/:id", (req, res) => {
-  const profile = progression.getProfile(req.params.id);
+app.get("/profiles/:id", async (req, res) => {
+  const player = await authenticatedPlayer(req, res);
+  if (!player) return;
+  if (player.id !== req.params.id) return res.status(403).json({ error: "You can only view your own private progression ledger" });
+  const profile = authService ? await authService.loadProgression(player.id) : progression.getProfile(player.id);
   if (!profile) return res.status(404).json({ error: "Profile not found" });
-  return res.json({ profile, hCoinTransactions: progression.transactions(req.params.id) });
+  return res.json({ profile });
 });
 app.get("/tournaments", (_req, res) => res.json({ tournaments: tournaments.list() }));
 app.get("/tournaments/:id", (req, res) => {
