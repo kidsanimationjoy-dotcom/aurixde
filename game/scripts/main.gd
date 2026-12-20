@@ -756,13 +756,13 @@ func _show_startup_page(page: String) -> void:
 			secondary.text = "BACK"
 		"profile":
 			startup_heading.text = "CHOOSE YOUR PLAYER NAME"
-			startup_description.text = "Your player name can change; your login username and progress stay the same. You have %d Name Card(s) and %d Hackacoins. A new Name Card costs 5,000 Hackacoins." % [startup_name_cards, startup_hacoins]
+			startup_description.text = "Your player name can change; your login username and progress stay the same. You have %d Name Card(s) and %d Hackacoins. A new Name Card costs 500 Hackacoins." % [startup_name_cards, startup_hacoins]
 			startup_username.visible = true
 			startup_password.visible = false
 			startup_server.visible = false
 			startup_username.text = startup_username.text.strip_edges()
 			startup_username.placeholder_text = "Your player display name"
-			primary.text = "SAVE PLAYER NAME" if startup_name_cards > 0 else "BUY NAME CARD — 5,000 HACKACOINS"
+			primary.text = "SAVE PLAYER NAME" if startup_name_cards > 0 else "BUY NAME CARD — 500 HACKACOINS"
 			secondary.text = "BACK TO HOME" if profile_return_to_home else "SIGN OUT / BACK"
 		"consent":
 			startup_heading.text = "BEFORE YOU ENTER"
@@ -1137,7 +1137,7 @@ func _purchase_name_card() -> void:
 	var base_url := _server_http_base()
 	var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + access_token])
 	var error := name_card_purchase_request.request(base_url + "/profile/name-card/purchase", headers, HTTPClient.METHOD_POST, "{}")
-	startup_description.text = "PURCHASING NAME CARD FOR 5,000 HACKACOINS…"
+	startup_description.text = "PURCHASING NAME CARD FOR 500 HACKACOINS…"
 	if error != OK:
 		startup_description.text = "Could not start Name Card purchase (%s)." % error
 
@@ -1151,7 +1151,7 @@ func _on_name_card_purchase_completed(result: int, response_code: int, _headers:
 		return
 	if response_code < 200 or response_code >= 300 or not bool(parsed.get("ok", false)):
 		if str(parsed.get("error", "")) == "INSUFFICIENT_HACACOINS":
-			startup_description.text = "You need 5,000 Hackacoins. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
+			startup_description.text = "You need 500 Hackacoins. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
 		else:
 			startup_description.text = "Name Card purchase failed: %s" % str(parsed.get("error", "Please try again."))
 		return
@@ -1187,7 +1187,7 @@ func _on_profile_name_change_completed(result: int, response_code: int, _headers
 		if str(parsed.get("error", "")) == "NO_NAME_CARD":
 			startup_name_cards = 0
 			_show_startup_page("profile")
-			startup_description.text = "You have no Name Cards left. Buy another for 5,000 Hackacoins before changing your name."
+			startup_description.text = "You have no Name Cards left. Buy another for 500 Hackacoins before changing your name."
 		elif str(parsed.get("error", "")) == "INSUFFICIENT_HACACOINS":
 			startup_description.text = "You need 5,000 Hackacoins for another Name Card. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
 		else:
