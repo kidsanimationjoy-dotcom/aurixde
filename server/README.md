@@ -29,3 +29,7 @@ Server to client:
 
 ## Important
 This is an early prototype. It currently uses in-memory rooms and socket IDs as temporary player identities. Do not expose it as a public production service until authentication, persistence, distributed room coordination, rate limits, reconnect handling, moderation and load tests are implemented.
+
+## Validation
+
+Run `npm run build` and `npm test` before opening a pull request. GitHub Actions runs both checks for server changes.
