@@ -30,9 +30,6 @@ var selected_tournament_id := ""
 var pending_request_kind: Dictionary = {}
 var chat_output: Label
 var specialist_select: OptionButton
-var asset_poll_timer: Timer
-var asset_job_id := ""
-var asset_kind := ""
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -312,7 +309,7 @@ func _build_hud() -> void:
 	chat_output.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chat_column.add_child(chat_output)
 	prompt_editor = TextEdit.new()
-	prompt_editor.placeholder_text = "Describe an original character, arena or ability..."
+	prompt_editor.placeholder_text = "Describe an original character, peaceful world or game feature..."
 	prompt_editor.custom_minimum_size = Vector2(320, 90)
 	chat_column.add_child(prompt_editor)
 	var code_toggle := Button.new()
@@ -330,21 +327,6 @@ func _build_hud() -> void:
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
 	chat_column.add_child(send)
-	var asset_row := HBoxContainer.new()
-	var image_button := Button.new()
-	image_button.text = "MAKE IMAGE"
-	image_button.pressed.connect(func(): _generate_asset("image"))
-	asset_row.add_child(image_button)
-	var model_button := Button.new()
-	model_button.text = "MAKE 3D"
-	model_button.pressed.connect(func(): _generate_asset("model3d"))
-	asset_row.add_child(model_button)
-	chat_column.add_child(asset_row)
-	asset_poll_timer = Timer.new()
-	asset_poll_timer.wait_time = 3.0
-	asset_poll_timer.one_shot = false
-	add_child(asset_poll_timer)
-	asset_poll_timer.timeout.connect(_poll_asset_status)
 	code_toggle.pressed.connect(func():
 		code_editor.visible = not code_editor.visible
 		prompt_editor.visible = not code_editor.visible
@@ -602,35 +584,6 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			else:
 				chat_output.text = str(response.get("error", "AI chat could not complete this request."))
 			return
-		if request_kind == "asset-generate":
-			if response.get("ok", false):
-				asset_job_id = str(response.get("jobId", ""))
-				asset_kind = str(response.get("kind", "image"))
-				chat_output.text = "ASSET QUEUED — HACKATHON will keep checking progress while you play."
-				if asset_poll_timer and not asset_job_id.is_empty():
-					asset_poll_timer.start()
-			else:
-				chat_output.text = str(response.get("error", "Asset generation could not start."))
-			return
-		if request_kind == "asset-status":
-			if not response.get("ok", false):
-				chat_output.text = str(response.get("error", "Could not check asset progress."))
-				if asset_poll_timer:
-					asset_poll_timer.stop()
-				return
-			var asset_state := str(response.get("status", "UNKNOWN"))
-			if asset_state == "COMPLETED":
-				if asset_poll_timer:
-					asset_poll_timer.stop()
-				var result_text := JSON.stringify(response.get("result", {}))
-				chat_output.text = "ASSET READY — " + asset_kind.to_upper() + "\\n" + result_text.substr(0, 1100)
-			elif asset_state in ["FAILED", "ERROR"]:
-				if asset_poll_timer:
-					asset_poll_timer.stop()
-				chat_output.text = "ASSET GENERATION FAILED — " + asset_state
-			else:
-				chat_output.text = "ASSET GENERATING — " + asset_state + ". You can keep playing."
-			return
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
 			return
@@ -825,26 +778,6 @@ func _submit_tournament_draft() -> void:
 	})
 	pending_request_kind[request_id] = "tournament-submit"
 
-
-func _generate_asset(kind: String) -> void:
-	if not bool(network_bridge.get("is_socket_connected")):
-		chat_output.text = "Connect to the HACKATHON server before generating assets."
-		return
-	var prompt_text := prompt_editor.text.strip_edges()
-	if prompt_text.is_empty():
-		chat_output.text = "Describe the original image or 3D model in the chat box first."
-		return
-	var request_id: int = network_bridge.call("emit_with_ack", "ai:asset:generate", {"kind": kind, "prompt": prompt_text})
-	pending_request_kind[request_id] = "asset-generate"
-	chat_output.text = "SUBMITTING " + kind.to_upper() + " REQUEST…"
-
-func _poll_asset_status() -> void:
-	if asset_job_id.is_empty() or not network_bridge or not bool(network_bridge.get("is_socket_connected")):
-		if asset_poll_timer:
-			asset_poll_timer.stop()
-		return
-	var request_id: int = network_bridge.call("emit_with_ack", "ai:asset:status", {"jobId": asset_job_id})
-	pending_request_kind[request_id] = "asset-status"
 
 func _send_ai_prompt() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
