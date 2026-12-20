@@ -11,6 +11,7 @@ var network_bridge: Node
 var server_url_field: LineEdit
 var room_code_field: LineEdit
 var network_status: Label
+var game_mode_select: OptionButton
 var room_code := ""
 var local_player_id := ""
 var match_live := false
@@ -28,9 +29,11 @@ func _ready() -> void:
 	_update_status()
 
 func _process(delta: float) -> void:
-	match_time = maxf(0.0, match_time - delta)
-	if match_time < 540.0:
-		safe_radius = maxf(18.0, safe_radius - delta * 0.16)
+	if match_live and network_bridge and bool(network_bridge.get("is_socket_connected")) and player:
+		movement_sync_timer += delta
+		if movement_sync_timer >= 0.12:
+			movement_sync_timer = 0.0
+			network_bridge.call("emit_event", "player:move", {"x": player.global_position.x, "z": player.global_position.z})
 	if zone_mesh:
 		zone_mesh.scale = Vector3(safe_radius / 115.0, 1.0, safe_radius / 115.0)
 	_update_status()
@@ -67,9 +70,9 @@ func _build_world() -> void:
 	ground_mesh.material_override = ground_mat
 	ground.add_child(ground_mesh)
 	var floor_shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(300, 1, 300)
-	floor_shape.shape = box
+	var floor_box := BoxShape3D.new()
+	floor_box.size = Vector3(300, 1, 300)
+	floor_shape.shape = floor_box
 	floor_shape.position.y = -0.55
 	ground.add_child(floor_shape)
 	add_child(ground)
@@ -146,7 +149,7 @@ func _build_hud() -> void:
 	hud.add_child(root)
 
 	var title := Label.new()
-	title.text = "HACKATHON  /  BATTLE ROYALE PROTOTYPE"
+	title.text = "HACKATHON  /  BATTLE ROYALE"
 	title.position = Vector2(24, 18)
 	title.add_theme_font_size_override("font_size", 19)
 	title.add_theme_color_override("font_color", Color(0.25, 0.9, 1))
@@ -164,11 +167,10 @@ func _build_hud() -> void:
 	root.add_child(help)
 
 	var chat_button := Button.new()
-	chat_button.text = "AI CHAT"
+	chat_button.text = "HIDE CHAT"
 	chat_button.position = Vector2(24, 128)
 	chat_button.size = Vector2(112, 42)
 	root.add_child(chat_button)
-
 	var chat_panel := PanelContainer.new()
 	chat_panel.position = Vector2(24, 180)
 	chat_panel.size = Vector2(340, 300)
@@ -179,7 +181,7 @@ func _build_hud() -> void:
 	chat_title.text = "ONE HACKATHON AI CHAT"
 	chat_column.add_child(chat_title)
 	var chat_hint := Label.new()
-	chat_hint.text = "Describe what you want to create or code. This local prototype shows the interface; AI provider connection is a later integration."
+	chat_hint.text = "Type what you want to create or code. The chat stays in one panel and can be hidden during gameplay. AI model connection is not wired yet."
 	chat_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chat_column.add_child(chat_hint)
 	var prompt := TextEdit.new()
@@ -188,6 +190,9 @@ func _build_hud() -> void:
 	chat_column.add_child(prompt)
 	var send := Button.new()
 	send.text = "SEND PROMPT"
+	send.pressed.connect(func():
+		chat_hint.text = "Prompt composer is ready. AI provider integration is the next milestone."
+	)
 	chat_column.add_child(send)
 	var chat_visible := true
 	chat_button.pressed.connect(func():
@@ -195,19 +200,18 @@ func _build_hud() -> void:
 		chat_panel.visible = chat_visible
 		chat_button.text = "HIDE CHAT" if chat_visible else "AI CHAT"
 	)
-	chat_button.text = "HIDE CHAT"
 
 	var network_panel := PanelContainer.new()
 	network_panel.position = Vector2(390, 128)
-	network_panel.size = Vector2(300, 190)
+	network_panel.size = Vector2(310, 410)
 	root.add_child(network_panel)
 	var network_column := VBoxContainer.new()
 	network_panel.add_child(network_column)
 	var network_title := Label.new()
-	network_title.text = "MULTIPLAYER CONNECTION"
+	network_title.text = "MULTIPLAYER"
 	network_column.add_child(network_title)
 	server_url_field = LineEdit.new()
-	server_url_field.placeholder_text = "ws://127.0.0.1:3001"
+	server_url_field.placeholder_text = "https://your-game-server"
 	server_url_field.text = "http://127.0.0.1:3001"
 	network_column.add_child(server_url_field)
 	var connect_button := Button.new()
@@ -216,13 +220,19 @@ func _build_hud() -> void:
 	network_column.add_child(connect_button)
 	network_status = Label.new()
 	network_status.text = "OFFLINE — local training world"
+	network_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	network_column.add_child(network_status)
+	game_mode_select = OptionButton.new()
+	game_mode_select.add_item("Squad", 0)
+	game_mode_select.add_item("Duo", 1)
+	game_mode_select.add_item("Solo", 2)
+	network_column.add_child(game_mode_select)
 	var create_room_button := Button.new()
 	create_room_button.text = "CREATE ROOM"
 	create_room_button.pressed.connect(_create_room)
 	network_column.add_child(create_room_button)
 	room_code_field = LineEdit.new()
-	room_code_field.placeholder_text = "Room code"
+	room_code_field.placeholder_text = "Six-character room code"
 	network_column.add_child(room_code_field)
 	var join_room_button := Button.new()
 	join_room_button.text = "JOIN ROOM"
@@ -231,29 +241,29 @@ func _build_hud() -> void:
 	var ready_button := Button.new()
 	ready_button.text = "READY"
 	ready_button.pressed.connect(func():
-		if network_bridge and network_bridge.is_socket_connected:
-			network_bridge.emit_event("player:ready", true)
+		if network_bridge and bool(network_bridge.get("is_socket_connected")):
+			network_bridge.call("emit_event", "player:ready", true)
 	)
 	network_column.add_child(ready_button)
 	var start_button := Button.new()
 	start_button.text = "HOST: START MATCH"
 	start_button.pressed.connect(func():
-		if network_bridge and network_bridge.is_socket_connected:
-			network_bridge.emit_event("match:start")
+		if network_bridge and bool(network_bridge.get("is_socket_connected")):
+			network_bridge.call("emit_event", "match:start")
 	)
 	network_column.add_child(start_button)
 	var evolve_button := Button.new()
 	evolve_button.text = "EVOLVE AI (LIVE)"
 	evolve_button.pressed.connect(func():
-		if network_bridge and network_bridge.is_socket_connected:
-			network_bridge.emit_event("ai:task:start", {"kind": "evolving"})
+		if network_bridge and bool(network_bridge.get("is_socket_connected")):
+			network_bridge.call("emit_event", "ai:task:start", {"kind": "evolving"})
 	)
 	network_column.add_child(evolve_button)
 	var repair_button := Button.new()
 	repair_button.text = "REPAIR AI (LIVE)"
 	repair_button.pressed.connect(func():
-		if network_bridge and network_bridge.is_socket_connected:
-			network_bridge.emit_event("ai:task:start", {"kind": "repairing"})
+		if network_bridge and bool(network_bridge.get("is_socket_connected")):
+			network_bridge.call("emit_event", "ai:task:start", {"kind": "repairing"})
 	)
 	network_column.add_child(repair_button)
 
@@ -266,8 +276,7 @@ func _build_touch_controls(root: Control) -> void:
 	pad.position = Vector2(24, 500)
 	pad.size = Vector2(190, 150)
 	root.add_child(pad)
-	var blank := Control.new()
-	pad.add_child(blank)
+	pad.add_child(Control.new())
 	_add_touch_button(pad, "↑", "move_forward")
 	pad.add_child(Control.new())
 	_add_touch_button(pad, "←", "move_left")
@@ -289,60 +298,55 @@ func _add_touch_button(parent: GridContainer, label: String, action: String) -> 
 	button.button_down.connect(func(): Input.action_press(action))
 	button.button_up.connect(func(): Input.action_release(action))
 
-func _update_status() -> void:
-	if not status_label:
-		return
-	status_label.text = "HEALTH %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [local_health, safe_radius, int(match_time) / 60, int(match_time) % 60]
-
-
 func _setup_network_bridge() -> void:
 	network_bridge = Node.new()
 	network_bridge.set_script(load("res://scripts/socketio_bridge.gd"))
 	add_child(network_bridge)
-	network_bridge.connected.connect(func():
-		if network_status:
-			network_status.text = "CONNECTED — realtime server ready"
-	)
-	network_bridge.disconnected.connect(func():
-		if network_status:
-			network_status.text = "DISCONNECTED"
-	)
-	network_bridge.socket_event.connect(_on_server_event)
-	network_bridge.request_result.connect(_on_server_ack)
+	network_bridge.connect("connected", Callable(self, "_on_network_connected"))
+	network_bridge.connect("disconnected", Callable(self, "_on_network_disconnected"))
+	network_bridge.connect("socket_event", Callable(self, "_on_server_event"))
+	network_bridge.connect("request_result", Callable(self, "_on_server_ack"))
+
+func _on_network_connected() -> void:
+	if network_status:
+		network_status.text = "CONNECTED — realtime server ready"
+
+func _on_network_disconnected() -> void:
+	match_live = false
+	if network_status:
+		network_status.text = "DISCONNECTED"
 
 func _connect_game_server() -> void:
-	if not network_bridge:
-		return
 	var address := server_url_field.text.strip_edges()
 	if address.is_empty():
 		network_status.text = "Enter your game server address."
 		return
-	var result: int = network_bridge.connect_to_server(address)
+	var result: int = network_bridge.call("connect_to_server", address)
 	network_status.text = "CONNECTING…" if result == OK else "Could not start connection (%s)." % result
 
 func _create_room() -> void:
-	if not network_bridge or not network_bridge.is_socket_connected:
+	if not bool(network_bridge.get("is_socket_connected")):
 		network_status.text = "Connect to the server first."
 		return
-	var request_id: int = network_bridge.emit_with_ack("room:create", {"displayName": "Player"})
-	if request_id < 0:
-		network_status.text = "Room request failed to send."
-	else:
-		network_status.text = "Creating room…"
+	var mode := "squad"
+	if game_mode_select.selected == 1:
+		mode = "duo"
+	elif game_mode_select.selected == 2:
+		mode = "solo"
+	network_bridge.call("emit_with_ack", "room:create", {"displayName": "Player"})
+	await get_tree().create_timer(0.3).timeout
+	if not room_code.is_empty():
+		network_bridge.call("emit_event", "room:settings", {"gameMode": mode, "maxPlayers": 50})
 
 func _join_room() -> void:
-	if not network_bridge or not network_bridge.is_socket_connected:
+	if not bool(network_bridge.get("is_socket_connected")):
 		network_status.text = "Connect to the server first."
 		return
 	var code := room_code_field.text.strip_edges().to_upper()
 	if code.length() != 6:
 		network_status.text = "Enter a six-character room code."
 		return
-	var request_id: int = network_bridge.emit_with_ack("room:join", {"code": code, "displayName": "Player"})
-	if request_id < 0:
-		network_status.text = "Join request failed to send."
-	else:
-		network_status.text = "Joining room…"
+	network_bridge.call("emit_with_ack", "room:join", {"code": code, "displayName": "Player"})
 
 func _on_server_ack(_request_id: int, result: Variant) -> void:
 	if not network_status:
@@ -360,28 +364,51 @@ func _on_server_ack(_request_id: int, result: Variant) -> void:
 		network_status.text = "Server returned an unreadable response."
 
 func _on_server_event(event_name: String, payload: Variant) -> void:
-	if event_name == "room:state" and payload is Dictionary:
-		var status := str(payload.get("status", ""))
+	if event_name == "session:welcome" and payload is Dictionary:
+		local_player_id = str(payload.get("playerId", ""))
+	elif event_name == "room:state" and payload is Dictionary:
+		var room_status := str(payload.get("status", ""))
 		var players: Array = payload.get("players", [])
+		for player_state in players:
+			if player_state is Dictionary:
+				var id := str(player_state.get("id", ""))
+				if id == local_player_id:
+					local_health = int(player_state.get("health", local_health))
+				else:
+					_upsert_remote_player(id, float(player_state.get("positionX", 0.0)), float(player_state.get("positionZ", 0.0)))
 		if network_status:
-			network_status.text = "ROOM %s • %s • %d PLAYERS" % [str(payload.get("code", "")), status.to_upper(), players.size()]
+			network_status.text = "ROOM %s • %s • %d PLAYERS" % [str(payload.get("code", "")), room_status.to_upper(), players.size()]
 	elif event_name == "match:countdown":
 		if network_status:
 			network_status.text = "MATCH STARTING…"
 	elif event_name == "match:started":
+		match_live = true
 		if network_status:
-			network_status.text = "MATCH LIVE — multiplayer connected"
+			network_status.text = "MATCH LIVE — gameplay continues"
+	elif event_name == "match:spawn" and payload is Dictionary:
+		player.global_position = Vector3(float(payload.get("x", 0.0)), 0.2, float(payload.get("z", 0.0)))
 	elif event_name == "match:finished":
+		match_live = false
 		if network_status:
 			network_status.text = "MATCH FINISHED"
-	elif event_name == "player:moved" and payload is Dictionary:\n\t\tvar id := str(payload.get("playerId", ""))\n\t\tif id != local_player_id:\n\t\t\t_upsert_remote_player(id, float(payload.get("x", 0.0)), float(payload.get("z", 0.0)))\n\telif event_name == "zone:state" and payload is Dictionary:\n\t\tsafe_radius = float(payload.get("radius", safe_radius))\n\telif event_name == "zone:damage" and payload is Dictionary:\n\t\tif local_player_id in payload.get("playerIds", []):\n\t\t\tlocal_health = max(0, local_health - int(payload.get("damage", 0)))\n\telif event_name == "ai:task:progress":
-		if payload is Dictionary and str(payload.get("playerId", "")) != "":
-			if network_status:
-				network_status.text = "AI %s • %d%% • GAME CONTINUES" % [str(payload.get("kind", "")).to_upper(), int(payload.get("progress", 0))]
+	elif event_name == "player:moved" and payload is Dictionary:
+		var id := str(payload.get("playerId", ""))
+		if id != local_player_id:
+			_upsert_remote_player(id, float(payload.get("x", 0.0)), float(payload.get("z", 0.0)))
+	elif event_name == "zone:state" and payload is Dictionary:
+		safe_radius = float(payload.get("radius", safe_radius))
+	elif event_name == "zone:damage" and payload is Dictionary:
+		if local_player_id in payload.get("playerIds", []):
+			local_health = max(0, local_health - int(payload.get("damage", 0)))
+	elif event_name == "ai:task:progress" and payload is Dictionary:
+		if str(payload.get("playerId", "")) == local_player_id and network_status:
+			network_status.text = "AI %s • %d%% • GAME CONTINUES" % [str(payload.get("kind", "")).to_upper(), int(payload.get("progress", 0))]
+	elif event_name == "ai:task:completed" and payload is Dictionary:
+		if str(payload.get("playerId", "")) == local_player_id and network_status:
+			network_status.text = "AI %s COMPLETE — KEEP PLAYING" % str(payload.get("kind", "")).to_upper()
 	elif event_name == "game:error":
 		if network_status:
 			network_status.text = str(payload.get("message", "Game server error.")) if payload is Dictionary else "Game server error."
-
 
 func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 	if player_id.is_empty():
@@ -399,3 +426,7 @@ func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 		add_child(avatar)
 		remote_players[player_id] = avatar
 	avatar.position = Vector3(x, 0.9, z)
+
+func _update_status() -> void:
+	if status_label:
+		status_label.text = "HEALTH %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [local_health, safe_radius, int(match_time) / 60, int(match_time) % 60]
