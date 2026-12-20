@@ -669,6 +669,7 @@ func _on_ai_status_completed(result: int, response_code: int, _headers: PackedSt
 	ai_status_label.text = "LOCAL AI READY — " + selected_model if model_found else "LLAMA.CPP READY — load " + selected_model + " on the server PC."
 
 func _on_network_disconnected() -> void:
+	connected_server_url = ""
 	match_live = false
 	if network_status:
 		network_status.text = "DISCONNECTED"
