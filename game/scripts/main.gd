@@ -932,6 +932,7 @@ func _on_region_selected(index: int) -> void:
 		server_url_field.text = str(region_options[index].get("url", ""))
 
 func _find_public_match() -> void:
+	pending_match_ticket_id = ""
 	if not bool(network_bridge.get("is_socket_connected")):
 		network_status.text = "Sign in or connect to the game server first."
 		return
