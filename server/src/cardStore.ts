@@ -33,7 +33,8 @@ const plannedCards: StoreCard[] = [
     category: "tournaments",
     description: "Entry pass for one eligible tournament that accepts this card.",
     benefit: "One tournament entry; event qualification and rank rules still apply.",
-    status: "coming_soon"
+    status: "available",
+    purchaseRoute: "/store/cards/purchase"
   },
   {
     id: "open-cup-entry-card",
@@ -42,7 +43,8 @@ const plannedCards: StoreCard[] = [
     category: "tournaments",
     description: "Entry pass for one eligible Open Cup.",
     benefit: "One Open Cup entry; event eligibility rules still apply.",
-    status: "coming_soon"
+    status: "available",
+    purchaseRoute: "/store/cards/purchase"
   },
   {
     id: "duo-cup-entry-card",
@@ -51,7 +53,8 @@ const plannedCards: StoreCard[] = [
     category: "tournaments",
     description: "Entry pass for one eligible Duo Cup with a teammate.",
     benefit: "One Duo Cup entry; both players must meet event requirements.",
-    status: "coming_soon"
+    status: "available",
+    purchaseRoute: "/store/cards/purchase"
   },
   {
     id: "name-style-card",
@@ -80,4 +83,9 @@ export const HACKACOINS_CARD_CATALOG: readonly StoreCard[] = [
 
 export function listStoreCards(): StoreCard[] {
   return HACKACOINS_CARD_CATALOG.map(card => ({ ...card }));
+}
+
+export function getStoreCard(cardId: string): StoreCard | null {
+  const card = HACKACOINS_CARD_CATALOG.find(item => item.id === cardId);
+  return card ? { ...card } : null;
 }
