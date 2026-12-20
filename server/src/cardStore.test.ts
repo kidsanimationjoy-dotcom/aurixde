@@ -2,24 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { listStoreCards } from "./cardStore.js";
 
-test("Hackacoins store contains at least 100 distinct cards", () => {
+test("Hackacoins store contains exactly six tournament and identity cards", () => {
   const cards = listStoreCards();
-  assert.ok(cards.length >= 100, `expected at least 100 cards, received ${cards.length}`);
-  assert.equal(new Set(cards.map(card => card.id)).size, cards.length);
-  assert.equal(new Set(cards.map(card => card.name)).size, cards.length);
+  assert.equal(cards.length, 6);
+  assert.equal(new Set(cards.map(card => card.id)).size, 6);
+  assert.equal(new Set(cards.map(card => card.name)).size, 6);
+  assert.deepEqual(
+    [...new Set(cards.map(card => card.category))].sort(),
+    ["identity", "tournaments"]
+  );
 });
 
-test("cards never evolve AURIX and only the implemented Name Card is purchasable", () => {
+test("only the implemented Name Card is purchasable", () => {
   const cards = listStoreCards();
-  assert.equal(cards.find(card => card.id === "name-card")?.status, "available");
-  assert.equal(cards.find(card => card.id === "name-card")?.price, 5000);
+  const nameCard = cards.find(card => card.id === "name-card");
+  assert.equal(nameCard?.status, "available");
+  assert.equal(nameCard?.price, 5000);
+  assert.match(nameCard?.benefit ?? "", /free Name Card/i);
   assert.equal(cards.filter(card => card.status === "available").length, 1);
-  assert.ok(cards.some(card => card.id === "tournament-entry-card"));
-  assert.ok(cards.some(card => card.id === "game-room-vibe-card" && card.category === "room_creation"));
-  assert.ok(cards.some(card => card.id === "advanced-room-vibe-card" && card.category === "room_creation"));
-  assert.ok(cards.every(card => !/^(football|racing|basketball|volleyball|tennis|obstacle-course|parkour|karting|party-games|custom-game)-mode-card$/.test(card.id)));
-  const roomCard = cards.find(card => card.id === "game-room-vibe-card");
-  assert.match(roomCard?.benefit ?? "", /one custom HACKATHON room session/i);
-  assert.match(roomCard?.benefit ?? "", /not create a separate game/i);
-  assert.ok(cards.every(card => !/evolv(e|ing).*aurix|aurix.*evolv(e|ing)/i.test(card.name + " " + card.description + " " + card.benefit)));
+  assert.deepEqual(
+    cards.filter(card => card.status === "coming_soon").map(card => card.id).sort(),
+    ["duo-cup-entry-card", "name-style-card", "open-cup-entry-card", "profile-title-card", "tournament-entry-card"].sort()
+  );
+});
+
+test("tournament cards do not bypass qualification requirements", () => {
+  const tournamentCards = listStoreCards().filter(card => card.category === "tournaments");
+  assert.equal(tournamentCards.length, 3);
+  assert.ok(tournamentCards.every(card => /eligib|requirements|qualification|rank rules/i.test(card.description + " " + card.benefit)));
 });
