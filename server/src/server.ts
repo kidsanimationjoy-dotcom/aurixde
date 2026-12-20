@@ -9,6 +9,7 @@ import { AiGateway } from "./aiGateway.js";
 import { ProgressionService } from "./progression.js";
 import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
+import { MatchmakingQueue, matchmakingTarget, type MatchGameMode } from "./matchmaking.js";
 
 const app = express();
 app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
@@ -20,6 +21,8 @@ const io = new Server(httpServer, {
 });
 
 const rooms = new Map<string, RoomState>();
+const matchmaking = new MatchmakingQueue();
+const serverRegion = (process.env.SERVER_REGION ?? "local").trim().toLowerCase();
 const tournaments = new TournamentManager();
 const progression = new ProgressionService();
 const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
@@ -518,6 +521,54 @@ io.on("connection", async socket => {
     ack?.({ ok: true, room: publicRoom(room) });
   });
 
+  socket.on("matchmaking:join", (payload: { gameMode?: string }, ack?: (value: unknown) => void) => {
+    const gameMode: MatchGameMode = payload?.gameMode === "duo" || payload?.gameMode === "squad" ? payload.gameMode : "solo";
+    if ([...rooms.values()].some(room => room.players.has(playerId))) {
+      return ack?.({ ok: false, error: "Leave your current room before matchmaking." });
+    }
+    const profile = progression.getProfile(playerId) ?? progression.getOrCreate(playerId, displayName);
+    const queued = matchmaking.enqueue({
+      playerId,
+      displayName,
+      gameMode,
+      region: serverRegion,
+      skillRating: profile.rankPoints,
+      enqueuedAt: Date.now()
+    });
+    if (!queued.ok) return ack?.(queued);
+    const match = matchmaking.takeMatch(gameMode, serverRegion);
+    if (!match) {
+      const status = { gameMode, region: serverRegion, queueSize: queued.queueSize, targetSize: queued.targetSize };
+      socket.emit("matchmaking:queued", status);
+      return ack?.({ ok: true, queued: true, ...status });
+    }
+    const host = match.players[0];
+    const room = createRoom(host.playerId, host.displayName, gameMode, match.players.length);
+    const hostPlayer = room.players.get(host.playerId);
+    if (hostPlayer) hostPlayer.ready = true;
+    for (const entry of match.players.slice(1)) {
+      const joined = newPlayer(entry.playerId, entry.displayName);
+      joined.ready = true;
+      room.players.set(entry.playerId, joined);
+    }
+    for (const entry of match.players) {
+      io.in(entry.playerId).socketsJoin(room.code);
+      io.to(entry.playerId).emit("matchmaking:found", {
+        room: publicRoom(room),
+        region: match.region,
+        hostPlayerId: host.playerId
+      });
+    }
+    emitRoom(room);
+    ack?.({ ok: true, queued: false, matched: true, room: publicRoom(room), hostPlayerId: host.playerId });
+  });
+
+  socket.on("matchmaking:cancel", (ack?: (value: unknown) => void) => {
+    const cancelled = matchmaking.cancel(playerId);
+    if (cancelled) socket.emit("matchmaking:cancelled", { ok: true });
+    ack?.({ ok: cancelled });
+  });
+
   socket.on("player:ready", (ready: boolean) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "lobby") return;
@@ -765,6 +816,7 @@ io.on("connection", async socket => {
     const remaining = Math.max(0, (connectedPlayers.get(playerId) ?? 1) - 1);
     if (remaining > 0) { connectedPlayers.set(playerId, remaining); return; }
     connectedPlayers.delete(playerId);
+    matchmaking.cancel(playerId);
     if (socket.data.isAuthenticated && authService) {
       void authService.listFriends(playerId).then(friends => {
         for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: false });
