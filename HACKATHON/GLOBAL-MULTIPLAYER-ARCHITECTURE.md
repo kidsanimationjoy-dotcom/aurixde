@@ -1,0 +1,96 @@
+# HACKATHON Global Multiplayer Architecture
+
+## Product goal
+
+Players anywhere in the world can discover one another, add friends, form parties, invite friends to private rooms, and join public matchmaking. A player in Nigeria must be able to invite a friend in Europe, Asia, or the Americas without sharing a Wi-Fi network.
+
+This document is the production architecture and implementation gate. The current realtime server is a single-process Socket.IO prototype. It is not yet a globally deployed, persistent multiplayer service.
+
+## Player identity comes first
+
+Socket.IO socket IDs are temporary connection identifiers. They change after reconnects and must never be used as a player's permanent identity, friend ID, profile key, or account ownership key.
+
+Before friends and cross-device invitations go live:
+- Introduce account registration/login and verified session tokens.
+- Assign an immutable internal player UUID and a unique, case-insensitive public username.
+- Bind each socket to the authenticated player UUID on the server. Ignore player IDs supplied by clients for privileged operations.
+- Support multiple active devices/sockets per account and presence aggregation.
+- Keep friend relationships and requests in persistent database storage.
+
+## Social graph and invitations
+
+Persistent entities:
+- `players(id, username, display_name, created_at)`
+- `friend_requests(id, sender_id, recipient_id, status, created_at, updated_at)`
+- `friendships(player_low_id, player_high_id, created_at)` with a unique pair constraint
+- `blocks(blocker_id, blocked_id, created_at)`
+- `party_members(party_id, player_id, role, joined_at)`
+- `game_invites(id, sender_id, recipient_id, room_id, expires_at, status)`
+
+Required rules:
+- Friend request acceptance must be authorized by its recipient.
+- Prevent self-requests, duplicate requests, duplicate friendships and requests to blocked accounts.
+- Allow remove-friend, block, unblock, decline and cancel.
+- Online presence is transient and expires after missed heartbeats; it is not stored as permanent account truth.
+- Invitations are delivered to all active sockets for the recipient, persist briefly for offline delivery, expire, and can be accepted only once.
+- Room join still validates room capacity, status, bans, party permissions and invitation expiry on the server.
+
+## Global matchmaking
+
+Matchmaking should use server-side queues partitioned by game mode, input/platform compatibility, party size, skill band and latency region.
+
+Region selection:
+1. Measure candidate region latency from the client to supported game gateways.
+2. Prefer the lowest-latency healthy region that meets capacity and acceptable latency limits.
+3. Expand to nearby regions after a short wait, but only when measured latency remains within the configured maximum.
+4. Never silently put a player into a severely lagging region just to fill a match.
+5. Group friends/parties atomically; never split a party to fill a team.
+
+Start with regional gateways in Africa, Europe, Asia-Pacific and North America as deployment capacity permits. These are deployment targets, not claims that servers currently exist in those regions. Use actual player latency and operational cost to choose launch locations.
+
+## Real-time game transport and authority
+
+- Keep the server authoritative for match state, validation, player positions, match completion and reward outcomes.
+- Clients send input/state intent; they do not decide hits, winners, placements or H-Coin awards.
+- Use sequenced snapshots, bounded input rates, server timestamps and interpolation for remote players.
+- Add reconnect tokens and a short grace window. Rejoin restores the authenticated player to the same match when the match is still active.
+- Use WebSocket transport where possible, with polling fallback only where necessary.
+- Voice should use a dedicated WebRTC SFU/media service, with consent, mute, report and block controls. Do not relay voice media through the game-state Socket.IO server.
+
+## Horizontal scale and persistence
+
+The current in-memory `rooms`, `ProgressionService`, tournament maps and socket state are single-process only. Multiple server instances would not share this data.
+
+Production target:
+- PostgreSQL for accounts, friends, parties, invitations, match records, tournament results and transactional H-Coins ledger.
+- Redis for ephemeral presence, matchmaking queues, party/lobby coordination, reconnect tickets, rate limits and Socket.IO cross-instance adapter.
+- Socket.IO Redis adapter or an equivalent pub/sub layer for cross-instance room delivery.
+- Dedicated regional authoritative game-server processes; route each match to one region and one authoritative host.
+- Durable match settlement with unique match IDs and database uniqueness constraints so reconnects/retries cannot double-award coins.
+- Health checks, autoscaling, graceful draining, metrics, tracing, structured logs, abuse controls and DDoS protection.
+
+## Security and player safety
+
+- Authenticate every socket and sensitive HTTP route.
+- Validate payload schemas, payload size, event frequency and room membership server-side.
+- Apply friend-request/invite rate limits and spam controls.
+- Provide report, mute, block and privacy settings.
+- Do not expose email, phone number, exact location or IP address in public profiles.
+- Keep voice optional and use age-appropriate defaults and moderation/reporting controls.
+- Keep secrets server-side; never put database or Redis credentials in game clients.
+
+## Implementation phases
+
+1. **Identity and persistence:** account UUID, session auth, PostgreSQL migrations and authenticated socket middleware. Required before permanent friends.
+2. **Friends and parties:** request/accept/remove/block, presence, party invites and offline invite inbox.
+3. **Global room service:** private room codes, access controls, invitations and reconnect.
+4. **Regional matchmaking:** queues for solo, duo, squad and planned 1v1/2v2/4v4/team modes; latency-aware expansion and party preservation.
+5. **Multi-region operations:** deploy regional gateways and authoritative match servers, Redis adapter, health-based routing and observability.
+6. **Voice and social safety:** optional WebRTC voice, mute/block/report and moderation workflow.
+7. **Load and resilience testing:** simulated concurrent connections, packet loss, high latency, region failover, reconnect storms, queue fairness, exploit tests and match settlement idempotency.
+
+## Current repository status
+
+The current `server/src/server.ts` creates one Socket.IO server and uses `socket.id` as player identity. Rooms, profiles, friends (not yet implemented), H-Coins and tournament state are process-local. Existing room codes can be shared across the internet only if clients can reach the same publicly deployed server; this is not equivalent to a globally scaled regional matchmaking service.
+
+No friends API, durable account system, global matchmaking service, Redis adapter, PostgreSQL persistence, regional deployment, reconnect restoration or voice service is claimed as implemented by this architecture document. Implement these in the phases above, beginning with stable authenticated identity and persistence. Do not bolt permanent friend relationships onto ephemeral socket IDs.
