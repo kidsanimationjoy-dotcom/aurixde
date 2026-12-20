@@ -165,6 +165,132 @@ export class PlayerAuthService {
     );
   }
 
+  async findPlayerByUsername(usernameInput: unknown): Promise<AuthenticatedPlayer | null> {
+    const username = normalizeUsername(usernameInput);
+    const result = await this.pool.query<AuthenticatedPlayer>(
+      "SELECT id, username, display_name AS \"displayName\" FROM players WHERE LOWER(username) = LOWER($1)",
+      [username]
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async sendFriendRequest(senderId: string, usernameInput: unknown) {
+    const target = await this.findPlayerByUsername(usernameInput);
+    if (!target || target.id === senderId) return { ok: false as const, error: "PLAYER_NOT_FOUND" };
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const blocked = await client.query(
+        "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
+        [senderId, target.id]
+      );
+      if (blocked.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
+      const friendship = await client.query(
+        "SELECT 1 FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid)",
+        [senderId, target.id]
+      );
+      if (friendship.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "ALREADY_FRIENDS" }; }
+      const pending = await client.query(
+        "SELECT id FROM friend_requests WHERE status = 'pending' AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))",
+        [senderId, target.id]
+      );
+      if (pending.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "REQUEST_ALREADY_PENDING" }; }
+      const created = await client.query(
+        "INSERT INTO friend_requests (sender_id, receiver_id) VALUES ($1, $2) RETURNING id, status, created_at AS \"createdAt\"",
+        [senderId, target.id]
+      );
+      await client.query("COMMIT");
+      return { ok: true as const, request: created.rows[0], player: target };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async listFriendRequests(playerId: string) {
+    const result = await this.pool.query(
+      "SELECT r.id, r.status, r.created_at AS \"createdAt\", CASE WHEN r.sender_id = $1 THEN 'outgoing' ELSE 'incoming' END AS direction, p.id AS \"playerId\", p.username, p.display_name AS \"displayName\" FROM friend_requests r JOIN players p ON p.id = CASE WHEN r.sender_id = $1 THEN r.receiver_id ELSE r.sender_id END WHERE (r.sender_id = $1 OR r.receiver_id = $1) AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 100",
+      [playerId]
+    );
+    return result.rows;
+  }
+
+  async respondFriendRequest(playerId: string, requestId: string, decision: unknown) {
+    if (decision !== "accept" && decision !== "decline") return { ok: false as const, error: "INVALID_DECISION" };
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const request = await client.query<{ sender_id: string; receiver_id: string }>(
+        "SELECT sender_id, receiver_id FROM friend_requests WHERE id = $1 AND receiver_id = $2 AND status = 'pending' FOR UPDATE",
+        [requestId, playerId]
+      );
+      if (!request.rows[0]) { await client.query("ROLLBACK"); return { ok: false as const, error: "REQUEST_NOT_FOUND" }; }
+      const { sender_id: senderId, receiver_id: receiverId } = request.rows[0];
+      if (decision === "accept") {
+        const blocked = await client.query(
+          "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
+          [senderId, receiverId]
+        );
+        if (blocked.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
+        await client.query(
+          "INSERT INTO friendships (player_low_id, player_high_id) VALUES (LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid)) ON CONFLICT DO NOTHING",
+          [senderId, receiverId]
+        );
+      }
+      await client.query("UPDATE friend_requests SET status = $2, updated_at = NOW() WHERE id = $1", [requestId, decision === "accept" ? "accepted" : "declined"]);
+      await client.query("COMMIT");
+      return { ok: true as const };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async listFriends(playerId: string) {
+    const result = await this.pool.query(
+      "SELECT p.id, p.username, p.display_name AS \"displayName\" FROM friendships f JOIN players p ON p.id = CASE WHEN f.player_low_id = $1 THEN f.player_high_id ELSE f.player_low_id END WHERE f.player_low_id = $1 OR f.player_high_id = $1 ORDER BY p.username",
+      [playerId]
+    );
+    return result.rows;
+  }
+
+  async removeFriend(playerId: string, friendId: string): Promise<boolean> {
+    const result = await this.pool.query(
+      "DELETE FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid)",
+      [playerId, friendId]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async blockPlayer(blockerId: string, blockedId: string): Promise<boolean> {
+    if (blockerId === blockedId) return false;
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query("SELECT 1 FROM players WHERE id = $1", [blockedId]);
+      if (!target.rowCount) { await client.query("ROLLBACK"); return false; }
+      await client.query("INSERT INTO player_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [blockerId, blockedId]);
+      await client.query(
+        "DELETE FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid)",
+        [blockerId, blockedId]
+      );
+      await client.query(
+        "UPDATE friend_requests SET status = 'cancelled', updated_at = NOW() WHERE status = 'pending' AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))",
+        [blockerId, blockedId]
+      );
+      await client.query("COMMIT");
+      return true;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async unblockPlayer(blockerId: string, blockedId: string): Promise<boolean> {
+    const result = await this.pool.query("DELETE FROM player_blocks WHERE blocker_id = $1 AND blocked_id = $2", [blockerId, blockedId]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async close(): Promise<void> {
     await this.pool.end();
   }
