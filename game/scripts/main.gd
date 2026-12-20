@@ -798,6 +798,10 @@ func _on_startup_primary() -> void:
 			_show_startup_page("lobby")
 		"lobby":
 			_show_startup_page("home")
+		"home":
+			profile_return_to_home = true
+			startup_username.text = startup_profile_name
+			_show_startup_page("profile")
 
 func _on_startup_secondary() -> void:
 	match startup_page:
