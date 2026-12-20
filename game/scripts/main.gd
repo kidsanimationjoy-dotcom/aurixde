@@ -756,9 +756,10 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 	elif social_action == "accept-invite":
 		room_code = str(parsed.get("roomCode", ""))
 		room_code_field.text = room_code
-		var invite_server_url := str(parsed.get("serverUrl", ""))
+		var invite_server_value: Variant = parsed.get("serverUrl", "")
+		var invite_server_url := str(invite_server_value) if invite_server_value is String else ""
 		social_status_label.text = "INVITATION ACCEPTED — JOINING ROOM %s" % room_code
-		if not invite_server_url.is_empty() and invite_server_url != server_url_field.text.strip_edges():
+		if not invite_server_url.is_empty() and invite_server_url.trim_suffix("/") != server_url_field.text.strip_edges().trim_suffix("/") :
 			pending_join_room_code = room_code
 			server_url_field.text = invite_server_url
 			var reconnect_error: int = network_bridge.call("connect_to_server", invite_server_url, access_token)
