@@ -33,7 +33,7 @@ Health check: GET /health (default port 3001).
 2. Connect the unified AI chat to validated creation previews and approval.
 3. Build the high-fidelity 3D asset, animation and environment pipeline.
 4. Connect the Android client to authenticated multiplayer rooms.
-5. Add tournament challenges, judging, ranks and the H-Coins ledger.
+5. Add tournament challenges, judging, ranks and the Hackacoins ledger.
 6. Add regional matchmaking, persistence, moderation, observability and scale testing.
 
 ## Safety and fairness
