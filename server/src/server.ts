@@ -387,14 +387,14 @@ app.get("/profile/me", async (req, res) => {
     if (!player || !authService) return;
     const profile = await authService.loadPlayerProfile(player.id);
     if (!profile) return res.status(404).json({ error: "Player profile not found" });
-    return res.json({ profile, nameCardPrice: 5000, currency: "Hackacoins" });
+    return res.json({ profile, nameCardPrice: 500, currency: "Hackacoins" });
   } catch { return res.status(500).json({ error: "Could not load player profile" }); }
 });
 app.post("/profile/name-card/purchase", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
-    const result = await authService.purchaseNameCard(player.id, 5000);
+    const result = await authService.purchaseNameCard(player.id, 500);
     if (!result.ok) {
       if (result.error === "INSUFFICIENT_HACACOINS") return res.status(402).json(result);
       return res.status(400).json(result);
