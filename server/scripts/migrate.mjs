@@ -16,17 +16,19 @@ if (!connectionString) {
     connectionTimeoutMillis: 5000,
     ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined
   });
+  const client = await pool.connect();
   try {
     const sql = await readFile(migrationPath, "utf8");
-    await pool.query("BEGIN");
-    await pool.query(sql);
-    await pool.query("COMMIT");
+    await client.query("BEGIN");
+    await client.query(sql);
+    await client.query("COMMIT");
     console.log("Applied 0001_global_identity_social.sql");
   } catch (error) {
-    await pool.query("ROLLBACK").catch(() => undefined);
+    await client.query("ROLLBACK").catch(() => undefined);
     console.error("Migration failed:", error instanceof Error ? error.message : "unknown error");
     process.exitCode = 1;
   } finally {
+    client.release();
     await pool.end();
   }
 }
