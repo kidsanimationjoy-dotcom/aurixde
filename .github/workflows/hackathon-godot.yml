@@ -40,7 +40,7 @@ jobs:
       - name: Export Windows desktop build
         run: |
           mkdir -p dist
-          godot --headless --path game --export-release "Windows Desktop" ../dist/HACKATHON-Windows.exe
+          godot --headless --path game --export-release "Windows Desktop" dist/HACKATHON-Windows.exe
       - uses: actions/upload-artifact@v4
         with:
           name: HACKATHON-Windows-Prototype
@@ -58,7 +58,7 @@ jobs:
       - uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
+          yes | sdkmanager --licenses\n          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
       - name: Install Godot and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
@@ -70,7 +70,7 @@ jobs:
       - name: Export Android APK
         run: |
           mkdir -p dist
-          godot --headless --path game --export-debug "Android" ../dist/HACKATHON-Android.apk
+          godot --headless --path game --export-debug "Android" dist/HACKATHON-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: HACKATHON-Android-Prototype
