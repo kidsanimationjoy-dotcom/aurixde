@@ -15,10 +15,12 @@ Implemented in the repository:
 - Cross-region private-room invitation redirect: invitations store the inviter region and public URL; the client can reconnect to that region before joining, provided all regions share the same PostgreSQL database and each configures `PUBLIC_SERVER_URL`.
 - Durable authenticated player progression and idempotent match/tournament H-Coin settlement.
 - A local, in-process public matchmaking queue for solo (2), duo (4) and squad (8), plus 30-second reconnect grace for a still-running room.
+- Optional Redis Socket.IO adapter for cross-instance event fan-out; it does not replicate authoritative room state or matchmaking queues.
+- Docker deployment starter with PostgreSQL, Redis and migration-on-start.
 - Godot Android/Windows client account controls, friend controls, invite acceptance and matchmaking controls.
 
 Still not implemented/deployed:
-- Redis-backed distributed presence, matchmaking queues or Socket.IO adapter.
+- Redis-backed distributed presence and matchmaking queues. The Socket.IO adapter exists, but presence is still calculated locally.
 - Cross-region public matchmaking and latency-based region selection.
 - Multiple deployed regional game-server fleets, shared room-state coordination or cross-instance reconnect.
 - Persistent party creation/membership and party matchmaking.
