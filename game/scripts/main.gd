@@ -3,6 +3,16 @@ extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 var player: CharacterBody3D
 var hud: CanvasLayer
+var gameplay_root: Control
+var startup_layer: CanvasLayer
+var startup_panel: PanelContainer
+var startup_heading: Label
+var startup_description: Label
+var startup_username: LineEdit
+var startup_password: LineEdit
+var startup_server: LineEdit
+var startup_page := "welcome"
+var startup_profile_name := ""
 var match_time := 600.0
 var safe_radius := 115.0
 var zone_mesh: MeshInstance3D
@@ -71,6 +81,7 @@ func _ready() -> void:
 	_build_world()
 	_build_player()
 	_build_hud()
+	_build_startup_flow()
 	_setup_network_bridge()
 	_build_zone()
 	_add_training_targets()
@@ -291,6 +302,7 @@ func _build_hud() -> void:
 	add_child(hud)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gameplay_root = root
 	hud.add_child(root)
 
 	var title := Label.new()
@@ -618,6 +630,182 @@ func _build_hud() -> void:
 		tournament_list.custom_minimum_size = Vector2(320, 100)
 		_build_touch_controls(root)
 
+
+func _build_startup_flow() -> void:
+	gameplay_root.visible = false
+	startup_layer = CanvasLayer.new()
+	startup_layer.layer = 20
+	add_child(startup_layer)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.018, 0.025, 0.075, 1.0)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	startup_layer.add_child(backdrop)
+	var glow := ColorRect.new()
+	glow.color = Color(0.10, 0.055, 0.24, 0.55)
+	glow.anchor_left = 0.08
+	glow.anchor_top = 0.08
+	glow.anchor_right = 0.92
+	glow.anchor_bottom = 0.92
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	startup_layer.add_child(glow)
+	startup_panel = PanelContainer.new()
+	startup_panel.anchor_left = 0.5
+	startup_panel.anchor_top = 0.5
+	startup_panel.anchor_right = 0.5
+	startup_panel.anchor_bottom = 0.5
+	startup_panel.offset_left = -250
+	startup_panel.offset_top = -245
+	startup_panel.offset_right = 250
+	startup_panel.offset_bottom = 245
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.045, 0.105, 0.98)
+	panel_style.border_color = Color(0.32, 0.22, 0.78, 1.0)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(18)
+	panel_style.content_margin_left = 28
+	panel_style.content_margin_right = 28
+	panel_style.content_margin_top = 26
+	panel_style.content_margin_bottom = 26
+	startup_panel.add_theme_stylebox_override("panel", panel_style)
+	startup_layer.add_child(startup_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	startup_panel.add_child(column)
+	var emblem := Label.new()
+	emblem.text = "✦  ◇  ✦"
+	emblem.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	emblem.add_theme_font_size_override("font_size", 34)
+	emblem.add_theme_color_override("font_color", Color(0.92, 0.72, 0.28))
+	column.add_child(emblem)
+	var brand := Label.new()
+	brand.text = "H A C K A T H O N"
+	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand.add_theme_font_size_override("font_size", 22)
+	brand.add_theme_color_override("font_color", Color(0.55, 0.78, 1.0))
+	column.add_child(brand)
+	startup_heading = Label.new()
+	startup_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	startup_heading.add_theme_font_size_override("font_size", 24)
+	startup_heading.add_theme_color_override("font_color", Color(1.0, 0.82, 0.42))
+	column.add_child(startup_heading)
+	startup_description = Label.new()
+	startup_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	startup_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	startup_description.custom_minimum_size = Vector2(420, 66)
+	startup_description.add_theme_color_override("font_color", Color(0.78, 0.83, 0.96))
+	column.add_child(startup_description)
+	startup_username = LineEdit.new()
+	startup_username.placeholder_text = "Username (3–20 characters)"
+	column.add_child(startup_username)
+	startup_password = LineEdit.new()
+	startup_password.placeholder_text = "Password (at least 10 characters)"
+	startup_password.secret = true
+	column.add_child(startup_password)
+	startup_server = LineEdit.new()
+	startup_server.text = "http://127.0.0.1:3001"
+	startup_server.placeholder_text = "Your HACKATHON server URL"
+	column.add_child(startup_server)
+	var primary := Button.new()
+	primary.name = "StartupPrimary"
+	primary.custom_minimum_size = Vector2(0, 48)
+	primary.pressed.connect(_on_startup_primary)
+	column.add_child(primary)
+	var secondary := Button.new()
+	secondary.name = "StartupSecondary"
+	secondary.pressed.connect(_on_startup_secondary)
+	column.add_child(secondary)
+	_show_startup_page("welcome")
+
+func _show_startup_page(page: String) -> void:
+	startup_page = page
+	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
+	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
+	startup_username.visible = page == "account"
+	startup_password.visible = page == "account"
+	startup_server.visible = page == "account"
+	match page:
+		"welcome":
+			startup_heading.text = "ENTER A NEW WORLD"
+			startup_description.text = "Create, connect and evolve with AURIX. Your journey starts here."
+			primary.text = "GET STARTED"
+			secondary.text = "CONTINUE AS GUEST — LOCAL PREVIEW"
+		"account":
+			startup_heading.text = "YOUR PLAYER ACCOUNT"
+			startup_description.text = "Create an account or sign in. Use a server configured by the game team. External Google, Apple and Facebook sign-in are not enabled yet."
+			primary.text = "SIGN IN / CREATE ACCOUNT"
+			secondary.text = "BACK"
+		"profile":
+			startup_heading.text = "CREATE YOUR PROFILE"
+			startup_description.text = "Choose the player name that will represent you in HACKATHON."
+			startup_username.visible = true
+			startup_password.visible = false
+			startup_server.visible = false
+			startup_username.text = startup_username.text.strip_edges()
+			startup_username.placeholder_text = "Your player display name"
+			primary.text = "CONTINUE TO LOBBY"
+			secondary.text = "SIGN OUT / BACK"
+		"consent":
+			startup_heading.text = "BEFORE YOU ENTER"
+			startup_description.text = "Please review the game's Terms of Service and Privacy Notice before continuing. These documents must be published and linked before public release. This preview does not collect marketing consent."
+			primary.text = "I HAVE REVIEWED THE NOTICES"
+			secondary.text = "BACK"
+		"lobby":
+			startup_heading.text = "WELCOME TO HACKATHON"
+			startup_description.text = "Your home base is ready. AURIX, your profile, friends and world discovery belong in one connected experience. Gameplay remains locked in this preview build."
+			startup_username.visible = false
+			startup_password.visible = false
+			startup_server.visible = false
+			primary.text = "OPEN GAME SYSTEMS PREVIEW"
+			secondary.text = "RETURN TO PROFILE"
+			startup_layer.get_child(0).mouse_filter = Control.MOUSE_FILTER_STOP
+			primary.text = "ENTER HOME"
+		"home":
+			startup_heading.text = "YOUR HACKATHON HOME"
+			startup_description.text = "PLAYER: %s\nAURIX • FRIENDS • EVENTS • WORLD DISCOVERY\nThe lobby is ready. Match gameplay will be enabled after the next production phase." % startup_profile_name
+			primary.text = "LOBBY READY"
+			secondary.text = "SIGN OUT"
+			primary.disabled = true
+	primary.visible = true
+	secondary.visible = true
+
+func _on_startup_primary() -> void:
+	match startup_page:
+		"welcome":
+			_show_startup_page("account")
+		"account":
+			username_field.text = startup_username.text.strip_edges()
+			password_field.text = startup_password.text
+			server_url_field.text = startup_server.text.strip_edges()
+			_submit_account_auth()
+		"profile":
+			startup_profile_name = startup_username.text.strip_edges()
+			if startup_profile_name.length() < 3:
+				startup_description.text = "Choose a player name with at least 3 characters."
+				return
+			_show_startup_page("consent")
+		"consent":
+			_show_startup_page("lobby")
+		"lobby":
+			_show_startup_page("home")
+
+func _on_startup_secondary() -> void:
+	match startup_page:
+		"welcome":
+			startup_profile_name = "Guest"
+			_show_startup_page("lobby")
+		"account":
+			_show_startup_page("welcome")
+		"profile":
+			access_token = ""
+			_show_startup_page("account")
+		"consent":
+			_show_startup_page("profile")
+		"lobby":
+			_show_startup_page("profile")
+		"home":
+			access_token = ""
+			_show_startup_page("welcome")
+
 func _build_touch_controls(root: Control) -> void:
 	var pad := GridContainer.new()
 	pad.columns = 3
@@ -895,8 +1083,7 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 	if access_token.is_empty():
 		network_status.text = "Server did not return a session token."
 		return
-	var connect_error: int = network_bridge.call("connect_to_server", server_url_field.text.strip_edges(), access_token)
-	network_status.text = "ACCOUNT READY — CONNECTING…" if connect_error == OK else "Could not start authenticated connection (%s)." % connect_error
+	_show_startup_page("profile")
 
 func _connect_game_server() -> void:
 	var address := server_url_field.text.strip_edges()
