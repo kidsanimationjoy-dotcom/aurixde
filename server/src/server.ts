@@ -230,7 +230,10 @@ app.post("/auth/login", async (req, res) => {
 app.post("/auth/logout", async (req, res) => {
   if (!authService) return res.status(204).end();
   const header = req.header("authorization") ?? "";
-  await authService.revoke(header.startsWith("Bearer ") ? header.slice(7) : "");
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const player = await authService.authenticate(token);
+  await authService.revoke(token);
+  if (player) io.in(player.id).disconnectSockets(true);
   return res.status(204).end();
 });
 app.get("/auth/me", async (req, res) => {
