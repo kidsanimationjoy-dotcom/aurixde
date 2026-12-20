@@ -47,14 +47,16 @@ function loadRegionEndpoints(): RegionEndpoint[] {
     if (!value || typeof value !== "object") continue;
     const item = value as Record<string, unknown>;
     const region = String(item.region ?? "").trim().toLowerCase();
-    const url = String(item.url ?? "").trim().replace(/\\/$/, "");
+    const rawUrl = String(item.url ?? "").trim();
+    const url = rawUrl.endsWith("/") ? rawUrl.slice(0, -1) : rawUrl;
     const instanceId = String(item.instanceId ?? "").trim();
-    if (!/^[a-z0-9-]{2,48}$/.test(region) || !/^https?:\\/\\//i.test(url) || !instanceId || instanceId.length > 100) continue;
+    if (!/^[a-z0-9-]{2,48}$/.test(region) || !(url.startsWith("https://") || url.startsWith("http://")) || !instanceId || instanceId.length > 100) continue;
     if (!endpoints.some(endpoint => endpoint.region === region && endpoint.instanceId === instanceId)) {
       endpoints.push({ region, url, instanceId });
     }
   }
-  const publicUrl = (process.env.PUBLIC_SERVER_URL ?? "").trim().replace(/\\/$/, "");
+  const rawPublicUrl = (process.env.PUBLIC_SERVER_URL ?? "").trim();
+  const publicUrl = rawPublicUrl.endsWith("/") ? rawPublicUrl.slice(0, -1) : rawPublicUrl;
   if (publicUrl && !endpoints.some(endpoint => endpoint.region === serverRegion && endpoint.instanceId === serverInstanceId)) {
     endpoints.push({ region: serverRegion, url: publicUrl, instanceId: serverInstanceId });
   }
