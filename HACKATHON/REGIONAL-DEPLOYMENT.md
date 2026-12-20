@@ -10,7 +10,7 @@ The Redis adapter distributes Socket.IO events and TTL presence. The global queu
 
 1. Deploy `server/docker-compose.yml` on a host with a stable public address.
 2. Copy `server/.env.docker.example` to `server/.env` and set strong unique secrets.
-3. Set `SERVER_REGION=africa-west` (or the actual region), `PUBLIC_SERVER_URL=https://<this-exact-server-host>`, and the exact `ALLOWED_ORIGIN`.
+3. Set `SERVER_REGION=africa-west` (or the actual region), a stable `SERVER_INSTANCE_ID`, `PUBLIC_SERVER_URL=https://<this-exact-server-host>`, and the exact `ALLOWED_ORIGIN`.
 4. Put an HTTPS reverse proxy in front of port 3001. Do not expose the PostgreSQL port.
 5. Start with `docker compose up --build -d` from the `server` directory.
 6. Verify `/health`, account registration/login, friend requests, room creation and a two-player matchmaking test before inviting real players.
@@ -20,7 +20,7 @@ The Redis adapter distributes Socket.IO events and TTL presence. The global queu
 
 For each additional region:
 - Deploy a separate game-server instance with its own stable, directly reachable `PUBLIC_SERVER_URL`.
-- Set a unique `SERVER_REGION`.
+- Set a unique `SERVER_REGION` and a stable, unique `SERVER_INSTANCE_ID` for each server process.
 - Point every regional server at the same secured PostgreSQL database so accounts, friendships, invitations and progression are shared.
 - Configure every instance with the same secured `REDIS_URL` to enable cross-instance Socket.IO event fan-out for live friend invites and broadcasts.
 - Do not start a separate independent PostgreSQL database for each region if cross-region accounts and invites must work.
