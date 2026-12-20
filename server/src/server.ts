@@ -3,6 +3,8 @@ import cors from "cors";
 import { createServer } from "node:http";
 import { randomInt } from "node:crypto";
 import { Server, Socket } from "socket.io";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { createClient } from "redis";
 import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway } from "./aiGateway.js";
@@ -21,6 +23,14 @@ const io = new Server(httpServer, {
   cors: { origin: corsOrigin, methods: ["GET", "POST"] },
   transports: ["websocket", "polling"]
 });
+const redisPubClient = process.env.REDIS_URL ? createClient({ url: process.env.REDIS_URL }) : null;
+const redisSubClient = redisPubClient?.duplicate() ?? null;
+if (redisPubClient && redisSubClient) {
+  redisPubClient.on("error", error => console.error("Redis publisher error:", error.message));
+  redisSubClient.on("error", error => console.error("Redis subscriber error:", error.message));
+  await Promise.all([redisPubClient.connect(), redisSubClient.connect()]);
+  io.adapter(createAdapter(redisPubClient, redisSubClient));
+}
 
 const rooms = new Map<string, RoomState>();
 const matchmaking = new MatchmakingQueue();
