@@ -165,7 +165,7 @@ function notifyGlobalTicket(ticket: GlobalMatchTicket): void {
 }
 function notifyGlobalTicketCancelled(ticket: GlobalMatchTicket): void {
   for (const entry of ticket.players) {
-    io.to(playerInstanceChannel(entry.playerId)).emit("matchmaking:cancelled", { ticketId: ticket.id, reason: "A player left the queue." });
+    io.to(entry.playerId).emit("matchmaking:cancelled", { ticketId: ticket.id, reason: "A player cancelled the match search." });
   }
 }
 const playerFor = (room: RoomState, id: string) => room.players.get(id);
