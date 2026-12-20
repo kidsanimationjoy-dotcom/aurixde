@@ -15,7 +15,7 @@ export interface StoreCard {
 const nameCard: StoreCard = {
   id: "name-card",
   name: "Name Card",
-  price: 5000,
+  price: 500,
   category: "identity",
   description: "Change your public player name without changing your login or progress.",
   benefit: "One display-name change. Every new player receives one free Name Card.",
@@ -38,7 +38,7 @@ const plannedCards: StoreCard[] = [
   {
     id: "open-cup-entry-card",
     name: "Open Cup Entry Card",
-    price: 3500,
+    price: 300,
     category: "tournaments",
     description: "Entry pass for one eligible Open Cup.",
     benefit: "One Open Cup entry; event eligibility rules still apply.",
@@ -47,7 +47,7 @@ const plannedCards: StoreCard[] = [
   {
     id: "duo-cup-entry-card",
     name: "Duo Cup Entry Card",
-    price: 4500,
+    price: 400,
     category: "tournaments",
     description: "Entry pass for one eligible Duo Cup with a teammate.",
     benefit: "One Duo Cup entry; both players must meet event requirements.",
@@ -56,7 +56,7 @@ const plannedCards: StoreCard[] = [
   {
     id: "name-style-card",
     name: "Name Style Card",
-    price: 2200,
+    price: 200,
     category: "identity",
     description: "Unlock an additional display-name style.",
     benefit: "One additional approved name style.",
@@ -65,7 +65,7 @@ const plannedCards: StoreCard[] = [
   {
     id: "profile-title-card",
     name: "Profile Title Card",
-    price: 2600,
+    price: 250,
     category: "identity",
     description: "Unlock one title to display on your player profile.",
     benefit: "One profile title.",
