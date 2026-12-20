@@ -35,3 +35,20 @@ The HACKATHON store is intentionally small: it contains only six cards in two ca
 - `POST /profile/name` — uses an owned Name Card to change the public display name.
 
 Tournament-card redemption and Name Style/Profile Title benefits are not yet live.
+
+
+## Tournament card purchase and entry redemption
+
+The store now offers the three tournament entry cards for purchase with Hackacoins:
+
+| Card | Price | Event requirement |
+|---|---:|---|
+| Tournament Entry Card | 500 | Any event that explicitly requires this card |
+| Open Cup Entry Card | 300 | An event configured as an Open Cup |
+| Duo Cup Entry Card | 400 | A Duo Cup configured for the battle-royale tournament format |
+
+Authenticated players can view their inventory at `GET /store/inventory` and buy an available tournament card with `POST /store/cards/purchase`, passing `cardId` and a UUID `requestId`. Repeating the same request ID does not charge the player twice.
+
+Tournament administrators can set `entryCardId` when creating an event. Open Cup and Duo Cup cards must match the event's `cupType`; Duo Cup events must use the battle-royale format. The socket `tournament:join` flow checks the authenticated player's persistent inventory and consumes one card only after the event accepts the entry. A player cannot use a card to bypass the event's open/closed status, capacity, or other tournament rules. Reconnect/retry redemptions are idempotent per player and tournament.
+
+Inventory and redemption records are stored in PostgreSQL by migration `0007_tournament_card_inventory.sql`. The tournament definitions and participant list are still held by the current in-memory `TournamentManager`; persistent tournament scheduling and recovery remain future work. Name Style Card and Profile Title Card remain Coming Soon.
