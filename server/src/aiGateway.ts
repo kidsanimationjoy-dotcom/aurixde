@@ -23,6 +23,8 @@ export interface AiGatewayConfig {
   model?: string;
   maxRequestsPerMinute?: number;
   providers?: AiProviderConfig[];
+  /** When true, reject every hosted provider. HACKATHON production enables this. */
+  localOnly?: boolean;
 }
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -69,6 +71,7 @@ function validLocalRunnerEndpoint(value: string): boolean {
 export class AiGateway {
   private readonly providers: AiProviderConfig[];
   private readonly enabled: boolean;
+  private readonly localOnly: boolean;
   private readonly fetcher: FetchLike;
   private readonly requestTimes = new Map<string, number[]>();
   private readonly limit: number;
@@ -88,13 +91,18 @@ export class AiGateway {
       specialists: ["general", "code", "visual", "world"]
     }] : [];
     this.providers = [...configured, ...legacy].filter(provider =>
-      provider.enabled && provider.id.trim() && (provider.kind === "llama.cpp" ? validLocalRunnerEndpoint(provider.baseUrl) : Boolean(provider.apiKey) && validEndpoint(provider.baseUrl)) && provider.model
+      provider.enabled && provider.id.trim() &&
+      (!config.localOnly || provider.kind === "llama.cpp") &&
+      (provider.kind === "llama.cpp" ? validLocalRunnerEndpoint(provider.baseUrl) : Boolean(provider.apiKey) && validEndpoint(provider.baseUrl)) &&
+      provider.model
     );
+    this.localOnly = config.localOnly ?? false;
   }
 
   status() {
     return {
       enabled: this.enabled,
+      localOnly: this.localOnly,
       providers: this.providers.map(({ id, kind, model, specialists }) => ({ id, kind, model, specialists })),
       availableSpecialists: (["general", "code", "visual", "world"] as AiSpecialist[])
         .filter(specialist => this.providers.some(provider => provider.specialists.includes(specialist)))
