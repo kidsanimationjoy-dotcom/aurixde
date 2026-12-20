@@ -40,9 +40,13 @@ export function selectGlobalMatchGroup(entries: GlobalQueueEntry[], target: numb
       typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 10_000
     );
     if (validLatencies.length !== players.length) return null;
-    return { region, averageLatency: validLatencies.reduce((sum, value) => sum + value, 0) / validLatencies.length };
-  }).filter((value): value is { region: RegionEndpoint; averageLatency: number } => value !== null)
-    .sort((a, b) => a.averageLatency - b.averageLatency);
+    return {
+      region,
+      maxLatency: Math.max(...validLatencies),
+      averageLatency: validLatencies.reduce((sum, value) => sum + value, 0) / validLatencies.length
+    };
+  }).filter((value): value is { region: RegionEndpoint; maxLatency: number; averageLatency: number } => value !== null)
+    .sort((a, b) => a.maxLatency - b.maxLatency || a.averageLatency - b.averageLatency);
   return { players, host, regionEndpoint: measuredRegions[0]?.region };
 }
 
