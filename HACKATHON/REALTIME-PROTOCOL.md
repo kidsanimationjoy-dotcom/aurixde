@@ -49,4 +49,4 @@ Tournament manager state is in memory and is lost on restart. The API is a proto
 
 ## Production limitations
 
-This remains an early multiplayer slice. It does not yet include authentication, persistent accounts, database-backed rooms, distributed matchmaking, reconnect/resume, lag compensation, complete server-authoritative 3D physics, moderation, a live AI gateway, payment verification, a H-Coins ledger or load-tested regional infrastructure. Do not expose it as a production public game service.
+This remains an early multiplayer slice. It does not yet include authentication, persistent accounts, database-backed rooms, distributed matchmaking, reconnect/resume, lag compensation, complete server-authoritative 3D physics, moderation, a live AI gateway, payment verification, a Hackacoins ledger or load-tested regional infrastructure. Do not expose it as a production public game service.
