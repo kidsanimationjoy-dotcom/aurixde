@@ -1184,7 +1184,11 @@ func _on_profile_name_change_completed(result: int, response_code: int, _headers
 		startup_description.text = "The server returned an unreadable name-change response."
 		return
 	if response_code < 200 or response_code >= 300 or not bool(parsed.get("ok", false)):
-		if str(parsed.get("error", "")) == "INSUFFICIENT_HACACOINS":
+		if str(parsed.get("error", "")) == "NO_NAME_CARD":
+			startup_name_cards = 0
+			_show_startup_page("profile")
+			startup_description.text = "You have no Name Cards left. Buy another for 5,000 Hackacoins before changing your name."
+		elif str(parsed.get("error", "")) == "INSUFFICIENT_HACACOINS":
 			startup_description.text = "You need 5,000 Hackacoins for another Name Card. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
 		else:
 			startup_description.text = "Name change failed: %s" % str(parsed.get("error", "Please try again."))
@@ -1553,7 +1557,7 @@ func _on_tournaments_loaded(result: int, response_code: int, _headers: PackedStr
 		var leaders: Array = parsed.get("leaders", [])
 		for leader in leaders:
 			if leader is Dictionary:
-				leaderboard_list.add_item("%s  •  %s  •  %d RP  •  %d H-Coins" % [str(leader.get("rankTier", "Bronze")), str(leader.get("displayName", "Player")), int(leader.get("rankPoints", 0)), int(leader.get("hCoins", 0))])
+				leaderboard_list.add_item("%s  •  %s  •  %d RP  •  %d Hackacoins" % [str(leader.get("rankTier", "Bronze")), str(leader.get("displayName", "Player")), int(leader.get("rankPoints", 0)), int(leader.get("hCoins", 0))])
 		tournament_details.text = "GLOBAL RANKINGS — %d player(s)" % leaders.size()
 		return
 	if parsed.has("id"):
