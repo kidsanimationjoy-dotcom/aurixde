@@ -1,19 +1,35 @@
 # HACKATHON Game Client
 
-This folder contains the first shared 3D game-client foundation in Godot 4. It is intended to become the common gameplay runtime exported for Android and desktop (Windows first).
+One Godot 4 project is the shared gameplay client for Android and desktop (Windows first).
 
-## Run
-1. Install Godot 4.3 or newer.
+## Run locally
+1. Install Godot 4.3 or newer with matching export templates.
 2. Import `game/project.godot`.
 3. Press Play.
 
-## Current prototype
-- Procedurally assembled training island with buildings and a third-person player.
-- Keyboard/mouse movement on desktop.
-- On-screen movement/jump controls on mobile.
-- Collapsible single AI-chat panel interface.
-- Shrinking safe-zone visual and match HUD.
-- This is an offline movement/world prototype. It is not yet a connected multiplayer battle royale, AI-backed chat, or final art/animation build.
+## Implemented prototype features
+- Procedurally generated training island with buildings and collision.
+- Third-person player controller, keyboard/mouse movement and mobile touch movement/look.
+- One collapsible AI chat panel with an optional code editor in the same panel.
+- Room connect/create/join/ready/start controls through the Socket.IO bridge.
+- Tournament event browser, join and frozen draft submission controls.
+- Player rank, XP and H-Coins display/leaderboard.
+- Background Evolving and Repairing task controls; server reports progress without pausing the match.
+- Stylized energy-pulse training targets with raycast hit detection.
+- Repair-cell pickups that restore a bounded amount of local practice health.
+- Offline practice timer, shrinking safe zone and damage outside the zone.
 
-## Cross-platform plan
-Use the same Godot project for Android and desktop exports to avoid maintaining two different gameplay engines. Android gets touch controls; desktop gets keyboard/mouse and later controller support. The Kotlin lobby is a temporary connection prototype while the Godot client becomes the main gameplay client.
+## Controls
+- Desktop: WASD to move, mouse to look, Space to jump, left mouse button for an energy pulse, Escape to release the mouse.
+- Android: on-screen directional buttons, jump and pulse controls; drag on the right side to look.
+- AI chat: hide/show with the chat button. The code editor is an optional view inside the same chat.
+
+## Current limitations
+This is still a playable foundation/prototype, not a completed battle royale. Training targets are not networked opponents. Online combat hit registration, loot economy, squad UI, matchmaking at scale, character animation, final art, voice chat and real AI model responses still need implementation. The AI chat requires server-side provider configuration. H-Coins and tournament records are in-memory prototype data, not durable production accounts or payments.
+
+## Cross-platform exports
+The same project is exported to:
+- Android ARM64 APK.
+- Windows 64-bit desktop executable.
+
+GitHub Actions validates the Godot project and publishes prototype build artifacts. These are development builds, not store-ready releases.
