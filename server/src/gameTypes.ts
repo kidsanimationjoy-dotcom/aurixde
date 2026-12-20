@@ -24,6 +24,10 @@ export interface PlayerState {
   lastAttackAt: number;
   lastRepairAt: number;
   score: number;
+  positionX: number;
+  positionZ: number;
+  lastMoveAt: number;
+  squad: number;
 }
 
 export interface RoomState {
@@ -32,6 +36,8 @@ export interface RoomState {
   status: MatchStatus;
   maxPlayers: number;
   durationSeconds: number;
+  gameMode: "solo" | "duo" | "squad";
+  safeZoneRadius: number;
   createdAt: number;
   startedAt: number | null;
   endsAt: number | null;
