@@ -114,6 +114,17 @@ const publicRoom = (room: RoomState) => ({
 });
 
 const emitRoom = (room: RoomState) => io.to(roomChannel(room)).emit("room:state", publicRoom(room));
+function notifyGlobalTicket(ticket: GlobalMatchTicket): void {
+  const payload = {
+    ticketId: ticket.id,
+    gameMode: ticket.gameMode,
+    hostServerUrl: ticket.hostServerUrl,
+    hostRegion: ticket.hostRegion,
+    hostInstanceId: ticket.hostInstanceId,
+    playerCount: ticket.players.length
+  };
+  for (const entry of ticket.players) io.to(entry.playerId).emit("matchmaking:assigned", payload);
+}
 const playerFor = (room: RoomState, id: string) => room.players.get(id);
 const sendError = (socket: Socket, message: string) => socket.emit("game:error", { message });
 
@@ -513,6 +524,10 @@ io.on("connection", async socket => {
     return;
   }
   socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated) });
+  if (socket.data.isAuthenticated && globalMatchmaking) {
+    const pendingTicket = await globalMatchmaking.getPlayerTicket(playerId).catch(() => null);
+    if (pendingTicket?.status === "assigned") notifyGlobalTicket(pendingTicket);
+  }
   const resumedRoom = [...rooms.values()].find(candidate => candidate.players.has(playerId));
   if (resumedRoom) {
     socket.join(roomChannel(resumedRoom));
