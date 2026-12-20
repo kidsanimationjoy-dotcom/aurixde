@@ -18,6 +18,7 @@ var startup_name_cards := 1
 var startup_hacoins := 0
 var profile_return_to_home := false
 var profile_change_request: HTTPRequest
+var name_card_purchase_request: HTTPRequest
 var match_time := 600.0
 var safe_radius := 115.0
 var zone_mesh: MeshInstance3D
@@ -678,6 +679,9 @@ func _build_startup_flow() -> void:
 	profile_change_request = HTTPRequest.new()
 	add_child(profile_change_request)
 	profile_change_request.request_completed.connect(_on_profile_name_change_completed)
+	name_card_purchase_request = HTTPRequest.new()
+	add_child(name_card_purchase_request)
+	name_card_purchase_request.request_completed.connect(_on_name_card_purchase_completed)
 	startup_panel.add_child(column)
 	var emblem := Label.new()
 	emblem.text = "✦  ◇  ✦"
@@ -752,13 +756,13 @@ func _show_startup_page(page: String) -> void:
 			secondary.text = "BACK"
 		"profile":
 			startup_heading.text = "CREATE YOUR PROFILE"
-			startup_description.text = "Choose your player name. Every account starts with one free Name Card. After that, another card costs 5,000 Hackacoins."
+			startup_description.text = "Choose your player name. You have %d Name Card(s) and %d Hackacoins. A new Name Card costs 5,000 Hackacoins." % [startup_name_cards, startup_hacoins]
 			startup_username.visible = true
 			startup_password.visible = false
 			startup_server.visible = false
 			startup_username.text = startup_username.text.strip_edges()
 			startup_username.placeholder_text = "Your player display name"
-			primary.text = "SAVE PLAYER NAME"
+			primary.text = "SAVE PLAYER NAME" if startup_name_cards > 0 else "BUY NAME CARD — 5,000 HACKACOINS"
 			secondary.text = "BACK TO HOME" if profile_return_to_home else "SIGN OUT / BACK"
 		"consent":
 			startup_heading.text = "BEFORE YOU ENTER"
@@ -793,7 +797,10 @@ func _on_startup_primary() -> void:
 			server_url_field.text = startup_server.text.strip_edges()
 			_submit_account_auth()
 		"profile":
-			_submit_profile_name_change()
+			if startup_name_cards > 0:
+				_submit_profile_name_change()
+			else:
+				_purchase_name_card()
 		"consent":
 			_show_startup_page("lobby")
 		"lobby":
@@ -1115,6 +1122,37 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 		return
 	_show_startup_page("profile")
 
+
+
+func _purchase_name_card() -> void:
+	if access_token.is_empty():
+		startup_description.text = "Sign in to purchase a Name Card."
+		return
+	var base_url := _server_http_base()
+	var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + access_token])
+	var error := name_card_purchase_request.request(base_url + "/profile/name-card/purchase", headers, HTTPClient.METHOD_POST, "{}")
+	startup_description.text = "PURCHASING NAME CARD FOR 5,000 HACKACOINS…"
+	if error != OK:
+		startup_description.text = "Could not start Name Card purchase (%s)." % error
+
+func _on_name_card_purchase_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		startup_description.text = "Name Card purchase failed. Check your connection."
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary:
+		startup_description.text = "The server returned an unreadable purchase response."
+		return
+	if response_code < 200 or response_code >= 300 or not bool(parsed.get("ok", false)):
+		if str(parsed.get("error", "")) == "INSUFFICIENT_HACACOINS":
+			startup_description.text = "You need 5,000 Hackacoins. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
+		else:
+			startup_description.text = "Name Card purchase failed: %s" % str(parsed.get("error", "Please try again."))
+		return
+	startup_name_cards = int(parsed.get("nameCardsRemaining", startup_name_cards))
+	startup_hacoins = int(parsed.get("hCoins", startup_hacoins))
+	_show_startup_page("profile")
+	startup_description.text = "Name Card purchased. Your balance is %d Hackacoins. Tap SAVE PLAYER NAME to use it." % startup_hacoins
 
 func _submit_profile_name_change() -> void:
 	var requested_name := startup_username.text.strip_edges()
