@@ -43,7 +43,10 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(settled.hCoins, duplicate.hCoins);
 
     const reward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
-    assert.ok(reward);
+    const duplicateReward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
+    assert.equal(reward?.credited, true);
+    assert.equal(duplicateReward?.credited, false);
+    assert.equal(reward?.profile.hCoins, duplicateReward?.profile.hCoins);
   } finally {
     await service.close();
   }
