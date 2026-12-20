@@ -449,6 +449,17 @@ func _build_hud() -> void:
 	social_request = HTTPRequest.new()
 	add_child(social_request)
 	social_request.request_completed.connect(_on_social_request_completed)
+	var find_match_button := Button.new()
+	find_match_button.text = "FIND PUBLIC MATCH"
+	find_match_button.pressed.connect(_find_public_match)
+	network_column.add_child(find_match_button)
+	var cancel_match_button := Button.new()
+	cancel_match_button.text = "CANCEL MATCH SEARCH"
+	cancel_match_button.pressed.connect(func():
+		if network_bridge and bool(network_bridge.get("is_socket_connected")):
+			network_bridge.call("emit_event", "matchmaking:cancel")
+	)
+	network_column.add_child(cancel_match_button)
 	var ready_button := Button.new()
 	ready_button.text = "READY"
 	ready_button.pressed.connect(func():
@@ -784,6 +795,19 @@ func _connect_game_server() -> void:
 	var result: int = network_bridge.call("connect_to_server", address)
 	network_status.text = "CONNECTING…" if result == OK else "Could not start connection (%s)." % result
 
+func _find_public_match() -> void:
+	if not bool(network_bridge.get("is_socket_connected")):
+		network_status.text = "Sign in or connect to the game server first."
+		return
+	var mode := "squad"
+	if game_mode_select.selected == 1:
+		mode = "duo"
+	elif game_mode_select.selected == 2:
+		mode = "solo"
+	var request_id: int = network_bridge.call("emit_with_ack", "matchmaking:join", {"gameMode": mode})
+	pending_request_kind[request_id] = "matchmaking-join"
+	network_status.text = "SEARCHING FOR A PUBLIC MATCH…"
+
 func _create_room() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
 		network_status.text = "Connect to the server first."
@@ -826,6 +850,17 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			return
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
+			return
+		if request_kind == "matchmaking-join":
+			if response.get("queued", false):
+				network_status.text = "QUEUED IN %s — %d/%d PLAYERS" % [str(response.get("region", "")), int(response.get("queueSize", 0)), int(response.get("targetSize", 0))]
+			elif response.get("matched", false):
+				var matched_room: Dictionary = response.get("room", {})
+				room_code = str(matched_room.get("code", ""))
+				room_code_field.text = room_code
+				network_status.text = "MATCH FOUND — ROOM %s. HOST CAN START." % room_code
+			else:
+				network_status.text = str(response.get("error", "Matchmaking request failed."))
 			return
 		if request_kind == "tournament-submit":
 			tournament_details.text = "SUBMISSION FROZEN — " + str(response.get("contentHash", "")) if response.get("ok", false) else str(response.get("error", "Submission rejected."))
@@ -879,6 +914,18 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "friends:presence":
 		if social_status_label:
 			social_status_label.text = "Friend presence updated. Refresh friends to see the list."
+	elif event_name == "matchmaking:queued" and payload is Dictionary:
+		if network_status:
+			network_status.text = "SEARCHING %s — %d/%d PLAYERS" % [str(payload.get("region", "")), int(payload.get("queueSize", 0)), int(payload.get("targetSize", 0))]
+	elif event_name == "matchmaking:found" and payload is Dictionary:
+		var matched_room: Dictionary = payload.get("room", {})
+		room_code = str(matched_room.get("code", ""))
+		room_code_field.text = room_code
+		if network_status:
+			network_status.text = "PUBLIC MATCH FOUND — ROOM %s. HOST STARTS." % room_code
+	elif event_name == "matchmaking:cancelled":
+		if network_status:
+			network_status.text = "MATCHMAKING CANCELLED"
 	elif event_name == "match:countdown":
 		if network_status:
 			network_status.text = "MATCH STARTING…"
