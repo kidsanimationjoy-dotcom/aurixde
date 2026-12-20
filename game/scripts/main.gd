@@ -755,8 +755,8 @@ func _show_startup_page(page: String) -> void:
 			primary.text = "SIGN IN / CREATE ACCOUNT"
 			secondary.text = "BACK"
 		"profile":
-			startup_heading.text = "CREATE YOUR PROFILE"
-			startup_description.text = "Choose your player name. You have %d Name Card(s) and %d Hackacoins. A new Name Card costs 5,000 Hackacoins." % [startup_name_cards, startup_hacoins]
+			startup_heading.text = "CHOOSE YOUR PLAYER NAME"
+			startup_description.text = "Your player name can change; your login username and progress stay the same. You have %d Name Card(s) and %d Hackacoins. A new Name Card costs 5,000 Hackacoins." % [startup_name_cards, startup_hacoins]
 			startup_username.visible = true
 			startup_password.visible = false
 			startup_server.visible = false
