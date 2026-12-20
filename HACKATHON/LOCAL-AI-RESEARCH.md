@@ -6,81 +6,89 @@ Last reviewed: 20 December 2026
 
 - No paid inference APIs and no provider API keys.
 - Download model weights and run inference on hardware controlled by the project.
-- Keep one player-facing AI chat. The server routes each request to the relevant local model.
-- Never bundle model weights into the Android or Windows game executable by default; download/install them separately with explicit consent and disk-space checks.
+- Keep one player-facing AI chat. The server routes each request to the relevant local specialist prompt.
+- Use llama.cpp as the local text inference runtime. Ollama is not part of the target architecture.
+- Do not bundle model weights into Android or Windows game executables by default; install separately with explicit consent and disk-space checks.
 - Model code, model weights, datasets, dependencies and generated outputs can have different licences. Check each one before redistribution or commercial use.
-- Do not execute model-generated code in the live game process. Use isolated preview and validation environments.
+- Do not execute model-generated code in the live game process.
 
-## Text and coding models
+## Runtime selection: llama.cpp
 
-| Candidate | Strength | Licence / practical note | Decision |
-|---|---|---|---|
-| Qwen3 8B | General chat, reasoning, multilingual prompts and initial code assistance | Apache 2.0 model card. Use as the first local baseline; measure RAM/VRAM and speed on the target PC. | Initial default in Ollama configuration |
-| Qwen3-Coder-Next | Coding-agent work, long tasks and tool-use workflows; 80B total parameters, 3B activated, 256K context | Apache 2.0. The low active-parameter count does not make the full weights small; treat as a high-memory server candidate, not a phone/laptop default. | Benchmark on a capable host before selecting |
-| Gemma 4 E2B | Smaller general assistant candidate | Ollama quickstart documents a roughly 7.2 GB download and recommends 8 GB available VRAM/unified memory; it may use system RAM more slowly. Check exact model terms before redistribution. | Alternative small-model test candidate |
+**Selected runtime: llama.cpp.** It is a native C/C++ inference engine designed for local CPU and GPU execution, supports GGUF quantization, and provides an OpenAI-compatible server interface. Its documented backends include CPU instruction sets, CUDA, HIP, Vulkan, SYCL and Metal depending on build and hardware.
+
+Why it fits:
+- No paid inference service or API key.
+- Supports Windows and Linux server hosts; Android can connect to the local host over the game service rather than carrying model weights.
+- GGUF quantization offers memory/performance trade-offs.
+- The OpenAI-compatible endpoint allows HACKATHON to keep its current server-side chat adapter shape.
+- Can run on a trusted local PC or on project-controlled infrastructure.
 
 Official references:
-- Qwen3 8B model card: https://huggingface.co/Qwen/Qwen3-8B
-- Qwen3-Coder-Next model card: https://huggingface.co/Qwen/Qwen3-Coder-Next
-- Ollama local quickstart and hardware notes: https://docs.ollama.com/quickstart
+- https://github.com/ggml-org/llama.cpp
+- https://github.com/ggml-org/llama.cpp/tree/master/tools/server
+- https://huggingface.co/docs/hub/gguf-llamacpp
 
-## Image generation
+## Text model shortlist
 
-**ComfyUI** is the local workflow engine candidate. Its core can run on a local machine and supports reusable workflow graphs, local model checkpoints and an API for applications. Keep paid partner nodes disabled; only use local nodes and downloaded weights.
+| Model | Licence shown on model card | Intended role | Decision |
+|---|---|---|---|
+| Qwen3-0.6B-GGUF | Apache 2.0 | Lightweight installation smoke test and low-resource fallback; not the quality target for complex code generation | Keep as a small-device benchmark candidate |
+| Qwen3-4B-Instruct-2507 | Apache 2.0 | Main general/code assistant candidate after GGUF conversion/quantization and local benchmarking | Preferred first quality-vs-size candidate |
+| Qwen3-8B-GGUF | Apache 2.0 | Higher-quality option for a PC with sufficient memory and GPU/CPU throughput | Optional higher-capability host model |
 
-Integration sequence:
-1. Install ComfyUI locally on the model host.
-2. Select a specific image checkpoint after licence and hardware review.
-3. Save an API-format workflow and validate its node IDs and checkpoint names.
-4. Add a server adapter that submits prompts to the local ComfyUI queue, tracks job history and retrieves local output files.
-5. Validate output type, size, image dimensions and content before importing into the game.
+Model references:
+- https://huggingface.co/Qwen/Qwen3-0.6B-GGUF
+- https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+- https://huggingface.co/Qwen/Qwen3-8B-GGUF
 
-Reference: https://github.com/Comfy-Org/ComfyUI
+All three model cards show Apache 2.0. This does not establish that every third-party quantization, conversion, dataset or bundled dependency has the same licence; check the exact artifact before distribution. The 4B model card is the original model, so the selected GGUF conversion must be traceable to that source and checked separately.
 
-## 3D generation
+## Hardware and rollout policy
 
-**Microsoft TRELLIS.2** is the leading candidate to test for image-to-3D assets. The model family is described as a 4B image-to-3D system and the repository/model licence is MIT. Its official implementation has a demanding local GPU/CUDA setup; hardware requirements must be tested before promising it on ordinary PCs.
+- Start with Qwen3-0.6B GGUF only as a runner smoke test, not as proof of assistant quality.
+- Benchmark Qwen3-4B-Instruct-2507 in a documented 4-bit quantization as the first serious local candidate.
+- Offer Qwen3-8B only when available system RAM/VRAM and measured tokens-per-second justify it.
+- Measure peak memory, cold-start time, warm response latency, tokens per second, context-memory growth and concurrent request behavior.
+- Never infer model suitability from parameter count alone. Quantization, context length, KV cache, CPU/GPU backend and system memory all affect the result.
+- No weights have been downloaded or run on the user's device as part of this repository change.
 
-Proposed pipeline:
-1. Generate or approve a concept image locally.
-2. Submit the image to a local TRELLIS.2 worker.
-3. Validate the resulting mesh and material data.
-4. Convert/optimize to GLB or glTF for the Godot import pipeline.
-5. Enforce polygon, texture, file-size and memory budgets.
+## Model routing inside one chat
 
-Reference: https://github.com/microsoft/TRELLIS.2
+The current single chat selects a specialist prompt:
+- General: natural-language assistance and clarifying questions.
+- Code: safe code previews and explanations.
+- Visual: character appearance, materials, lighting and UI design briefs.
+- World: peaceful environment, layout, atmosphere, accessibility and performance briefs.
 
-**Hunyuan3D-1 is not selected for a commercial HACKATHON build** because its published licence is non-commercial. Its reported GPU memory requirements are also substantial. Do not integrate it unless the licence changes or written commercial rights are obtained.
+The initial rollout uses one loaded model and specialist system prompts. Separate specialist models can be added later only if benchmarks show a real benefit and the host has capacity. This avoids loading multiple large models unnecessarily.
 
-References:
-- https://github.com/Tencent-Hunyuan/Hunyuan3D-1
-- https://github.com/Tencent-Hunyuan/Hunyuan3D-1/blob/main/LICENSE.txt
+## 3D visual asset pipeline
 
-## Local model runtime
+The 3D art direction is high-fidelity and cinematic, but quality must scale across Windows and Android. The planned pipeline is:
+1. Create original concept briefs and reference boards.
+2. Generate or author original meshes, textures and materials.
+3. Validate mesh topology, scale, texture dimensions, file size and licence metadata.
+4. Import GLB/glTF assets into Godot.
+5. Create LODs, texture budgets, collision proxies and animation rigs.
+6. Profile the same scenes on desktop and representative Android hardware.
 
-Ollama is the current local text-model runtime:
-- Local API: http://127.0.0.1:11434
-- OpenAI-compatible local endpoint: http://127.0.0.1:11434/v1
-- Local calls do not need a provider API key.
-- Model installation is a separate, explicit step. HACKATHON must report when the runner is missing or the selected model is not installed.
+ComfyUI is a candidate local image workflow engine, not yet integrated. Any image checkpoint or extension must be checked for licence, memory needs and redistribution terms.
 
-Reference: https://docs.ollama.com/api/introduction
+A local 3D generation worker remains research-only. Do not promise it until the exact model, licence, hardware requirements and Godot import path are verified.
 
-## Implementation status
+## Current implementation status
 
 - [x] One in-game chat with General, Code, Visual and World routes.
-- [x] Server-side Ollama-compatible local text provider, with no Authorization header for local calls.
-- [x] Local model status endpoint reports reachability and installed model names.
-- [x] Consent-based Windows setup script offers Qwen3 4B or 8B download after Ollama is installed.
-- [x] In-game chat displays whether the selected local model is reachable and installed.
-- [x] Hosted fal.ai API-key integration removed from the active backend.
-- [x] Hosted asset buttons removed from the game UI until local workers are implemented.
-- [ ] Add local image workflow adapter for ComfyUI.
-- [ ] Add local 3D worker adapter for TRELLIS.2 or another commercially compatible model.
-- [ ] Add model download manager with explicit consent, checksum verification, disk-space checks and licence display.
-- [ ] Add safe asset validation/import and durable job storage.
-- [ ] Benchmark models on the actual target PC before fixing default model sizes.
+- [x] llama.cpp local text-provider adapter with no Authorization header.
+- [x] Loopback-only local endpoint validation.
+- [x] Local runner/model status endpoint.
+- [x] Bounded creation draft validator and tests.
+- [ ] Remove the old Ollama setup script and environment variables.
+- [ ] Add a consent-based llama.cpp setup/launch workflow.
+- [ ] Connect validated drafts to live chat, preview, approval and revision history.
+- [ ] Integrate local image generation and a separately installed 3D worker after licence/hardware review.
+- [ ] Benchmark actual target PC and Android devices.
 
 ## Honest limitations
 
-The current code routes text chat to a local Ollama model only after Ollama is installed, the model is downloaded and `AI_CHAT_ENABLED=true` is configured. It does not download model weights automatically. Visual and World currently produce structured briefs; they are not yet local image or 3D generators. The GitHub CI can verify code, but it cannot prove that a model will fit or run well on the user's physical PC.
+The server adapter and configuration select llama.cpp, but the runtime and model weights are not installed by this change. The 3D project renderer configuration is being upgraded, but high-fidelity models, textures, animation and lighting still need production work. CI can validate project configuration and code; it cannot prove visual quality or model performance on physical devices.
