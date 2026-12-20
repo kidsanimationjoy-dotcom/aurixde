@@ -55,6 +55,17 @@ function validEndpoint(value: string): boolean {
   }
 }
 
+function validOllamaEndpoint(value: string): boolean {
+  try {
+    const endpoint = new URL(value);
+    return ["http:", "https:"].includes(endpoint.protocol) &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname) &&
+      !endpoint.username && !endpoint.password;
+  } catch {
+    return false;
+  }
+}
+
 export class AiGateway {
   private readonly providers: AiProviderConfig[];
   private readonly enabled: boolean;
@@ -77,7 +88,7 @@ export class AiGateway {
       specialists: ["general", "code", "visual", "world"]
     }] : [];
     this.providers = [...configured, ...legacy].filter(provider =>
-      provider.enabled && provider.id.trim() && (provider.kind === "ollama" || Boolean(provider.apiKey)) && provider.model && validEndpoint(provider.baseUrl)
+      provider.enabled && provider.id.trim() && (provider.kind === "ollama" ? validOllamaEndpoint(provider.baseUrl) : Boolean(provider.apiKey) && validEndpoint(provider.baseUrl)) && provider.model
     );
   }
 
