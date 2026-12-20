@@ -628,12 +628,19 @@ io.on("connection", async socket => {
     ack?.({ ok: true, room: publicRoom(room) });
   });
 
-  socket.on("matchmaking:join", async (payload: { gameMode?: string }, ack?: (value: unknown) => void) => {
+  socket.on("matchmaking:join", async (payload: { gameMode?: string; latencyByRegion?: Record<string, number> }, ack?: (value: unknown) => void) => {
     const gameMode: MatchGameMode = payload?.gameMode === "duo" || payload?.gameMode === "squad" ? payload.gameMode : "solo";
     if ([...rooms.values()].some(room => room.players.has(playerId))) {
       return ack?.({ ok: false, error: "Leave your current room before matchmaking." });
     }
     const profile = progression.getProfile(playerId) ?? progression.getOrCreate(playerId, displayName);
+    const latencyByRegion: Record<string, number> = {};
+    if (payload?.latencyByRegion && typeof payload.latencyByRegion === "object") {
+      for (const endpoint of regionEndpoints) {
+        const latency = Number(payload.latencyByRegion[endpoint.region]);
+        if (Number.isFinite(latency) && latency >= 0 && latency <= 10_000) latencyByRegion[endpoint.region] = latency;
+      }
+    }
     if (globalMatchmaking) {
       if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "Sign in to use worldwide matchmaking." });
       if (!process.env.PUBLIC_SERVER_URL) return ack?.({ ok: false, error: "This server has no PUBLIC_SERVER_URL configured." });
@@ -646,7 +653,8 @@ io.on("connection", async socket => {
           skillRating: profile.rankPoints,
           enqueuedAt: Date.now(),
           serverUrl: process.env.PUBLIC_SERVER_URL,
-          serverInstanceId
+          serverInstanceId,
+          latencyByRegion
         });
         if (!queued.ok) return ack?.(queued);
         const ticket = await globalMatchmaking.tryFormTicket(gameMode);
