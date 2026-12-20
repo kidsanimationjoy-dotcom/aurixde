@@ -33,7 +33,7 @@ export class AiGateway {
     this.fetcher = fetcher;
   }
 
-  async chat(playerId: string, input: unknown, now = Date.now()) {
+  clearPlayer(playerId: string): void {\n    this.requestTimes.delete(playerId);\n  }\n\n  async chat(playerId: string, input: unknown, now = Date.now()) {
     if (!this.config.enabled || !this.config.apiKey || !this.config.model) {
       return { ok: false as const, error: "The HACKATHON AI provider is not configured yet." };
     }
