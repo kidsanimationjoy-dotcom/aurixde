@@ -9,7 +9,7 @@ HACKATHON is an original cross-platform 3D multiplayer game prototype with one u
 - Collapsible chat: the panel can be hidden to a floating edge tab and reopened during a session. Background AI jobs do not pause the experience.
 - Evolving and Repairing: bounded background creative tasks with visible progress.
 - Tournaments: creator challenges, frozen submissions, testing, judging, rankings, rewards and creator credits.
-- Progression: player profiles, XP, ranks, session history and a server-controlled H-Coins ledger for cosmetic/creator rewards only.
+- Progression: player profiles, XP, ranks, session history and a server-controlled Hackacoins ledger for cosmetic/creator rewards only.
 
 ## Graphics architecture
 
