@@ -58,7 +58,11 @@ export class ProgressionService {
   }
 
   awardMatch(id: string, displayName: string, placement: number, won: boolean, now = Date.now()): PlayerProfile {
-    const profile = this.profiles.get(id) ?? this.getOrCreate(id, displayName, now);
+    let profile = this.profiles.get(id);
+    if (!profile) {
+      this.getOrCreate(id, displayName, now);
+      profile = this.profiles.get(id)!;
+    }
     const place = Math.max(1, Math.floor(placement));
     const xp = 50 + Math.max(0, 25 - (place - 1) * 3);
     const rankPoints = Math.max(2, 30 - (place - 1) * 2);
