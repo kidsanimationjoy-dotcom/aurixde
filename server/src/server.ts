@@ -397,7 +397,7 @@ app.post("/invites/:id/respond", async (req, res) => {
     if (!isUuid(req.params.id)) return res.status(400).json({ error: "Invalid invitation ID" });
     const result = await authService.respondRoomInvite(player.id, req.params.id, req.body?.decision);
     if (!result.ok) return res.status(400).json(result);
-    return res.json({ ok: true, roomCode: result.roomCode, joinEvent: req.body?.decision === "accept" ? "room:join" : null });
+    return res.json({ ok: true, roomCode: result.roomCode, serverRegion: result.serverRegion, serverUrl: result.serverUrl, serverInstanceId: result.serverInstanceId, joinEvent: req.body?.decision === "accept" ? "room:join" : null });
   } catch { return res.status(500).json({ error: "Could not respond to game invitation" }); }
 });
 app.get("/friends", async (req, res) => {
