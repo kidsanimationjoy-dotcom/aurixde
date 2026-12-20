@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { MatchGameMode, MatchQueueEntry } from "./matchmaking.js";
 import { matchmakingTarget } from "./matchmaking.js";
 
+export interface RegionEndpoint { region: string; url: string; instanceId: string; }
+
 export interface GlobalQueueEntry extends MatchQueueEntry {
   serverUrl: string;
   serverInstanceId: string;
+  latencyByRegion?: Record<string, number>;
 }
 
 export interface GlobalMatchTicket {
@@ -20,7 +23,7 @@ export interface GlobalMatchTicket {
   createdAt: number;
 }
 
-export function selectGlobalMatchGroup(entries: GlobalQueueEntry[], target: number): { players: GlobalQueueEntry[]; host: GlobalQueueEntry } | null {
+export function selectGlobalMatchGroup(entries: GlobalQueueEntry[], target: number, regions: RegionEndpoint[] = []): { players: GlobalQueueEntry[]; host: GlobalQueueEntry; regionEndpoint?: RegionEndpoint } | null {
   if (!Number.isInteger(target) || target < 2 || entries.length < target) return null;
   const ordered = [...entries].sort((a, b) => a.enqueuedAt - b.enqueuedAt);
   const anchor = ordered[0];
@@ -31,11 +34,17 @@ export function selectGlobalMatchGroup(entries: GlobalQueueEntry[], target: numb
   for (const entry of players) counts.set(entry.serverInstanceId, (counts.get(entry.serverInstanceId) ?? 0) + 1);
   const hostInstanceId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
   const host = players.filter(entry => entry.serverInstanceId === hostInstanceId).sort((a, b) => a.enqueuedAt - b.enqueuedAt)[0];
-  return { players, host };
+  const measuredRegions = regions.map(region => {
+    const latencies = players.map(entry => entry.latencyByRegion?.[region.region]);
+    if (latencies.some(value => typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 10_000)) return null;
+    return { region, averageLatency: latencies.reduce((sum, value) => sum + Number(value), 0) / latencies.length };
+  }).filter((value): value is { region: RegionEndpoint; averageLatency: number } => value !== null)
+    .sort((a, b) => a.averageLatency - b.averageLatency);
+  return { players, host, regionEndpoint: measuredRegions[0]?.region };
 }
 
 export class RedisMatchmakingCoordinator {
-  constructor(private readonly redis: any, private readonly ticketTtlSeconds = 120) {}
+  constructor(private readonly redis: any, private readonly ticketTtlSeconds = 120, private readonly regions: RegionEndpoint[] = []) {}
 
   async enqueue(entry: GlobalQueueEntry): Promise<{ ok: true; queueSize: number; targetSize: number } | { ok: false; error: string }> {
     if (!this.redis.isOpen) return { ok: false, error: "GLOBAL_QUEUE_UNAVAILABLE" };
@@ -107,18 +116,20 @@ export class RedisMatchmakingCoordinator {
       }
       entries.sort((a: GlobalQueueEntry, b: GlobalQueueEntry) => a.enqueuedAt - b.enqueuedAt);
       if (entries.length < target) return null;
-      const selection = selectGlobalMatchGroup(entries, target);
+      const selection = selectGlobalMatchGroup(entries, target, this.regions);
       if (!selection) return null;
       const group = selection.players;
       const host = selection.host;
-      const hostInstanceId = host.serverInstanceId;
+      const hostInstanceId = selection.regionEndpoint?.instanceId ?? host.serverInstanceId;
+      const hostServerUrl = selection.regionEndpoint?.url ?? host.serverUrl;
+      const hostRegion = selection.regionEndpoint?.region ?? host.region;
       const ticket: GlobalMatchTicket = {
         id: randomUUID(),
         gameMode,
         players: group,
         hostPlayerId: host.playerId,
-        hostServerUrl: host.serverUrl,
-        hostRegion: host.region,
+        hostServerUrl,
+        hostRegion,
         hostInstanceId,
         status: "assigned",
         createdAt: now
