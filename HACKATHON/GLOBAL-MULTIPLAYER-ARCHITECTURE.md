@@ -20,7 +20,7 @@ Implemented in the repository:
 - Godot Android/Windows client account controls, friend controls, invite acceptance and matchmaking controls.
 
 Still not implemented/deployed:
-- Latency-aware region selection, regional capacity routing and shared authoritative room state. The Redis queue assigns a host based on group majority, not measured player latency.
+- Regional capacity routing, packet-loss/jitter measurement and shared authoritative room state. The Redis queue selects by client-measured worst-case HTTP RTT, with average RTT as a tie-break; it falls back to group majority when latency data is missing.
 - Capacity-aware cross-region routing, packet-loss/jitter evaluation and production validation across deployed regions. Latency-based endpoint selection exists in code but has not been validated on a live regional fleet.
 - Multiple deployed regional game-server fleets, shared room-state coordination or cross-instance reconnect.
 - Persistent party creation/membership and party matchmaking.
