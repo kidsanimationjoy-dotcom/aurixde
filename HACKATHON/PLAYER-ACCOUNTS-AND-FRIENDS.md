@@ -31,6 +31,9 @@ All endpoints below require the bearer token.
 - `POST /friends/requests/:id/respond` — JSON: `{ "decision": "accept" }` or `decline`.
 - `DELETE /friends/:id` — remove a friendship.
 - `POST /blocks/:id` — block a player, remove friendship and cancel pending requests.
+- `GET /invites` — list unexpired room invitations.
+- `POST /rooms/:code/invites` — invite a friend by username while you are in an open lobby.
+- `POST /invites/:id/respond` — accept or decline; an accepted invitation returns the room code for the client to join.
 - `DELETE /blocks/:id` — unblock a player.
 
 A friend request is only accepted by its intended receiver. Self-requests, blocked relationships, and duplicate pending requests are rejected. Public responses expose only player ID, username and display name.
@@ -39,12 +42,12 @@ A friend request is only accepted by its intended receiver. Self-requests, block
 
 When a valid `accessToken` is supplied in `socket.handshake.auth.accessToken`, the server binds the socket to the authenticated player's stable UUID. Gameplay room membership and profile events use that stable player ID; the socket ID is only a transport identifier. When `AUTH_REQUIRED=true`, unauthenticated sockets are rejected. During staged rollout, guest sockets remain available when that setting is false.
 
-Authenticated friends receive `friends:presence` online/offline notifications. Presence is currently in-process only; Redis TTL presence and cross-region fan-out are still required for multi-instance deployment.
+Authenticated friends receive `friends:presence` online/offline notifications. Room invitations are persisted for ten minutes and delivered in real time when the friend is online. A reconnecting authenticated player rejoins their in-memory room within a 30-second grace period and receives `match:resume`. Presence and reconnect coordination are currently in-process only; Redis TTL presence and distributed reconnect state are still required for multi-instance deployment.
 
 ## Remaining production gaps
 
-- Player progression and H-Coins are still backed by the existing in-memory progression service; they are not yet restored from or settled transactionally into PostgreSQL.
+- Authenticated player progression is hydrated from PostgreSQL. Match XP, rank points, wins and H-Coins are now settled in a transaction with a unique per-player match result. Guest profiles remain in memory.
 - Game rooms are still in-memory and bound to one server instance.
-- Friend invitations are not yet connected to party/room invites.
-- No Redis adapter, distributed matchmaking, regional game servers, reconnect restore or deployed global infrastructure exists yet.
+- Persistent room invitations are implemented for friends. Party invitations and persistent party membership still need integration.
+- No Redis adapter, distributed matchmaking, regional game servers, cross-instance reconnect restore or deployed global infrastructure exists yet.
 - Configure a real managed PostgreSQL database and run end-to-end tests before turning on required authentication for real players.
