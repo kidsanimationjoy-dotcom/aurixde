@@ -7,6 +7,7 @@ var match_time := 600.0
 var safe_radius := 115.0
 var zone_mesh: MeshInstance3D
 var status_label: Label
+var profile_label: Label
 var network_bridge: Node
 var server_url_field: LineEdit
 var room_code_field: LineEdit
@@ -22,6 +23,7 @@ var prompt_editor: TextEdit
 var code_editor: CodeEdit
 var tournament_request: HTTPRequest
 var tournament_list: ItemList
+var leaderboard_list: ItemList
 var tournament_details: Label
 var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
@@ -169,10 +171,15 @@ func _build_hud() -> void:
 	status_label.position = Vector2(24, 54)
 	status_label.add_theme_font_size_override("font_size", 15)
 	root.add_child(status_label)
+	profile_label = Label.new()
+	profile_label.position = Vector2(24, 78)
+	profile_label.add_theme_font_size_override("font_size", 13)
+	profile_label.text = "RANK: BRONZE  |  XP: 0  |  H-COINS: 0"
+	root.add_child(profile_label)
 
 	var help := Label.new()
 	help.text = "PC: WASD move • Mouse look • Space jump • Esc release mouse"
-	help.position = Vector2(24, 84)
+	help.position = Vector2(24, 104)
 	help.add_theme_color_override("font_color", Color(0.78, 0.86, 0.94))
 	root.add_child(help)
 
@@ -314,10 +321,18 @@ func _build_hud() -> void:
 	tournament_list.custom_minimum_size = Vector2(380, 190)
 	tournament_list.item_selected.connect(_on_tournament_selected)
 	tournament_column.add_child(tournament_list)
+	leaderboard_list = ItemList.new()
+	leaderboard_list.custom_minimum_size = Vector2(380, 190)
+	leaderboard_list.visible = false
+	tournament_column.add_child(leaderboard_list)
 	var refresh_tournaments := Button.new()
 	refresh_tournaments.text = "REFRESH EVENTS"
 	refresh_tournaments.pressed.connect(_refresh_tournaments)
 	tournament_column.add_child(refresh_tournaments)
+	var rankings_button := Button.new()
+	rankings_button.text = "SHOW RANKINGS"
+	rankings_button.pressed.connect(_refresh_leaderboard)
+	tournament_column.add_child(rankings_button)
 	var join_tournament := Button.new()
 	join_tournament.text = "JOIN SELECTED EVENT"
 	join_tournament.pressed.connect(_join_selected_tournament)
@@ -478,6 +493,10 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 func _on_server_event(event_name: String, payload: Variant) -> void:
 	if event_name == "session:welcome" and payload is Dictionary:
 		local_player_id = str(payload.get("playerId", ""))
+		if payload.get("profile") is Dictionary:
+			_update_profile_label(payload.get("profile"))
+	elif event_name == "profile:update" and payload is Dictionary:
+		_update_profile_label(payload)
 	elif event_name == "room:state" and payload is Dictionary:
 		var room_status := str(payload.get("status", ""))
 		var players: Array = payload.get("players", [])
@@ -545,6 +564,8 @@ func _update_status() -> void:
 
 
 func _refresh_tournaments() -> void:
+	tournament_list.visible = true
+	leaderboard_list.visible = false
 	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
 	if base_url.is_empty():
 		tournament_details.text = "Enter your realtime server URL first."
@@ -560,6 +581,16 @@ func _on_tournaments_loaded(result: int, response_code: int, _headers: PackedStr
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary:
 		tournament_details.text = "Tournament response could not be read."
+		return
+	if parsed.has("leaders"):
+		tournament_list.visible = false
+		leaderboard_list.visible = true
+		leaderboard_list.clear()
+		var leaders: Array = parsed.get("leaders", [])
+		for leader in leaders:
+			if leader is Dictionary:
+				leaderboard_list.add_item("%s  •  %s  •  %d RP  •  %d H-Coins" % [str(leader.get("rankTier", "Bronze")), str(leader.get("displayName", "Player")), int(leader.get("rankPoints", 0)), int(leader.get("hCoins", 0))])
+		tournament_details.text = "GLOBAL RANKINGS — %d player(s)" % leaders.size()
 		return
 	if parsed.has("id"):
 		var line_break := String.chr(10)
@@ -641,3 +672,24 @@ func _send_ai_prompt() -> void:
 		code_editor.clear()
 	else:
 		prompt_editor.clear()
+
+
+func _refresh_leaderboard() -> void:
+	tournament_list.visible = false
+	leaderboard_list.visible = true
+	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
+	if base_url.is_empty():
+		tournament_details.text = "Enter your realtime server URL first."
+		return
+	var result := tournament_request.request(base_url + "/leaderboards")
+	if result != OK:
+		tournament_details.text = "Could not request rankings."
+
+func _update_profile_label(profile: Dictionary) -> void:
+	if not profile_label:
+		return
+	profile_label.text = "RANK: %s  |  XP: %d  |  H-COINS: %d" % [
+		str(profile.get("rankTier", "Bronze")).to_upper(),
+		int(profile.get("xp", 0)),
+		int(profile.get("hCoins", 0))
+	]
