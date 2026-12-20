@@ -245,6 +245,42 @@ async function authenticatedPlayer(req: express.Request, res: express.Response) 
   if (!player) { res.status(401).json({ error: "Authentication required" }); return null; }
   return player;
 }
+app.get("/invites", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    return res.json({ invites: await authService.listRoomInvites(player.id) });
+  } catch { return res.status(500).json({ error: "Could not load game invitations" }); }
+});
+app.post("/rooms/:code/invites", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const code = String(req.params.code ?? "").toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room || room.status !== "lobby" || !room.players.has(player.id)) {
+      return res.status(403).json({ error: "You must be in an open lobby to invite a friend" });
+    }
+    const result = await authService.sendRoomInvite(player.id, req.body?.username, code);
+    if (!result.ok) return res.status(400).json(result);
+    io.to(result.receiver.id).emit("game:invite", {
+      inviteId: result.invite.id,
+      roomCode: code,
+      sender: { id: player.id, username: player.username, displayName: player.displayName },
+      expiresAt: result.invite.expiresAt
+    });
+    return res.status(201).json({ ok: true, invite: result.invite });
+  } catch { return res.status(500).json({ error: "Could not send game invitation" }); }
+});
+app.post("/invites/:id/respond", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const result = await authService.respondRoomInvite(player.id, req.params.id, req.body?.decision);
+    if (!result.ok) return res.status(400).json(result);
+    return res.json({ ok: true, roomCode: result.roomCode, joinEvent: req.body?.decision === "accept" ? "room:join" : null });
+  } catch { return res.status(500).json({ error: "Could not respond to game invitation" }); }
+});
 app.get("/friends", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
