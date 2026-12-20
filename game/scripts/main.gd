@@ -361,7 +361,7 @@ func _build_hud() -> void:
 	)
 
 	var network_panel := PanelContainer.new()
-	network_panel.position = Vector2(390, 128)
+	network_panel.position = Vector2(390, 100)
 	network_panel.size = Vector2(310, 610)
 	root.add_child(network_panel)
 	var network_column := VBoxContainer.new()
@@ -656,7 +656,6 @@ func _send_friend_request() -> void:
 
 func _refresh_friends() -> void:
 	_social_request("/friends", HTTPClient.METHOD_GET, {}, "friends")
-	_social_request("/friends/requests", HTTPClient.METHOD_GET, {}, "requests")
 
 func _accept_first_friend_request() -> void:
 	if pending_friend_requests.is_empty():
@@ -686,12 +685,14 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 			if friend is Dictionary:
 				names.append(str(friend.get("username", "Player")) + (" • ONLINE" if friend.get("online", false) else " • OFFLINE"))
 		social_status_label.text = "FRIENDS: " + (", ".join(names) if not names.is_empty() else "No friends yet.")
+		_social_request("/friends/requests", HTTPClient.METHOD_GET, {}, "requests")
 	elif social_action == "requests":
 		pending_friend_requests.clear()
 		for request in parsed.get("requests", []):
 			if request is Dictionary and str(request.get("direction", "")) == "incoming":
 				pending_friend_requests.append(request)
 		social_status_label.text += "  |  INCOMING REQUESTS: %d" % pending_friend_requests.size()
+		_social_request("/invites", HTTPClient.METHOD_GET, {}, "invites")
 	elif social_action == "add-friend":
 		social_status_label.text = "Friend request sent."
 		friend_username_field.clear()
@@ -701,6 +702,15 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 		_refresh_friends()
 	elif social_action == "invite-friend":
 		social_status_label.text = "Room invitation sent. It expires in 10 minutes."
+	elif social_action == "invites":
+		var invites: Array = parsed.get("invites", [])
+		if not invites.is_empty():
+			var first_invite: Dictionary = invites[0]
+			room_code = str(first_invite.get("roomCode", ""))
+			room_code_field.text = room_code
+			social_status_label.text += "  |  GAME INVITES: %d — ROOM %s" % [invites.size(), room_code]
+		else:
+			social_status_label.text += "  |  NO PENDING GAME INVITES"
 
 func _server_http_base() -> String:
 	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
