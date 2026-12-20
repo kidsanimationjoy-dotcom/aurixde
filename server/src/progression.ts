@@ -125,6 +125,12 @@ export class ProgressionService {
       .map(profile => ({ ...profile }));
   }
 
+  restoreProfile(profile: PlayerProfile): PlayerProfile {
+    const restored = { ...profile };
+    this.profiles.set(profile.id, restored);
+    return { ...restored };
+  }
+
   getProfile(id: string) {
     const profile = this.profiles.get(id);
     return profile ? { ...profile } : null;
