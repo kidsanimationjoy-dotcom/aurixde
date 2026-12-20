@@ -746,8 +746,8 @@ func _show_startup_page(page: String) -> void:
 			secondary.text = "SIGN OUT / BACK"
 		"consent":
 			startup_heading.text = "BEFORE YOU ENTER"
-			startup_description.text = "Please review the game's Terms of Service and Privacy Notice before continuing. These documents must be published and linked before public release. This preview does not collect marketing consent."
-			primary.text = "I HAVE REVIEWED THE NOTICES"
+			startup_description.text = "Development preview: the final Terms of Service and Privacy Notice are not published yet. This screen is a placeholder, not legal acceptance. Public release must add the approved documents and a real review step."
+			primary.text = "CONTINUE IN DEVELOPMENT PREVIEW"
 			secondary.text = "BACK"
 		"lobby":
 			startup_heading.text = "WELCOME TO HACKATHON"
@@ -757,7 +757,6 @@ func _show_startup_page(page: String) -> void:
 			startup_server.visible = false
 			primary.text = "OPEN GAME SYSTEMS PREVIEW"
 			secondary.text = "RETURN TO PROFILE"
-			startup_layer.get_child(0).mouse_filter = Control.MOUSE_FILTER_STOP
 			primary.text = "ENTER HOME"
 		"home":
 			startup_heading.text = "YOUR HACKATHON HOME"
