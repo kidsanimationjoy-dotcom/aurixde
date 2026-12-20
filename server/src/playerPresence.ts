@@ -6,11 +6,11 @@ export interface PresenceChange {
   becameOffline: boolean;
 }
 
-export class PlayerPresence {
+export class PlayerPresence<T extends RedisClientType = RedisClientType> {
   private local = new Map<string, Map<string, number>>();
 
   constructor(
-    private readonly redis?: RedisClientType,
+    private readonly redis?: T,
     private readonly ttlSeconds = 60,
     private readonly staleAfterMs = 45_000
   ) {}
