@@ -184,7 +184,7 @@ export class RedisMatchmakingCoordinator {
     if (stored !== lockToken) throw new Error("Match creation lock expired");
     const completed = { ...ticket, status: "completed" as const, roomCode };
     await this.redis.set(this.ticketKey(ticket.id), JSON.stringify(completed), { EX: this.ticketTtlSeconds });
-    await this.redis.del("hackathon:mm:claims:" + ticket.id, lockKey);
+    await this.redis.del(["hackathon:mm:claims:" + ticket.id, lockKey]);
   }
 
   async releaseCreateLock(ticketId: string, lockToken: string): Promise<void> {
