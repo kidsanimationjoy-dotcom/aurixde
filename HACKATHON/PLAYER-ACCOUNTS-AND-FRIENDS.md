@@ -33,7 +33,7 @@ All endpoints below require the bearer token.
 - `POST /blocks/:id` — block a player, remove friendship and cancel pending requests.
 - `GET /invites` — list unexpired room invitations.
 - `POST /rooms/:code/invites` — invite a friend by username while you are in an open lobby.
-- `POST /invites/:id/respond` — accept or decline; an accepted invitation returns the room code for the client to join.
+- `POST /invites/:id/respond` — accept or decline; acceptance returns the room code and exact source server URL/instance so the client can reconnect to the correct room owner.
 - `DELETE /blocks/:id` — unblock a player.
 
 A friend request is only accepted by its intended receiver. Self-requests, blocked relationships, and duplicate pending requests are rejected. Public responses expose only player ID, username and display name.
@@ -59,5 +59,6 @@ Authenticated friends receive `friends:presence` online/offline notifications. R
 - Authenticated player progression is hydrated from PostgreSQL. Match XP, rank points, wins and H-Coins are now settled in a transaction with a unique per-player match result. Guest profiles remain in memory.
 - Game rooms are still in-memory and bound to one server instance.
 - Persistent room invitations are implemented for friends. Party invitations and persistent party membership still need integration.
-- No Redis adapter, cross-region distributed matchmaking, latency-based region selection, regional game-server orchestration, cross-instance reconnect restore or deployed global infrastructure exists yet.
+- Redis Socket.IO fan-out, TTL presence and a Redis-backed global matchmaking ticket queue are implemented behind configuration. The client measures HTTP RTT to configured regions; the queue selects a region minimizing the group's worst measured RTT, then average RTT. These features are not evidence that regional servers are deployed or that real-world matchmaking has been load-tested.
+- Authoritative rooms remain in-memory on one exact server instance. Cross-instance room migration/recovery, server-capacity-aware matchmaking, packet-loss/jitter-aware routing, regional orchestration, production monitoring, voice and a deployed global fleet remain outstanding.
 - Configure a real managed PostgreSQL database and run end-to-end tests before turning on required authentication for real players.
