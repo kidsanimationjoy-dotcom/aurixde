@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const migrationPaths = [\n  resolve(here, "../migrations/0001_global_identity_social.sql"),\n  resolve(here, "../migrations/0002_durable_match_results.sql")\n];
+const migrationPaths = [
+  resolve(here, "../migrations/0001_global_identity_social.sql"),
+  resolve(here, "../migrations/0002_durable_match_results.sql")
+];
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   console.error("DATABASE_URL is required to apply HACKATHON migrations.");
@@ -18,11 +21,13 @@ if (!connectionString) {
   });
   const client = await pool.connect();
   try {
-    const sql = await readFile(migrationPath, "utf8");
-    await client.query("BEGIN");
-    await client.query(sql);
-    await client.query("COMMIT");
-    console.log("Applied 0001_global_identity_social.sql");
+    for (const migrationPath of migrationPaths) {
+      const sql = await readFile(migrationPath, "utf8");
+      await client.query("BEGIN");
+      await client.query(sql);
+      await client.query("COMMIT");
+      console.log("Applied " + migrationPath.split("/").pop());
+    }
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     console.error("Migration failed:", error instanceof Error ? error.message : "unknown error");
