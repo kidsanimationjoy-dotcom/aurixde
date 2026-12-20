@@ -732,11 +732,11 @@ This audit was performed against the repository's current default branch, not in
 - Visual and World return text briefs. There is no connected image or 3D asset worker.
 - The creation validator accepts character appearance, peaceful environment, UI component, non-combat interaction and code preview drafts. It does not yet accept a typed GraphicsProfileDraft.
 - The current AI background task event is a timed progress simulation. It does not yet create a durable LLM-backed job with persisted steps, retries or cancellation.
-- Room state, tournament state, player profiles and H-Coins ledger are in process memory. Socket IDs currently act as player identities.
+- Room state, tournament state, player profiles and Hackacoins ledger are in process memory. Socket IDs currently act as player identities.
 - The server package has build and test scripts. The CI workflow runs typecheck/build and tests.
 
 ### Gaps that materially affect readiness
-1. **Identity and persistence:** add authenticated stable player IDs and PostgreSQL-backed accounts, profiles, room metadata, tournament records, approved creations and H-Coins ledger. Use database transactions and idempotency keys for rewards.
+1. **Identity and persistence:** add authenticated stable player IDs and PostgreSQL-backed accounts, profiles, room metadata, tournament records, approved creations and Hackacoins ledger. Use database transactions and idempotency keys for rewards.
 2. **Durable tasks:** add a task table and worker queue with queued/running/waiting-for-approval/succeeded/failed/cancelled states, checkpoints, retry ceilings, deadlines and cancellation. A process restart must not erase task history.
 3. **Real orchestration:** add intent classification, context retrieval, task planning, specialist dispatch, tool permission checks and final verification. Keep one chat surface.
 4. **Typed visual output:** add GraphicsProfileDraft with strict enums and numeric bounds, renderer capability checks, preview/apply/revise/cancel and rollback. Never accept arbitrary shader source or script execution from the model.
