@@ -36,6 +36,8 @@ var social_status_label: Label
 var friend_username_field: LineEdit
 var friend_list: ItemList
 var friend_usernames: Array[String] = []
+var friend_ids: Array[String] = []
+var selected_friend_id := ""
 var pending_friend_requests: Array[Dictionary] = []
 var pending_room_invites: Array[Dictionary] = []
 var game_mode_select: OptionButton
@@ -463,6 +465,14 @@ func _build_hud() -> void:
 	friend_list.custom_minimum_size = Vector2(260, 110)
 	friend_list.item_selected.connect(_on_friend_selected)
 	network_column.add_child(friend_list)
+	var remove_friend_button := Button.new()
+	remove_friend_button.text = "REMOVE SELECTED FRIEND"
+	remove_friend_button.pressed.connect(_remove_selected_friend)
+	network_column.add_child(remove_friend_button)
+	var block_friend_button := Button.new()
+	block_friend_button.text = "BLOCK SELECTED PLAYER"
+	block_friend_button.pressed.connect(_block_selected_friend)
+	network_column.add_child(block_friend_button)
 	var add_friend_button := Button.new()
 	add_friend_button.text = "SEND FRIEND REQUEST"
 	add_friend_button.pressed.connect(_send_friend_request)
@@ -723,9 +733,22 @@ func _social_request(path: String, method: int, body: Dictionary, action: String
 		social_status_label.text = "Could not start social request (%s)." % error
 
 func _on_friend_selected(index: int) -> void:
-	if index >= 0 and index < friend_usernames.size():
+	if index >= 0 and index < friend_usernames.size() and index < friend_ids.size():
+		selected_friend_id = friend_ids[index]
 		friend_username_field.text = friend_usernames[index]
-		social_status_label.text = "SELECTED FRIEND: " + friend_usernames[index] + " — invite them to your room."
+		social_status_label.text = "SELECTED FRIEND: " + friend_usernames[index] + " — invite, remove or block."
+
+func _remove_selected_friend() -> void:
+	if selected_friend_id.is_empty():
+		social_status_label.text = "Select a friend first."
+		return
+	_social_request("/friends/" + selected_friend_id, HTTPClient.METHOD_DELETE, {}, "remove-friend")
+
+func _block_selected_friend() -> void:
+	if selected_friend_id.is_empty():
+		social_status_label.text = "Select a player first."
+		return
+	_social_request("/blocks/" + selected_friend_id, HTTPClient.METHOD_POST, {}, "block-friend")
 
 func _send_friend_request() -> void:
 	_social_request("/friends/requests", HTTPClient.METHOD_POST, {"username": friend_username_field.text.strip_edges()}, "add-friend")
@@ -769,11 +792,14 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 		var names: PackedStringArray = []
 		friend_list.clear()
 		friend_usernames.clear()
+		friend_ids.clear()
+		selected_friend_id = ""
 		for friend in friends:
 			if friend is Dictionary:
 				var username := str(friend.get("username", "Player"))
 				var online := bool(friend.get("online", false))
 				friend_usernames.append(username)
+				friend_ids.append(str(friend.get("id", "")))
 				friend_list.add_item(username + ("  •  ONLINE" if online else "  •  OFFLINE"))
 				names.append(username + (" • ONLINE" if online else " • OFFLINE"))
 		social_status_label.text = "FRIENDS: " + (", ".join(names) if not names.is_empty() else "No friends yet.") + " — select a friend to invite."
@@ -794,6 +820,14 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 		_refresh_friends()
 	elif social_action == "invite-friend":
 		social_status_label.text = "Room invitation sent. It expires in 10 minutes."
+	elif social_action == "remove-friend":
+		social_status_label.text = "Friend removed."
+		selected_friend_id = ""
+		_refresh_friends()
+	elif social_action == "block-friend":
+		social_status_label.text = "Player blocked. They can no longer send you friend or room invitations."
+		selected_friend_id = ""
+		_refresh_friends()
 	elif social_action == "invites":
 		pending_room_invites.clear()
 		for invite in parsed.get("invites", []):
