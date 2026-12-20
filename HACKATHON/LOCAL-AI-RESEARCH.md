@@ -71,6 +71,8 @@ Reference: https://docs.ollama.com/api/introduction
 - [x] One in-game chat with General, Code, Visual and World routes.
 - [x] Server-side Ollama-compatible local text provider, with no Authorization header for local calls.
 - [x] Local model status endpoint reports reachability and installed model names.
+- [x] Consent-based Windows setup script offers Qwen3 4B or 8B download after Ollama is installed.
+- [x] In-game chat displays whether the selected local model is reachable and installed.
 - [x] Hosted fal.ai API-key integration removed from the active backend.
 - [x] Hosted asset buttons removed from the game UI until local workers are implemented.
 - [ ] Add local image workflow adapter for ComfyUI.
