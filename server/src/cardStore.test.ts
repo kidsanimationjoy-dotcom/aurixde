@@ -15,7 +15,11 @@ test("cards never evolve AURIX and only the implemented Name Card is purchasable
   assert.equal(cards.find(card => card.id === "name-card")?.price, 5000);
   assert.equal(cards.filter(card => card.status === "available").length, 1);
   assert.ok(cards.some(card => card.id === "tournament-entry-card"));
-  assert.ok(cards.some(card => card.id === "football-mode-card" && card.requiredRank === "Heroic"));
-  assert.ok(cards.some(card => card.id === "racing-mode-card" && card.requiredRank === "Heroic"));
+  assert.ok(cards.some(card => card.id === "game-room-vibe-card" && card.category === "room_creation"));
+  assert.ok(cards.some(card => card.id === "advanced-room-vibe-card" && card.category === "room_creation"));
+  assert.ok(cards.every(card => !/^(football|racing|basketball|volleyball|tennis|obstacle-course|parkour|karting|party-games|custom-game)-mode-card$/.test(card.id)));
+  const roomCard = cards.find(card => card.id === "game-room-vibe-card");
+  assert.match(roomCard?.benefit ?? "", /one custom HACKATHON room session/i);
+  assert.match(roomCard?.benefit ?? "", /not create a separate game/i);
   assert.ok(cards.every(card => !/evolv(e|ing).*aurix|aurix.*evolv(e|ing)/i.test(card.name + " " + card.description + " " + card.benefit)));
 });
