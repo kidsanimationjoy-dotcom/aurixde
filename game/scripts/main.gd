@@ -19,6 +19,7 @@ var auth_request: HTTPRequest
 var auth_register_mode := false
 var access_token := ""
 var pending_join_room_code := ""
+var connected_server_url := ""
 var social_request: HTTPRequest
 var social_action := ""
 var social_status_label: Label
@@ -621,6 +622,7 @@ func _on_network_connection_error(message: String) -> void:
 		network_status.text = "CONNECTION REJECTED — " + message
 
 func _on_network_connected() -> void:
+	connected_server_url = server_url_field.text.strip_edges().trim_suffix("/")
 	if network_status:
 		network_status.text = "CONNECTED — realtime server ready"
 	_check_local_ai_status()
@@ -759,7 +761,7 @@ func _on_social_request_completed(result: int, response_code: int, _headers: Pac
 		var invite_server_value: Variant = parsed.get("serverUrl", "")
 		var invite_server_url := str(invite_server_value) if invite_server_value is String else ""
 		social_status_label.text = "INVITATION ACCEPTED — JOINING ROOM %s" % room_code
-		if not invite_server_url.is_empty() and invite_server_url.trim_suffix("/") != server_url_field.text.strip_edges().trim_suffix("/") :
+		if not invite_server_url.is_empty() and invite_server_url.trim_suffix("/") != connected_server_url:
 			pending_join_room_code = room_code
 			server_url_field.text = invite_server_url
 			var reconnect_error: int = network_bridge.call("connect_to_server", invite_server_url, access_token)
