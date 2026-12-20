@@ -84,10 +84,12 @@ A disconnected authenticated player has a 30-second in-process grace period. Rec
 - Socket `matchmaking:join { gameMode: "solo" | "duo" | "squad" }`.
 - Socket `matchmaking:cancel`.
 - Current queue targets: 2 solo, 4 duo, 8 squad.
-- Players are queued by configured `SERVER_REGION` and mode; the queue prefers similar rank-point ratings.
-- When enough players are found, the server creates a shared room and notifies all participants. The room host starts the match.
+- Current queue targets: 2 solo, 4 duo, 8 squad.
+- With `REDIS_URL` and `PUBLIC_SERVER_URL` configured, authenticated players enter a shared Redis queue across regions. A match ticket chooses the server instance represented by the most players in the group; clients reconnect to that exact instance and claim the ticket using `matchmaking:claim`.
+- Without Redis, the server falls back to the local in-process region queue.
+- The Redis queue prevents a player from joining multiple queues, expires abandoned entries and uses two-minute match tickets.
 
-This is currently an in-memory queue on one server process. Private friend-room invitations can redirect across regions when all instances share PostgreSQL and publish their own `PUBLIC_SERVER_URL`. The optional Redis Socket.IO adapter can fan out live invite/presence events across instances when configured with one shared Redis endpoint. Public matchmaking itself is not yet worldwide distributed. Redis-backed queues, measured latency, automatic region selection and shared authoritative room coordination are still required.
+This is the first cross-region queue implementation, not a latency-optimized global service. It does not yet measure player-to-region RTT or account for regional server capacity, so redirected players may experience high latency. Each `PUBLIC_SERVER_URL` must identify the exact room-owning instance; do not send players through a load balancer that can route them to another in-memory room process. Shared Redis and PostgreSQL are required across regions. The Redis adapter distributes socket events and presence, but authoritative room state remains on the host instance.
 
 ## Profiles, H-Coins and match results
 
