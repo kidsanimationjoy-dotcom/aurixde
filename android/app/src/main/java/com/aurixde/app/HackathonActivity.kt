@@ -21,6 +21,7 @@ class HackathonActivity : Activity() {
     private lateinit var playerName: EditText
     private lateinit var roomCode: EditText
     private lateinit var status: TextView
+    private lateinit var contentRoot: LinearLayout
     private lateinit var roomDetails: TextView
     private var currentRoomCode: String? = null
 
@@ -185,7 +186,7 @@ class HackathonActivity : Activity() {
     }
 
     private fun rootAdd(view: android.view.View, params: LinearLayout.LayoutParams) {
-        (findViewById<ScrollView>(android.R.id.content).getChildAt(0) as? LinearLayout)?.addView(view, params)
+        contentRoot.addView(view, params)
     }
 
     private fun section(value: String) = text(value, 12f, cyan, true)
