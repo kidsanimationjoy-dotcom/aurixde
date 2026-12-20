@@ -12,6 +12,11 @@ var server_url_field: LineEdit
 var room_code_field: LineEdit
 var network_status: Label
 var room_code := ""
+var local_player_id := ""
+var match_live := false
+var movement_sync_timer := 0.0
+var local_health := 100
+var remote_players: Dictionary = {}
 
 func _ready() -> void:
 	_build_world()
@@ -287,7 +292,7 @@ func _add_touch_button(parent: GridContainer, label: String, action: String) -> 
 func _update_status() -> void:
 	if not status_label:
 		return
-	status_label.text = "HEALTH 100  |  PLAYERS 1  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [safe_radius, int(match_time) / 60, int(match_time) % 60]
+	status_label.text = "HEALTH %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [local_health, safe_radius, int(match_time) / 60, int(match_time) % 60]
 
 
 func _setup_network_bridge() -> void:
@@ -369,10 +374,28 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "match:finished":
 		if network_status:
 			network_status.text = "MATCH FINISHED"
-	elif event_name == "ai:task:progress":
+	elif event_name == "player:moved" and payload is Dictionary:\n\t\tvar id := str(payload.get("playerId", ""))\n\t\tif id != local_player_id:\n\t\t\t_upsert_remote_player(id, float(payload.get("x", 0.0)), float(payload.get("z", 0.0)))\n\telif event_name == "zone:state" and payload is Dictionary:\n\t\tsafe_radius = float(payload.get("radius", safe_radius))\n\telif event_name == "zone:damage" and payload is Dictionary:\n\t\tif local_player_id in payload.get("playerIds", []):\n\t\t\tlocal_health = max(0, local_health - int(payload.get("damage", 0)))\n\telif event_name == "ai:task:progress":
 		if payload is Dictionary and str(payload.get("playerId", "")) != "":
 			if network_status:
 				network_status.text = "AI %s • %d%% • GAME CONTINUES" % [str(payload.get("kind", "")).to_upper(), int(payload.get("progress", 0))]
 	elif event_name == "game:error":
 		if network_status:
 			network_status.text = str(payload.get("message", "Game server error.")) if payload is Dictionary else "Game server error."
+
+
+func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
+	if player_id.is_empty():
+		return
+	var avatar: MeshInstance3D = remote_players.get(player_id)
+	if not avatar:
+		avatar = MeshInstance3D.new()
+		var mesh := CapsuleMesh.new()
+		mesh.radius = 0.45
+		mesh.height = 1.8
+		avatar.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.95, 0.45, 0.18)
+		avatar.material_override = material
+		add_child(avatar)
+		remote_players[player_id] = avatar
+	avatar.position = Vector3(x, 0.9, z)
