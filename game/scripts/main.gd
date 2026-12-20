@@ -7,11 +7,17 @@ var match_time := 600.0
 var safe_radius := 115.0
 var zone_mesh: MeshInstance3D
 var status_label: Label
+var network_bridge: Node
+var server_url_field: LineEdit
+var room_code_field: LineEdit
+var network_status: Label
+var room_code := ""
 
 func _ready() -> void:
 	_build_world()
 	_build_player()
 	_build_hud()
+	_setup_network_bridge()
 	_build_zone()
 	_add_training_targets()
 	_update_status()
@@ -186,6 +192,38 @@ func _build_hud() -> void:
 	)
 	chat_button.text = "HIDE CHAT"
 
+	var network_panel := PanelContainer.new()
+	network_panel.position = Vector2(390, 128)
+	network_panel.size = Vector2(300, 190)
+	root.add_child(network_panel)
+	var network_column := VBoxContainer.new()
+	network_panel.add_child(network_column)
+	var network_title := Label.new()
+	network_title.text = "MULTIPLAYER CONNECTION"
+	network_column.add_child(network_title)
+	server_url_field = LineEdit.new()
+	server_url_field.placeholder_text = "ws://127.0.0.1:3001"
+	server_url_field.text = "http://127.0.0.1:3001"
+	network_column.add_child(server_url_field)
+	var connect_button := Button.new()
+	connect_button.text = "CONNECT"
+	connect_button.pressed.connect(_connect_game_server)
+	network_column.add_child(connect_button)
+	network_status = Label.new()
+	network_status.text = "OFFLINE — local training world"
+	network_column.add_child(network_status)
+	var create_room_button := Button.new()
+	create_room_button.text = "CREATE ROOM"
+	create_room_button.pressed.connect(_create_room)
+	network_column.add_child(create_room_button)
+	room_code_field = LineEdit.new()
+	room_code_field.placeholder_text = "Room code"
+	network_column.add_child(room_code_field)
+	var join_room_button := Button.new()
+	join_room_button.text = "JOIN ROOM"
+	join_room_button.pressed.connect(_join_room)
+	network_column.add_child(join_room_button)
+
 	if OS.has_feature("mobile"):
 		_build_touch_controls(root)
 
@@ -222,3 +260,91 @@ func _update_status() -> void:
 	if not status_label:
 		return
 	status_label.text = "HEALTH 100  |  PLAYERS 1  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [safe_radius, int(match_time) / 60, int(match_time) % 60]
+
+
+func _setup_network_bridge() -> void:
+	network_bridge = Node.new()
+	network_bridge.set_script(load("res://scripts/socketio_bridge.gd"))
+	add_child(network_bridge)
+	network_bridge.connected.connect(func():
+		if network_status:
+			network_status.text = "CONNECTED — realtime server ready"
+	)
+	network_bridge.disconnected.connect(func():
+		if network_status:
+			network_status.text = "DISCONNECTED"
+	)
+	network_bridge.socket_event.connect(_on_server_event)
+	network_bridge.request_result.connect(_on_server_ack)
+
+func _connect_game_server() -> void:
+	if not network_bridge:
+		return
+	var address := server_url_field.text.strip_edges()
+	if address.is_empty():
+		network_status.text = "Enter your game server address."
+		return
+	var result: int = network_bridge.connect_to_server(address)
+	network_status.text = "CONNECTING…" if result == OK else "Could not start connection (%s)." % result
+
+func _create_room() -> void:
+	if not network_bridge or not network_bridge.is_socket_connected:
+		network_status.text = "Connect to the server first."
+		return
+	var request_id: int = network_bridge.emit_with_ack("room:create", {"displayName": "Player"})
+	if request_id < 0:
+		network_status.text = "Room request failed to send."
+	else:
+		network_status.text = "Creating room…"
+
+func _join_room() -> void:
+	if not network_bridge or not network_bridge.is_socket_connected:
+		network_status.text = "Connect to the server first."
+		return
+	var code := room_code_field.text.strip_edges().to_upper()
+	if code.length() != 6:
+		network_status.text = "Enter a six-character room code."
+		return
+	var request_id: int = network_bridge.emit_with_ack("room:join", {"code": code, "displayName": "Player"})
+	if request_id < 0:
+		network_status.text = "Join request failed to send."
+	else:
+		network_status.text = "Joining room…"
+
+func _on_server_ack(_request_id: int, result: Variant) -> void:
+	if not network_status:
+		return
+	if result is Array and result.size() > 0 and result[0] is Dictionary:
+		var response: Dictionary = result[0]
+		if response.get("ok", false):
+			var room: Dictionary = response.get("room", {})
+			room_code = str(room.get("code", ""))
+			room_code_field.text = room_code
+			network_status.text = "ROOM READY — share code %s" % room_code
+		else:
+			network_status.text = str(response.get("error", "Server rejected the request."))
+	else:
+		network_status.text = "Server returned an unreadable response."
+
+func _on_server_event(event_name: String, payload: Variant) -> void:
+	if event_name == "room:state" and payload is Dictionary:
+		var status := str(payload.get("status", ""))
+		var players: Array = payload.get("players", [])
+		if network_status:
+			network_status.text = "ROOM %s • %s • %d PLAYERS" % [str(payload.get("code", "")), status.to_upper(), players.size()]
+	elif event_name == "match:countdown":
+		if network_status:
+			network_status.text = "MATCH STARTING…"
+	elif event_name == "match:started":
+		if network_status:
+			network_status.text = "MATCH LIVE — multiplayer connected"
+	elif event_name == "match:finished":
+		if network_status:
+			network_status.text = "MATCH FINISHED"
+	elif event_name == "ai:task:progress":
+		if payload is Dictionary and str(payload.get("playerId", "")) != "":
+			if network_status:
+				network_status.text = "AI %s • %d%% • GAME CONTINUES" % [str(payload.get("kind", "")).to_upper(), int(payload.get("progress", 0))]
+	elif event_name == "game:error":
+		if network_status:
+			network_status.text = str(payload.get("message", "Game server error.")) if payload is Dictionary else "Game server error."
