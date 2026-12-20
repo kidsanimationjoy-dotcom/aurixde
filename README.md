@@ -1,8 +1,8 @@
 # HACKATHON
 
-**Build your fighter. Build your arena. Enter the fight.**
+**Create your world. Shape your experience. Play together.**
 
-HACKATHON is an AI-assisted multiplayer fighting game. Players use natural-language prompts and a professional code workspace to create original fighters, abilities, visual styles and arena environments. Hosts configure the arena and match before inviting players into a room.
+HACKATHON is an AI-assisted multiplayer 3D game prototype with an original, cinematic visual direction. Players use one unified natural-language AI chat to create supported original characters, environments, interface elements and code previews.
 
 ## Repository status
 
@@ -30,14 +30,14 @@ Health check: GET /health (default port 3001).
 ## Planned milestones
 
 1. Replace the old automation dashboard with the HACKATHON Android experience.
-2. Build Fighter Studio: AI chat, code editor, file explorer and live preview.
-3. Build Arena Studio and the 3D fighting runtime.
+2. Connect the unified AI chat to validated creation previews and approval.
+3. Build the high-fidelity 3D asset, animation and environment pipeline.
 4. Connect the Android client to authenticated multiplayer rooms.
 5. Add tournament challenges, judging, ranks and the H-Coins ledger.
 6. Add regional matchmaking, persistence, moderation, observability and scale testing.
 
 ## Safety and fairness
 
-Player-generated content must be validated declarative specifications, not arbitrary code executed by the live match server. The server remains authoritative for combat, timer, scores and currency. Read [content and match integrity rules](HACKATHON/CONTENT-SAFETY.md).
+Player-generated content must be validated declarative specifications, not arbitrary code executed by the live match server. The server remains authoritative for shared session state, timers, progression and creator credits. Read [content and match integrity rules](HACKATHON/CONTENT-SAFETY.md).
 
 One million global concurrent users is a long-term engineering target requiring regional infrastructure and extensive load testing; it is not a current capacity claim.
