@@ -16,6 +16,8 @@ jobs:
     env:
       REDIS_URL: redis://localhost:6379
       HACKATHON_REDIS_TESTS: "true"
+      DATABASE_URL: postgresql://hackathon:testpass@localhost:5432/hackathon
+      HACKATHON_POSTGRES_TESTS: "true"
     services:
       redis:
         image: redis:7-alpine
@@ -23,6 +25,19 @@ jobs:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hackathon
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: hackathon
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hackathon -d hackathon"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
@@ -35,6 +50,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm run db:migrate
       - run: npm run build
       - run: npm test
       - run: docker build -t hackathon-server:ci .
