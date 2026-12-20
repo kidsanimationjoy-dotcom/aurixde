@@ -11,17 +11,17 @@ This document is the production architecture and implementation gate.
 Implemented in the repository:
 - PostgreSQL schema and migration runner for permanent player UUIDs, hashed sessions, friends, blocks, parties, room invitations, match results and H-Coin ledger events.
 - Registration/login API with scrypt password hashing, revocable opaque sessions and authenticated Socket.IO identity.
-- Friend requests, accept/decline, friend lists, block/unblock, local online presence and persisted room invitations.
+- Friend requests, accept/decline, friend lists, block/unblock, Redis TTL online presence when configured and persisted room invitations.
 - Cross-region private-room invitation redirect: invitations store the inviter region and public URL; the client can reconnect to that region before joining, provided all regions share the same PostgreSQL database and each configures `PUBLIC_SERVER_URL`.
 - Durable authenticated player progression and idempotent match/tournament H-Coin settlement.
 - A local fallback matchmaking queue and a Redis-backed global queue for solo (2), duo (4) and squad (8); global tickets redirect players to one host instance and require a claim. Also includes 30-second reconnect grace for a still-running room.
-- Optional Redis Socket.IO adapter for cross-instance event fan-out; it does not replicate authoritative room state or matchmaking queues.
+- Optional Redis Socket.IO adapter for cross-instance event fan-out and a Redis-backed global matchmaking queue; neither replicates authoritative room state.
 - Docker deployment starter with PostgreSQL, Redis and migration-on-start.
 - Godot Android/Windows client account controls, friend controls, invite acceptance and matchmaking controls.
 
 Still not implemented/deployed:
-- Redis-backed distributed presence and matchmaking queues. The Socket.IO adapter exists, but presence is still calculated locally.
-- Cross-region public matchmaking and latency-based region selection.
+- Latency-aware region selection, regional capacity routing and shared authoritative room state. The Redis queue assigns a host based on group majority, not measured player latency.
+- Latency-based region selection and capacity-aware cross-region public matchmaking. The first Redis global queue exists but has not been deployed or validated across real regions.
 - Multiple deployed regional game-server fleets, shared room-state coordination or cross-instance reconnect.
 - Persistent party creation/membership and party matchmaking.
 - End-to-end tests against a real configured PostgreSQL database, production monitoring, security review and load testing.
