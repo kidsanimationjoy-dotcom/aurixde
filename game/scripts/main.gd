@@ -17,7 +17,14 @@ var local_player_id := ""
 var match_live := false
 var movement_sync_timer := 0.0
 var local_health := 100
-var remote_players: Dictionary = {}\nvar prompt_editor: TextEdit\nvar tournament_request: HTTPRequest\nvar tournament_list: ItemList\nvar tournament_details: Label\nvar tournament_ids: Array[String] = []\nvar selected_tournament_id := ""\nvar pending_request_kind: Dictionary = {}
+var remote_players: Dictionary = {}
+var prompt_editor: TextEdit
+var tournament_request: HTTPRequest
+var tournament_list: ItemList
+var tournament_details: Label
+var tournament_ids: Array[String] = []
+var selected_tournament_id := ""
+var pending_request_kind: Dictionary = {}
 
 func _ready() -> void:
 	_build_world()
@@ -267,6 +274,50 @@ func _build_hud() -> void:
 	)
 	network_column.add_child(repair_button)
 
+	var tournament_button := Button.new()
+	tournament_button.text = "TOURNAMENTS"
+	tournament_button.position = Vector2(730, 128)
+	tournament_button.size = Vector2(150, 42)
+	root.add_child(tournament_button)
+	var tournament_panel := PanelContainer.new()
+	tournament_panel.position = Vector2(730, 180)
+	tournament_panel.size = Vector2(420, 390)
+	root.add_child(tournament_panel)
+	var tournament_column := VBoxContainer.new()
+	tournament_panel.add_child(tournament_column)
+	var tournament_heading := Label.new()
+	tournament_heading.text = "HACKATHON TOURNAMENTS"
+	tournament_column.add_child(tournament_heading)
+	tournament_details = Label.new()
+	tournament_details.text = "Refresh to load creator challenges."
+	tournament_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tournament_column.add_child(tournament_details)
+	tournament_list = ItemList.new()
+	tournament_list.custom_minimum_size = Vector2(380, 190)
+	tournament_list.item_selected.connect(_on_tournament_selected)
+	tournament_column.add_child(tournament_list)
+	var refresh_tournaments := Button.new()
+	refresh_tournaments.text = "REFRESH EVENTS"
+	refresh_tournaments.pressed.connect(_refresh_tournaments)
+	tournament_column.add_child(refresh_tournaments)
+	var join_tournament := Button.new()
+	join_tournament.text = "JOIN SELECTED EVENT"
+	join_tournament.pressed.connect(_join_selected_tournament)
+	tournament_column.add_child(join_tournament)
+	var submit_tournament := Button.new()
+	submit_tournament.text = "FREEZE CHAT DRAFT AS SUBMISSION"
+	submit_tournament.pressed.connect(_submit_tournament_draft)
+	tournament_column.add_child(submit_tournament)
+	tournament_panel.visible = false
+	tournament_button.pressed.connect(func():
+		tournament_panel.visible = not tournament_panel.visible
+		if tournament_panel.visible:
+			_refresh_tournaments()
+	)
+	tournament_request = HTTPRequest.new()
+	add_child(tournament_request)
+	tournament_request.request_completed.connect(_on_tournaments_loaded)
+
 	if OS.has_feature("mobile"):
 		_build_touch_controls(root)
 
@@ -333,11 +384,12 @@ func _create_room() -> void:
 		mode = "duo"
 	elif game_mode_select.selected == 2:
 		mode = "solo"
-	network_bridge.call("emit_with_ack", "room:create", {
+	var request_id: int = network_bridge.call("emit_with_ack", "room:create", {
 		"displayName": "Player",
 		"gameMode": mode,
 		"maxPlayers": 50
 	})
+	pending_request_kind[request_id] = "room-create"
 
 func _join_room() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
@@ -347,7 +399,8 @@ func _join_room() -> void:
 	if code.length() != 6:
 		network_status.text = "Enter a six-character room code."
 		return
-	var request_id: int = network_bridge.call("emit_with_ack", "room:join", {"code": code, "displayName": "Player"})\n\tpending_request_kind[request_id] = "room-join"
+	var request_id: int = network_bridge.call("emit_with_ack", "room:join", {"code": code, "displayName": "Player"})
+\tpending_request_kind[request_id] = "room-join"
 
 func _on_server_ack(request_id: int, result: Variant) -> void:
 	var request_kind := str(pending_request_kind.get(request_id, "room"))
@@ -458,6 +511,15 @@ func _on_tournaments_loaded(result: int, response_code: int, _headers: PackedStr
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary:
 		tournament_details.text = "Tournament response could not be read."
+		return
+	if parsed.has("id"):
+		tournament_details.text = "%s\n\n%s\n\nStatus: %s\nEntries: %d\nSubmissions: %d" % [
+			str(parsed.get("title", "Tournament")),
+			str(parsed.get("brief", "")),
+			str(parsed.get("status", "scheduled")).to_upper(),
+			int(parsed.get("participantCount", 0)),
+			int(parsed.get("submissionCount", 0))
+		]
 		return
 	var events: Array = parsed.get("tournaments", [])
 	tournament_list.clear()
