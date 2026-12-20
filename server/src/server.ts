@@ -641,7 +641,7 @@ io.on("connection", async socket => {
     }
     for (const entry of match.players) {
       io.in(playerInstanceChannel(entry.playerId)).socketsJoin(roomChannel(room));
-      io.to(entry.playerId).emit("matchmaking:found", {
+      io.to(playerInstanceChannel(entry.playerId)).emit("matchmaking:found", {
         room: publicRoom(room),
         region: match.region,
         hostPlayerId: host.playerId
@@ -692,7 +692,7 @@ io.on("connection", async socket => {
       for (const entry of ticket.players) io.in(playerInstanceChannel(entry.playerId)).socketsJoin(roomChannel(room));
       await globalMatchmaking.complete(ticket, claim.lockToken!, room.code);
       for (const entry of ticket.players) {
-        io.to(entry.playerId).emit("matchmaking:found", { room: publicRoom(room), region: ticket.hostRegion });
+        io.to(playerInstanceChannel(entry.playerId)).emit("matchmaking:found", { room: publicRoom(room), region: ticket.hostRegion });
       }
       emitRoom(room);
       return ack?.({ ok: true, matched: true, room: publicRoom(room) });
@@ -774,7 +774,7 @@ io.on("connection", async socket => {
         gameMode: room.gameMode
       });
       for (const player of room.players.values()) {
-        io.to(player.id).emit("match:spawn", { x: player.positionX, z: player.positionZ, squad: player.squad });
+        io.to(playerInstanceChannel(player.id)).emit("match:spawn", { x: player.positionX, z: player.positionZ, squad: player.squad });
       }
 
       const startedAt = Date.now();
