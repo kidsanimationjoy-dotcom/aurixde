@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { TournamentManager } from "./tournaments.js";
+
+test("tournament lifecycle accepts entries, freezes submissions and publishes results", () => {
+  const manager = new TournamentManager();
+  const start = 1_000_000;
+  const tournament = manager.create({
+    title: "Creator Sprint",
+    brief: "Build a balanced movement ability.",
+    mode: "creator",
+    startsAt: start,
+    durationMinutes: 5,
+    maxParticipants: 20,
+    rewardCoins: 500
+  }, start - 1);
+  assert.ok(tournament);
+  assert.equal(tournament.status, "scheduled");
+  assert.equal(manager.get(tournament.id, start)?.status, "live");
+  assert.equal(manager.join(tournament.id, "p1", "Player One", null, start).ok, true);
+  const submission = manager.submit(tournament.id, "p1", { ability: "dash", cooldown: 8 }, start + 100);
+  assert.equal(submission.ok, true);
+  assert.equal(manager.submit(tournament.id, "p1", { ability: "changed" }, start + 200).ok, false);
+  assert.equal(manager.get(tournament.id, start + 300_000)?.status, "judging");
+  const result = manager.publishResults(tournament.id, [
+    { participantId: "p1", place: 1, score: 95, rewardCoins: 500 }
+  ], start + 300_001);
+  assert.equal(result.ok, true);
+  assert.equal(manager.get(tournament.id, start + 300_002)?.status, "completed");
+});
+
+test("tournament submissions require entry and reject oversized content", () => {
+  const manager = new TournamentManager();
+  const tournament = manager.create({ title: "Test", brief: "Make a test", mode: "creator" });
+  assert.ok(tournament);
+  assert.equal(manager.submit(tournament.id, "stranger", { code: "x" }).ok, false);
+  manager.join(tournament.id, "p1", "Player");
+  assert.equal(manager.submit(tournament.id, "p1", "x".repeat(13000)).ok, false);
+});
+
+test("tournament validates modes and results", () => {
+  const manager = new TournamentManager();
+  assert.equal(manager.create({ title: "Bad", brief: "Bad mode", mode: "gambling" }), null);
+  const tournament = manager.create({ title: "Open", brief: "Build something", mode: "team-creator", durationMinutes: 5 });
+  assert.ok(tournament);
+  assert.equal(manager.publishResults(tournament.id, [], tournament.endsAt + 1).ok, true);
+});
