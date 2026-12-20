@@ -155,6 +155,9 @@ test("local-only policy rejects hosted providers and reports the active policy",
   const gateway = new AiGateway({
     enabled: true,
     localOnly: true,
+    baseUrl: "https://legacy-hosted.example.test/v1",
+    apiKey: "legacy-hosted-key",
+    model: "legacy-hosted-model",
     providers: [
       {
         id: "hosted-anthropic",
@@ -192,6 +195,7 @@ test("local-only policy rejects hosted providers and reports the active policy",
   });
 
   const status = gateway.status();
+  assert.equal(status.assistantName, "AURIX");
   assert.equal(status.localOnly, true);
   assert.deepEqual(status.providers.map(provider => provider.id), ["local-model"]);
 
