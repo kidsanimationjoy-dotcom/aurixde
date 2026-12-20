@@ -319,12 +319,35 @@ func _build_hud() -> void:
 	tournament_request.request_completed.connect(_on_tournaments_loaded)
 
 	if OS.has_feature("mobile"):
+		chat_button.position = Vector2(20, 92)
+		chat_panel.position = Vector2(20, 142)
+		chat_panel.size = Vector2(360, 205)
+		prompt_editor.custom_minimum_size = Vector2(320, 70)
+		chat_visible = false
+		chat_panel.visible = false
+		chat_button.text = "AI CHAT"
+		network_panel.position = Vector2(20, 142)
+		network_panel.size = Vector2(360, 300)
+		network_panel.visible = false
+		var network_toggle := Button.new()
+		network_toggle.text = "MULTIPLAYER"
+		network_toggle.position = Vector2(145, 92)
+		network_toggle.size = Vector2(125, 42)
+		root.add_child(network_toggle)
+		network_toggle.pressed.connect(func():
+			network_panel.visible = not network_panel.visible
+		)
+		tournament_button.position = Vector2(280, 92)
+		tournament_button.size = Vector2(125, 42)
+		tournament_panel.position = Vector2(20, 142)
+		tournament_panel.size = Vector2(360, 280)
+		tournament_list.custom_minimum_size = Vector2(320, 100)
 		_build_touch_controls(root)
 
 func _build_touch_controls(root: Control) -> void:
 	var pad := GridContainer.new()
 	pad.columns = 3
-	pad.position = Vector2(24, 500)
+	pad.position = Vector2(24, root.get_viewport_rect().size.y - 145)
 	pad.size = Vector2(190, 150)
 	root.add_child(pad)
 	pad.add_child(Control.new())
@@ -335,7 +358,7 @@ func _build_touch_controls(root: Control) -> void:
 	_add_touch_button(pad, "→", "move_right")
 	var jump := Button.new()
 	jump.text = "JUMP"
-	jump.position = Vector2(230, 560)
+	jump.position = Vector2(230, root.get_viewport_rect().size.y - 100)
 	jump.size = Vector2(100, 58)
 	root.add_child(jump)
 	jump.button_down.connect(func(): Input.action_press("jump"))
