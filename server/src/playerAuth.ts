@@ -302,7 +302,7 @@ export class PlayerAuthService {
     return (result.rowCount ?? 0) > 0;
   }
 
-  async sendRoomInvite(senderId: string, receiverUsernameInput: unknown, roomCode: string) {
+  async sendRoomInvite(senderId: string, receiverUsernameInput: unknown, roomCode: string, serverRegion: string, serverUrl: string) {
     const receiver = await this.findPlayerByUsername(receiverUsernameInput);
     if (!receiver || receiver.id === senderId) return { ok: false as const, error: "PLAYER_NOT_FOUND" };
     const friendship = await this.pool.query(
@@ -316,15 +316,15 @@ export class PlayerAuthService {
     );
     if (blocked.rowCount) return { ok: false as const, error: "UNAVAILABLE" };
     const invite = await this.pool.query(
-      "INSERT INTO game_invites (room_code, sender_id, receiver_id, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes') RETURNING id, room_code AS \"roomCode\", expires_at AS \"expiresAt\"",
-      [roomCode, senderId, receiver.id]
+      "INSERT INTO game_invites (room_code, sender_id, receiver_id, expires_at, server_region, server_url) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes', $4, $5) RETURNING id, room_code AS \"roomCode\", expires_at AS \"expiresAt\", server_region AS \"serverRegion\", server_url AS \"serverUrl\"",
+      [roomCode, senderId, receiver.id, serverRegion, serverUrl || null]
     );
     return { ok: true as const, invite: invite.rows[0], receiver };
   }
 
   async listRoomInvites(playerId: string) {
     const result = await this.pool.query(
-      "SELECT i.id, i.room_code AS \"roomCode\", i.status, i.expires_at AS \"expiresAt\", i.created_at AS \"createdAt\", p.id AS \"senderId\", p.username AS \"senderUsername\", p.display_name AS \"senderDisplayName\" FROM game_invites i JOIN players p ON p.id = i.sender_id WHERE i.receiver_id = $1 AND i.status = 'pending' AND i.expires_at > NOW() ORDER BY i.created_at DESC LIMIT 50",
+      "SELECT i.id, i.room_code AS \"roomCode\", i.server_region AS \"serverRegion\", i.server_url AS \"serverUrl\", i.status, i.expires_at AS \"expiresAt\", i.created_at AS \"createdAt\", p.id AS \"senderId\", p.username AS \"senderUsername\", p.display_name AS \"senderDisplayName\" FROM game_invites i JOIN players p ON p.id = i.sender_id WHERE i.receiver_id = $1 AND i.status = 'pending' AND i.expires_at > NOW() ORDER BY i.created_at DESC LIMIT 50",
       [playerId]
     );
     return result.rows;
@@ -335,8 +335,8 @@ export class PlayerAuthService {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
-      const invite = await client.query<{ sender_id: string; room_code: string | null }>(
-        "SELECT sender_id, room_code FROM game_invites WHERE id = $1 AND receiver_id = $2 AND status = 'pending' AND expires_at > NOW() FOR UPDATE",
+      const invite = await client.query<{ sender_id: string; room_code: string | null; server_region: string | null; server_url: string | null }>(
+        "SELECT sender_id, room_code, server_region, server_url FROM game_invites WHERE id = $1 AND receiver_id = $2 AND status = 'pending' AND expires_at > NOW() FOR UPDATE",
         [inviteId, playerId]
       );
       if (!invite.rows[0]) { await client.query("ROLLBACK"); return { ok: false as const, error: "INVITE_NOT_FOUND_OR_EXPIRED" }; }
@@ -352,7 +352,7 @@ export class PlayerAuthService {
         [inviteId, decision === "accept" ? "accepted" : "declined"]
       );
       await client.query("COMMIT");
-      return { ok: true as const, roomCode: invite.rows[0].room_code };
+      return { ok: true as const, roomCode: invite.rows[0].room_code, serverRegion: invite.rows[0].server_region, serverUrl: invite.rows[0].server_url };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
