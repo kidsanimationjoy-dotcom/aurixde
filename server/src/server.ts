@@ -284,7 +284,10 @@ app.post("/rooms/:code/invites", async (req, res) => {
       expiresAt: result.invite.expiresAt
     });
     return res.status(201).json({ ok: true, invite: result.invite });
-  } catch (error) {\n    if (error instanceof AuthError) return res.status(400).json({ error: error.code });\n    return res.status(500).json({ error: "Could not send game invitation" });\n  }
+  } catch (error) {
+    if (error instanceof AuthError) return res.status(400).json({ error: error.code });
+    return res.status(500).json({ error: "Could not send game invitation" });
+  }
 });
 app.post("/invites/:id/respond", async (req, res) => {
   try {
@@ -327,6 +330,7 @@ app.post("/friends/requests/:id/respond", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: "Invalid request ID" });
     const result = await authService.respondFriendRequest(player.id, req.params.id, req.body?.decision);
     return res.status(result.ok ? 200 : 400).json(result);
   } catch { return res.status(500).json({ error: "Could not respond to friend request" }); }
