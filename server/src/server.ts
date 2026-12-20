@@ -240,6 +240,7 @@ function clearPlayerAiTask(playerId: string): void {
 
 async function finishRoom(room: RoomState, reason: string): Promise<void> {
   if (room.status === "finished") return;
+  const matchId = room.code + ":" + room.createdAt;
   room.status = "finished";
   const ticker = matchIntervals.get(room.code);
   if (ticker) clearInterval(ticker);
@@ -267,7 +268,7 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
     const persistentId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(player.id);
     if (authService && persistentId) {
       try {
-        profile = await authService.settleMatch(player.id, room.code, placement, player.squad === winningSquad, hCoinReward);
+        profile = await authService.settleMatch(player.id, matchId, placement, player.squad === winningSquad, hCoinReward);
         progression.restoreProfile(profile);
         settlementPersisted = true;
       } catch (error) {
@@ -275,7 +276,7 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
       }
     } else {
       profile = progression.awardMatch(player.id, player.displayName, placement, player.squad === winningSquad, Date.now(), {
-        eventId: room.code,
+        eventId: matchId,
         hCoinReward
       });
       settlementPersisted = true;
