@@ -324,7 +324,11 @@ app.get("/friends", async (req, res) => {
     const player = await authenticatedPlayer(req, res);
     if (!player || !authService) return;
     const friends = await authService.listFriends(player.id);
-    return res.json({ friends: friends.map(friend => ({ ...friend, online: (connectedPlayers.get(friend.id) ?? 0) > 0 })) });
+    const withPresence = await Promise.all(friends.map(async friend => ({
+      ...friend,
+      online: await presence.isOnline(friend.id).catch(() => (connectedPlayers.get(friend.id) ?? 0) > 0)
+    })));
+    return res.json({ friends: withPresence });
   } catch { return res.status(500).json({ error: "Could not load friends" }); }
 });
 app.get("/friends/requests", async (req, res) => {
