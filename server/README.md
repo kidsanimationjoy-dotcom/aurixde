@@ -87,7 +87,7 @@ A disconnected authenticated player has a 30-second in-process grace period. Rec
 - Players are queued by configured `SERVER_REGION` and mode; the queue prefers similar rank-point ratings.
 - When enough players are found, the server creates a shared room and notifies all participants. The room host starts the match.
 
-This is currently an in-memory queue on one server process. Private friend-room invitations can redirect across regions when all instances share PostgreSQL and publish their own `PUBLIC_SERVER_URL`. Public matchmaking itself is not yet worldwide distributed. Redis-backed queues, measured latency, automatic region selection and multiple regional game-server deployments are still required.
+This is currently an in-memory queue on one server process. Private friend-room invitations can redirect across regions when all instances share PostgreSQL and publish their own `PUBLIC_SERVER_URL`. The optional Redis Socket.IO adapter can fan out live invite/presence events across instances when configured with one shared Redis endpoint. Public matchmaking itself is not yet worldwide distributed. Redis-backed queues, measured latency, automatic region selection and shared authoritative room coordination are still required.
 
 ## Profiles, H-Coins and match results
 
