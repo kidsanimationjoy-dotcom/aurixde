@@ -2,9 +2,9 @@
 
 ## What this setup supports today
 
-The current server can run one authoritative room process per regional endpoint. Authenticated friends and room invitations are stored in PostgreSQL. A friend accepting an invitation can reconnect to the inviter's configured region endpoint before joining the room.
+The current server can run one authoritative room process per regional endpoint. Authenticated friends and room invitations are stored in PostgreSQL. Accepting an invitation returns the inviter's exact region URL and server instance ID so the client can reconnect to the room-owning instance before joining.
 
-The Redis adapter distributes Socket.IO events and TTL presence. The global queue also uses Redis to create cross-region match tickets and select a region using client RTT measurements, but it does not share authoritative room state between instances. With a shared Redis endpoint, authenticated players can enter a global queue from different regions. The ticket assigns one exact host instance and redirects the group there. This first version does not measure client latency, so it is not yet latency-optimized matchmaking.
+The Redis adapter distributes Socket.IO events and TTL presence. The global queue uses Redis to create cross-region match tickets. The client measures HTTP RTT to configured region health endpoints; the queue selects a region that minimizes the group's worst measured RTT, with average RTT as a tie-break. A ticket assigns one exact host instance and redirects the group there. This is a first-pass latency heuristic, not a guarantee of good in-match network quality.
 
 ## First public region
 
@@ -46,11 +46,10 @@ The included Compose file starts a local PostgreSQL service for a simple single-
 
 ## What is still needed for true global matchmaking
 
-- A Redis-backed global matchmaking coordinator and presence store.
-- Client-to-region latency probes and server health/capacity checks.
-- A region-selection policy that groups players in an acceptable-latency region.
+- Server-capacity-aware admission and region selection, plus packet-loss/jitter measurements and in-match network-quality monitoring.
+- A production policy for acceptable latency thresholds, queue expansion and fallback when no common region is suitable.
 - Cross-instance room ownership and state coordination, or dedicated authoritative match servers.
 - Distributed Socket.IO adapter and reconnect state.
 - Load, latency, reconnect, abuse and failure testing in each region.
 
-Until these components are deployed, do not describe public matchmaking as worldwide or multi-region. Private friend invitations can cross regions using the shared database and direct region URL, but public queues remain region-local.
+The Redis-backed global queue and region RTT routing are implemented in code, but they only operate across independently deployed regional endpoints that share the same Redis and PostgreSQL services. Until those endpoints are deployed and load-tested, do not claim a live worldwide player network. Private friend invitations can target an exact configured room owner, but that owner must remain online.
