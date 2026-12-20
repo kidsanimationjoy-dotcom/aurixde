@@ -171,7 +171,7 @@ io.on("connection", (socket) => {
     const room = [...rooms.values()].find(r => r.players.has(socket.id));
     const attacker = room && playerFor(room, socket.id);
     const target = room && playerFor(room, String(targetId));
-    if (!room || room.status !== "active" || !attacker || !target || target.id === attacker.id || target.health <= 0) return;
+    if (!room || room.status !== "active" || !attacker || !target || target.id === attacker.id || target.health <= 0) return;\n    if (attacker.squad === target.squad) return sendError(socket, "Friendly fire is disabled.");
     const now = Date.now();
     if (now - attacker.lastAttackAt < ATTACK_COOLDOWN_MS) return sendError(socket, "Attack is cooling down.");
     attacker.lastAttackAt = now;
