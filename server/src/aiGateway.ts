@@ -136,7 +136,7 @@ export class AiGateway {
         response = await this.fetcher(baseUrl + "/v1/messages", {
           method: "POST",
           headers: {
-            "x-api-key": provider.apiKey,
+            "x-api-key": provider.apiKey ?? "",
             "anthropic-version": "2023-06-01",
             "Content-Type": "application/json"
           },
