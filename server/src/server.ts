@@ -366,13 +366,14 @@ app.post("/rooms/:code/invites", async (req, res) => {
     if (!room || room.status !== "lobby" || !room.players.has(player.id)) {
       return res.status(403).json({ error: "You must be in an open lobby to invite a friend" });
     }
-    const result = await authService.sendRoomInvite(player.id, req.body?.username, code, serverRegion, process.env.PUBLIC_SERVER_URL ?? "");
+    const result = await authService.sendRoomInvite(player.id, req.body?.username, code, serverRegion, process.env.PUBLIC_SERVER_URL ?? "", serverInstanceId);
     if (!result.ok) return res.status(400).json(result);
     io.to(result.receiver.id).emit("game:invite", {
       inviteId: result.invite.id,
       roomCode: code,
       serverRegion,
       serverUrl: process.env.PUBLIC_SERVER_URL ?? "",
+      serverInstanceId,
       sender: { id: player.id, username: player.username, displayName: player.displayName },
       expiresAt: result.invite.expiresAt
     });
