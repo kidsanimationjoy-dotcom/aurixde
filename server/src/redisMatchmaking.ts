@@ -90,6 +90,12 @@ export class RedisMatchmakingCoordinator {
     const acquired = await this.redis.set(lockKey, token, { NX: true, PX: 5000 });
     if (!acquired) return null;
     try {
+      await this.redis.eval(`
+        local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+        for _, playerId in ipairs(expired) do redis.call('HDEL', KEYS[2], playerId) end
+        redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+        return #expired
+      `, { keys: [this.queueKey(gameMode), this.dataKey(gameMode)], arguments: [String(now - 120_000)] });
       const target = matchmakingTarget(gameMode);
       const ids = await this.redis.zRange(this.queueKey(gameMode), 0, 39);
       if (ids.length < target) return null;
