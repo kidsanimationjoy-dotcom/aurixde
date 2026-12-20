@@ -878,3 +878,22 @@ io.on("connection", async socket => {
 
 const port = Number(process.env.PORT ?? 3001);
 httpServer.listen(port, "0.0.0.0", () => console.log("HACKATHON realtime server listening on :" + port));
+
+let shuttingDown = false;
+async function shutdown(): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  for (const timer of disconnectTimers.values()) clearTimeout(timer);
+  for (const timer of matchIntervals.values()) clearInterval(timer);
+  for (const timer of matchTimeouts.values()) clearTimeout(timer);
+  for (const task of activeAiTasks.values()) clearInterval(task.timer);
+  httpServer.close();
+  httpServer.closeAllConnections();
+  await Promise.all([
+    authService?.close(),
+    redisPubClient?.quit(),
+    redisSubClient?.quit()
+  ]);
+}
+process.once("SIGTERM", () => { void shutdown(); });
+process.once("SIGINT", () => { void shutdown(); });
