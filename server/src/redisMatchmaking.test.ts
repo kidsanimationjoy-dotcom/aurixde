@@ -117,6 +117,26 @@ test("Redis global queue assigns, claims and completes a cross-region match tick
     const completed = await coordinator.getPlayerTicket(firstId);
     assert.equal(completed?.status, "completed");
     assert.equal(completed?.roomCode, "ROOM42");
+    const cancelA = randomUUID();
+    const cancelB = randomUUID();
+    await coordinator.enqueue({
+      playerId: cancelA, displayName: "Cancel A", gameMode: "solo", region: "africa-west",
+      skillRating: 1000, enqueuedAt: Date.now() + 10, serverUrl: "https://africa-instance.example",
+      serverInstanceId: "africa-instance-" + suffix
+    });
+    await coordinator.enqueue({
+      playerId: cancelB, displayName: "Cancel B", gameMode: "solo", region: "europe-west",
+      skillRating: 1000, enqueuedAt: Date.now() + 11, serverUrl: "https://europe-instance.example",
+      serverInstanceId: "europe-instance-" + suffix
+    });
+    const cancelTicket = await coordinator.tryFormTicket("solo");
+    assert.ok(cancelTicket);
+    const cancelled = await coordinator.cancel(cancelA);
+    assert.equal(cancelled.removed, true);
+    assert.equal(cancelled.ticket?.status, "cancelled");
+    const rejectedClaim = await coordinator.claim(cancelTicket.id, cancelB, cancelTicket.hostInstanceId);
+    assert.equal(rejectedClaim.status, "invalid");
+    if (rejectedClaim.status === "invalid") assert.equal(rejectedClaim.error, "MATCH_TICKET_CANCELLED");
   } finally {
     await client.quit();
   }
