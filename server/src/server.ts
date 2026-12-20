@@ -11,7 +11,8 @@ import { AiGateway } from "./aiGateway.js";
 import { ProgressionService } from "./progression.js";
 import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
-import { MatchmakingQueue, matchmakingTarget, type MatchGameMode } from "./matchmaking.js";
+import { MatchmakingQueue, type MatchGameMode } from "./matchmaking.js";
+import { PlayerPresence } from "./playerPresence.js";
 
 const app = express();
 const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? "").split(",").map(origin => origin.trim()).filter(Boolean);
@@ -25,6 +26,7 @@ const io = new Server(httpServer, {
 });
 const redisPubClient = process.env.REDIS_URL ? createClient({ url: process.env.REDIS_URL }) : null;
 const redisSubClient = redisPubClient?.duplicate() ?? null;
+const presence = new PlayerPresence(redisPubClient ?? undefined);
 if (redisPubClient && redisSubClient) {
   redisPubClient.on("error", error => console.error("Redis publisher error:", error.message));
   redisSubClient.on("error", error => console.error("Redis subscriber error:", error.message));
@@ -41,6 +43,7 @@ const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env
 if (process.env.AUTH_REQUIRED === "true" && !authService) throw new Error("AUTH_REQUIRED=true needs DATABASE_URL");
 const connectedPlayers = new Map<string, number>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const presenceTimers = new Map<string, ReturnType<typeof setInterval>>();
 const DISCONNECT_GRACE_MS = 30_000;
 const authAttempts = new Map<string, { count: number; resetAt: number }>();
 const socialAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -473,8 +476,19 @@ io.use(async (socket, next) => {
 io.on("connection", async socket => {
   const playerId: string = String(socket.data.playerId ?? socket.id);
   const displayName = String(socket.data.displayName ?? "Player");
-  connectedPlayers.set(playerId, (connectedPlayers.get(playerId) ?? 0) + 1);
   socket.join(playerId);
+  let presenceState;
+  try {
+    presenceState = await presence.connect(playerId, socket.id);
+    connectedPlayers.set(playerId, presenceState.count);
+  } catch {
+    socket.disconnect(true);
+    return;
+  }
+  const presenceTimer = setInterval(() => {
+    void presence.heartbeat(playerId, socket.id).catch(() => undefined);
+  }, 15_000);
+  presenceTimers.set(socket.id, presenceTimer);
   const reconnectTimer = disconnectTimers.get(playerId);
   if (reconnectTimer) { clearTimeout(reconnectTimer); disconnectTimers.delete(playerId); }
   let sessionProfile;
@@ -493,7 +507,7 @@ io.on("connection", async socket => {
     io.to(resumedRoom.code).emit("player:reconnected", { playerId });
     emitRoom(resumedRoom);
   }
-  if (socket.data.isAuthenticated && authService) {
+  if (socket.data.isAuthenticated && authService && presenceState.becameOnline) {
     void authService.listFriends(playerId).then(friends => {
       for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: true });
     }).catch(() => undefined);
@@ -830,12 +844,24 @@ io.on("connection", async socket => {
     emitRoom(room);
   });
 
-  socket.on("disconnect", () => {
-    const remaining = Math.max(0, (connectedPlayers.get(playerId) ?? 1) - 1);
-    if (remaining > 0) { connectedPlayers.set(playerId, remaining); return; }
+  socket.on("disconnect", async () => {
+    const heartbeat = presenceTimers.get(socket.id);
+    if (heartbeat) clearInterval(heartbeat);
+    presenceTimers.delete(socket.id);
+    let disconnectedPresence;
+    try {
+      disconnectedPresence = await presence.disconnect(playerId, socket.id);
+    } catch {
+      const remaining = Math.max(0, (connectedPlayers.get(playerId) ?? 1) - 1);
+      disconnectedPresence = { count: remaining, becameOnline: false, becameOffline: remaining === 0 };
+    }
+    if (disconnectedPresence.count > 0) {
+      connectedPlayers.set(playerId, disconnectedPresence.count);
+      return;
+    }
     connectedPlayers.delete(playerId);
     matchmaking.cancel(playerId);
-    if (socket.data.isAuthenticated && authService) {
+    if (socket.data.isAuthenticated && authService && disconnectedPresence.becameOffline) {
       void authService.listFriends(playerId).then(friends => {
         for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: false });
       }).catch(() => undefined);
@@ -845,8 +871,9 @@ io.on("connection", async socket => {
       io.to(room.code).emit("player:disconnected", { playerId, graceMs: DISCONNECT_GRACE_MS });
       emitRoom(room);
     }
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       disconnectTimers.delete(playerId);
+      if (await presence.isOnline(playerId).catch(() => false)) return;
       aiGateway.clearPlayer(playerId);
       clearPlayerAiTask(playerId);
       lastEvolveAt.delete(playerId);
@@ -884,6 +911,7 @@ async function shutdown(): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   for (const timer of disconnectTimers.values()) clearTimeout(timer);
+  for (const timer of presenceTimers.values()) clearInterval(timer);
   for (const timer of matchIntervals.values()) clearInterval(timer);
   for (const timer of matchTimeouts.values()) clearTimeout(timer);
   for (const task of activeAiTasks.values()) clearInterval(task.timer);
