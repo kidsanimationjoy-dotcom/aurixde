@@ -13,7 +13,7 @@ import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
 import { MatchmakingQueue, type MatchGameMode } from "./matchmaking.js";
 import { PlayerPresence } from "./playerPresence.js";
-import { RedisMatchmakingCoordinator, type GlobalMatchTicket } from "./redisMatchmaking.js";
+import { RedisMatchmakingCoordinator, type GlobalMatchTicket, type RegionEndpoint } from "./redisMatchmaking.js";
 
 const app = express();
 const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? "").split(",").map(origin => origin.trim()).filter(Boolean);
@@ -28,19 +28,50 @@ const io = new Server(httpServer, {
 const redisPubClient = process.env.REDIS_URL ? createClient({ url: process.env.REDIS_URL }) : null;
 const redisSubClient = redisPubClient?.duplicate() ?? null;
 const presence = new PlayerPresence(redisPubClient ?? undefined);
+const serverRegion = (process.env.SERVER_REGION ?? "local").trim().toLowerCase();
+const serverInstanceId = process.env.SERVER_INSTANCE_ID ?? randomUUID();
+
+function loadRegionEndpoints(): RegionEndpoint[] {
+  let configured: unknown[] = [];
+  if (process.env.REGION_ENDPOINTS_JSON) {
+    try {
+      const parsed = JSON.parse(process.env.REGION_ENDPOINTS_JSON);
+      if (!Array.isArray(parsed)) throw new Error("Expected an array");
+      configured = parsed;
+    } catch {
+      throw new Error("REGION_ENDPOINTS_JSON must be a valid JSON array");
+    }
+  }
+  const endpoints: RegionEndpoint[] = [];
+  for (const value of configured) {
+    if (!value || typeof value !== "object") continue;
+    const item = value as Record<string, unknown>;
+    const region = String(item.region ?? "").trim().toLowerCase();
+    const url = String(item.url ?? "").trim().replace(/\\/$/, "");
+    const instanceId = String(item.instanceId ?? "").trim();
+    if (!/^[a-z0-9-]{2,48}$/.test(region) || !/^https?:\\/\\//i.test(url) || !instanceId || instanceId.length > 100) continue;
+    if (!endpoints.some(endpoint => endpoint.region === region && endpoint.instanceId === instanceId)) {
+      endpoints.push({ region, url, instanceId });
+    }
+  }
+  const publicUrl = (process.env.PUBLIC_SERVER_URL ?? "").trim().replace(/\\/$/, "");
+  if (publicUrl && !endpoints.some(endpoint => endpoint.region === serverRegion && endpoint.instanceId === serverInstanceId)) {
+    endpoints.push({ region: serverRegion, url: publicUrl, instanceId: serverInstanceId });
+  }
+  return endpoints;
+}
+const regionEndpoints = loadRegionEndpoints();
 if (redisPubClient && redisSubClient) {
   redisPubClient.on("error", error => console.error("Redis publisher error:", error.message));
   redisSubClient.on("error", error => console.error("Redis subscriber error:", error.message));
   await Promise.all([redisPubClient.connect(), redisSubClient.connect()]);
   io.adapter(createAdapter(redisPubClient, redisSubClient));
 }
-const globalMatchmaking = redisPubClient ? new RedisMatchmakingCoordinator(redisPubClient) : null;
+const globalMatchmaking = redisPubClient ? new RedisMatchmakingCoordinator(redisPubClient, 120, regionEndpoints) : null;
 
 const rooms = new Map<string, RoomState>();
 const globalTicketRooms = new Map<string, string>();
 const matchmaking = new MatchmakingQueue();
-const serverRegion = (process.env.SERVER_REGION ?? "local").trim().toLowerCase();
-const serverInstanceId = process.env.SERVER_INSTANCE_ID ?? randomUUID();
 const roomChannel = (room: RoomState) => `hackathon:room:${serverInstanceId}:${room.code}`;
 const playerInstanceChannel = (playerId: string) => `hackathon:player:${serverInstanceId}:${playerId}`;
 const tournaments = new TournamentManager();
