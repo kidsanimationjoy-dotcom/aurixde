@@ -46,7 +46,13 @@ const SPECIALIST_PROMPTS: Record<AiSpecialist, string> = {
 };
 
 function validEndpoint(value: string): boolean {
-  return value.startsWith("https://") || value.startsWith("http://127.0.0.1") || value.startsWith("http://localhost");
+  try {
+    const endpoint = new URL(value);
+    if (endpoint.protocol === "https:") return true;
+    return endpoint.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname);
+  } catch {
+    return false;
+  }
 }
 
 export class AiGateway {
@@ -90,7 +96,7 @@ export class AiGateway {
 
   async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiSpecialist = "general") {
     if (!this.enabled || this.providers.length === 0) {
-      return { ok: false as const, error: "The HACKATHON AI providers are not configured yet." };
+      return { ok: false as const, error: "The local HACKATHON model is unavailable. Start Ollama and confirm the selected model is installed." };
     }
     if (!playerId) return { ok: false as const, error: "A player session is required." };
     if (!["general", "code", "visual", "world"].includes(requestedSpecialist)) {
