@@ -6,6 +6,7 @@ import { Server, Socket } from "socket.io";
 import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway } from "./aiGateway.js";
+import { ProgressionService } from "./progression.js";
 
 const app = express();
 app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
@@ -18,6 +19,7 @@ const io = new Server(httpServer, {
 
 const rooms = new Map<string, RoomState>();
 const tournaments = new TournamentManager();
+const progression = new ProgressionService();
 const aiGateway = new AiGateway({
   enabled: process.env.AI_CHAT_ENABLED === "true",
   baseUrl: process.env.AI_PROVIDER_BASE_URL ?? "https://api.openai.com/v1",
@@ -62,9 +64,11 @@ const playerFor = (room: RoomState, id: string) => room.players.get(id);
 const sendError = (socket: Socket, message: string) => socket.emit("game:error", { message });
 
 function newPlayer(id: string, displayName: string): PlayerState {
+  const cleanName = String(displayName || "Player").trim().slice(0, 20) || "Player";
+  const profile = progression.getOrCreate(id, cleanName);
   return {
     id,
-    displayName: String(displayName || "Player").trim().slice(0, 20) || "Player",
+    displayName: cleanName,
     ready: false,
     health: 100,
     fighter: DEFAULT_FIGHTER,
@@ -74,7 +78,13 @@ function newPlayer(id: string, displayName: string): PlayerState {
     positionX: 0,
     positionZ: 0,
     lastMoveAt: Date.now(),
-    squad: 0
+    squad: 0,
+    xp: profile.xp,
+    rankPoints: profile.rankPoints,
+    hCoins: profile.hCoins,
+    matchesPlayed: profile.matchesPlayed,
+    wins: profile.wins,
+    rankTier: profile.rankTier
   };
 }
 
@@ -116,22 +126,53 @@ function finishRoom(room: RoomState, reason: string): void {
   if (timeout) clearTimeout(timeout);
   matchTimeouts.delete(room.code);
   for (const player of room.players.values()) clearPlayerAiTask(player.id);
-  const standings = [...room.players.values()]
-    .sort((a, b) => b.health - a.health || b.score - a.score)
-    .map((player, index) => ({
+
+  const squadTotals = new Map<number, number>();
+  for (const player of room.players.values()) {
+    if (player.health > 0) squadTotals.set(player.squad, (squadTotals.get(player.squad) ?? 0) + player.score + player.health);
+  }
+  const winningSquad = [...squadTotals.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const ordered = [...room.players.values()].sort((a, b) =>
+    Number(b.squad === winningSquad) - Number(a.squad === winningSquad) ||
+    b.score - a.score ||
+    b.health - a.health
+  );
+  const standings = ordered.map((player, index) => {
+    const profile = progression.awardMatch(player.id, player.displayName, index + 1, player.squad === winningSquad);
+    Object.assign(player, {
+      xp: profile.xp,
+      rankPoints: profile.rankPoints,
+      hCoins: profile.hCoins,
+      matchesPlayed: profile.matchesPlayed,
+      wins: profile.wins,
+      rankTier: profile.rankTier
+    });
+    io.to(player.id).emit("profile:update", profile);
+    return {
       playerId: player.id,
       displayName: player.displayName,
       squad: player.squad,
       place: index + 1,
       health: player.health,
-      score: player.score
-    }));
-  const survivors = [...new Set([...room.players.values()].filter(p => p.health > 0).map(p => p.squad))];
-  io.to(room.code).emit("match:finished", { reason, winningSquad: survivors.length === 1 ? survivors[0] : null, standings });
+      score: player.score,
+      xp: profile.xp,
+      rankPoints: profile.rankPoints,
+      hCoins: profile.hCoins,
+      rankTier: profile.rankTier
+    };
+  });
+  io.to(room.code).emit("match:finished", { reason, winningSquad, standings });
+  io.emit("leaderboard:update", progression.leaderboard(20));
   emitRoom(room);
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size }));
+app.get("/leaderboards", (_req, res) => res.json({ leaders: progression.leaderboard(100) }));
+app.get("/profiles/:id", (req, res) => {
+  const profile = progression.getProfile(req.params.id);
+  if (!profile) return res.status(404).json({ error: "Profile not found" });
+  return res.json({ profile, hCoinTransactions: progression.transactions(req.params.id) });
+});
 app.get("/tournaments", (_req, res) => res.json({ tournaments: tournaments.list() }));
 app.get("/tournaments/:id", (req, res) => {
   const tournament = tournaments.get(req.params.id);
@@ -152,6 +193,11 @@ app.post("/tournaments/:id/results", (req, res) => {
   const results = Array.isArray(req.body?.results) ? req.body.results as TournamentResult[] : [];
   const published = tournaments.publishResults(req.params.id, results);
   if (!published.ok) return res.status(400).json({ error: published.error });
+  for (const result of published.results) {
+    const profile = progression.creditTournament(result.participantId, result.rewardCoins);
+    if (profile) io.to(result.participantId).emit("profile:update", profile);
+  }
+  io.emit("leaderboard:update", progression.leaderboard(20));
   io.emit("tournament:results", { tournamentId: req.params.id, results: published.results });
   return res.json(published);
 });
@@ -170,7 +216,9 @@ io.on("connection", socket => {
   });
 
   socket.on("tournament:join", (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
-    const result = tournaments.join(String(payload?.tournamentId ?? ""), socket.id, payload?.displayName ?? "Player", payload?.teamId ?? null);
+    const displayName = payload?.displayName ?? "Player";
+    progression.getOrCreate(socket.id, displayName);
+    const result = tournaments.join(String(payload?.tournamentId ?? ""), socket.id, displayName, payload?.teamId ?? null);
     ack?.(result);
   });
 
@@ -179,8 +227,10 @@ io.on("connection", socket => {
     ack?.(result);
   });
 
-  socket.on("room:create", (payload: { displayName?: string }, ack?: (value: unknown) => void) => {
-    const room = createRoom(socket.id, payload?.displayName ?? "Host");
+  socket.on("room:create", (payload: { displayName?: string; gameMode?: string; maxPlayers?: number }, ack?: (value: unknown) => void) => {
+    const gameMode = payload?.gameMode === "solo" || payload?.gameMode === "duo" ? payload.gameMode : "squad";
+    const maxPlayers = Number.isInteger(payload?.maxPlayers) ? Number(payload?.maxPlayers) : MAX_ROOM_PLAYERS;
+    const room = createRoom(socket.id, payload?.displayName ?? "Host", gameMode, maxPlayers);
     socket.join(room.code);
     emitRoom(room);
     ack?.({ ok: true, room: publicRoom(room) });
