@@ -46,8 +46,8 @@ Required rules:
 - Friend request acceptance must be authorized by its recipient.
 - Prevent self-requests, duplicate requests, duplicate friendships and requests to blocked accounts.
 - Allow remove-friend, block, unblock, decline and cancel.
-- Online presence is currently aggregated in-process from active sockets. Redis TTL presence and cross-region fan-out remain required.
-- Room invitations persist for ten minutes, can be accepted only by the recipient, and store the inviter region URL for cross-region redirection. Real-time delivery currently works only within the same server process; cross-region recipients discover the invitation through the persistent invite list.
+- Online presence uses Redis TTL records when a shared Redis endpoint is configured; without Redis it falls back to process-local presence.
+- Room invitations persist for ten minutes, can be accepted only by the recipient, and store the inviter region URL for cross-region redirection. With a shared Redis adapter, live invitation events can reach connected friends across instances; persistent invite lists remain the offline fallback.
 - Room join still validates room capacity, status, bans, party permissions and invitation expiry on the server.
 
 ## Global matchmaking
@@ -106,6 +106,6 @@ Production target:
 
 ## Current repository status
 
-The current `server/src/server.ts` creates one Socket.IO server and uses `socket.id` as player identity. Rooms, profiles, friends (not yet implemented), H-Coins and tournament state are process-local. Existing room codes can be shared across the internet only if clients can reach the same publicly deployed server; this is not equivalent to a globally scaled regional matchmaking service.
+The server now authenticates persistent player UUIDs, stores accounts/friends/invitations and progression in PostgreSQL, uses Redis TTL presence and an optional Redis Socket.IO adapter, and has a local public matchmaking queue. Live rooms and queue entries remain owned by one process. Friend invitations can redirect players to the exact region instance that owns a room when the instances share PostgreSQL and Redis and publish direct public URLs.
 
-No friends API, durable account system, global matchmaking service, Redis adapter, PostgreSQL persistence, regional deployment, reconnect restoration or voice service is claimed as implemented by this architecture document. Implement these in the phases above, beginning with stable authenticated identity and persistence. Do not bolt permanent friend relationships onto ephemeral socket IDs.
+This is still not a globally deployed regional matchmaking service. Cross-region public queue coordination, latency-based routing, shared authoritative room state, multi-instance room ownership, production operations and voice are not implemented. Do not describe the service as worldwide until those parts are built, deployed and tested.
