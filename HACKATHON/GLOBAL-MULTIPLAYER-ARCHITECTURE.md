@@ -21,7 +21,7 @@ Implemented in the repository:
 
 Still not implemented/deployed:
 - Latency-aware region selection, regional capacity routing and shared authoritative room state. The Redis queue assigns a host based on group majority, not measured player latency.
-- Latency-based region selection and capacity-aware cross-region public matchmaking. The first Redis global queue exists but has not been deployed or validated across real regions.
+- Capacity-aware cross-region routing, packet-loss/jitter evaluation and production validation across deployed regions. Latency-based endpoint selection exists in code but has not been validated on a live regional fleet.
 - Multiple deployed regional game-server fleets, shared room-state coordination or cross-instance reconnect.
 - Persistent party creation/membership and party matchmaking.
 - End-to-end tests against a real configured PostgreSQL database, production monitoring, security review and load testing.
