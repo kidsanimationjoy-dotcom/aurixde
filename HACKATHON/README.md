@@ -11,7 +11,7 @@ HACKATHON is an AI-assisted multiplayer arena-fighting game. Players create orig
 - H-Coins: earned through play and optional purchases; no paid combat power or pay-to-win stats.
 
 ## Current status
-This repository began as AURIXDE, a native Android game automation assistant. HACKATHON is a product conversion, not a completed game. The first milestone adds a standalone multiplayer room server and safe declarative fighter/arena contracts. Existing automation features are not the HACKATHON client and must be retired or replaced in a later Android UI migration.
+This repository began as AURIXDE, a native Android game automation assistant. HACKATHON is a product conversion, not a completed game. The first milestone now includes a native Android multiplayer lobby screen, Socket.IO room connection, an authoritative room/match server, and safe declarative fighter/arena contracts. The previous automation activity remains in the repository as legacy code and is no longer the launcher screen. The current Android build is a lobby prototype, not yet a 3D fighting game.
 
 ## Architecture
 - Android client: Kotlin now; 3D runtime integration is a separate milestone.
