@@ -372,12 +372,19 @@ io.use(async (socket, next) => {
   } catch { return next(new Error("Authentication service unavailable")); }
 });
 
-io.on("connection", socket => {
+io.on("connection", async socket => {
   const playerId: string = String(socket.data.playerId ?? socket.id);
   const displayName = String(socket.data.displayName ?? "Player");
   connectedPlayers.set(playerId, (connectedPlayers.get(playerId) ?? 0) + 1);
   socket.join(playerId);
-  const sessionProfile = progression.getOrCreate(playerId, displayName);
+  let sessionProfile;
+  try {
+    const persistedProfile = socket.data.isAuthenticated && authService ? await authService.loadProgression(playerId) : null;
+    sessionProfile = persistedProfile ? progression.restoreProfile(persistedProfile) : progression.getOrCreate(playerId, displayName);
+  } catch {
+    socket.disconnect(true);
+    return;
+  }
   socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated) });
   if (socket.data.isAuthenticated && authService) {
     void authService.listFriends(playerId).then(friends => {
