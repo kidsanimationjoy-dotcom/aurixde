@@ -36,8 +36,11 @@ export function selectGlobalMatchGroup(entries: GlobalQueueEntry[], target: numb
   const host = players.filter(entry => entry.serverInstanceId === hostInstanceId).sort((a, b) => a.enqueuedAt - b.enqueuedAt)[0];
   const measuredRegions = regions.map(region => {
     const latencies = players.map(entry => entry.latencyByRegion?.[region.region]);
-    if (latencies.some(value => typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 10_000)) return null;
-    return { region, averageLatency: latencies.reduce((sum, value) => sum + Number(value), 0) / latencies.length };
+    const validLatencies = latencies.filter((value): value is number =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 10_000
+    );
+    if (validLatencies.length !== players.length) return null;
+    return { region, averageLatency: validLatencies.reduce((sum, value) => sum + value, 0) / validLatencies.length };
   }).filter((value): value is { region: RegionEndpoint; averageLatency: number } => value !== null)
     .sort((a, b) => a.averageLatency - b.averageLatency);
   return { players, host, regionEndpoint: measuredRegions[0]?.region };
