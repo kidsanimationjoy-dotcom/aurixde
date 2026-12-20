@@ -83,3 +83,15 @@ test("competitive reward credits reject invalid values and unknown players", () 
   assert.equal(service.creditCompetitiveReward("missing", "event", 10, "match-reward"), null);
   assert.equal(service.getProfile("p1")?.hCoins, 0);
 });
+
+test("match settlement uses the server-calculated H-Coin reward", () => {
+  const service = new ProgressionService();
+  service.getOrCreate("match-player", "Player");
+  const profile = service.awardMatch("match-player", "Player", 1, true, 1000, {
+    eventId: "room-ABC123",
+    hCoinReward: 150
+  });
+  assert.equal(profile.hCoins, 150);
+  assert.equal(service.transactions("match-player").length, 1);
+  assert.equal(service.transactions("match-player")[0].reason, "match-reward");
+});
