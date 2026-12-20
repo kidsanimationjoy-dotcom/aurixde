@@ -509,3 +509,62 @@ No model should be marked "approved" based on a model-family assumption.
 4. Evaluate 3D asset generation independently from image generation.
 5. Build the model/asset licence ledger before shipping generated content.
 6. Implement typed graphics profiles and previews before arbitrary asset generation is connected to live scenes.
+
+
+## 17. Source-level audit: current implementation versus the target
+
+The following observations come from reading the current default-branch source files on 20 December 2026. They are a source review, not a successful runtime test.
+
+### AI gateway: `server/src/aiGateway.ts`
+
+Confirmed in source:
+- The gateway supports provider kinds including llama.cpp and specialist labels general, code, visual and world.
+- The system prompt says content should be original, code is an untrusted preview, and an external asset must not be claimed complete without service confirmation.
+- The Visual specialist currently returns a text brief for characters, materials, textures, lighting and UI. It explicitly does not render an image.
+- The World specialist returns a text environment brief.
+- The chat request has bounded message count/size and a per-player request-rate limit.
+- The local llama.cpp endpoint is restricted to loopback hosts by validation.
+
+Still missing from the reviewed gateway:
+- No typed graphics-profile response contract.
+- No asset-generation provider or asset-job status.
+- No persistent task queue or durable project memory in this gateway.
+- No verified preview/apply/rollback workflow connected to the chat response.
+- Specialist routing currently selects prompts/providers; it is not evidence of independent autonomous specialist models.
+
+### Creation contract: `server/src/creationContract.ts`
+
+Confirmed in source:
+- Allowed draft kinds are character appearance, peaceful environment, UI component, non-combat interaction and bounded code preview.
+- Code previews are capped and never executed by this validator.
+- Every accepted draft requires approval.
+
+Important gap:
+- There is no graphics-profile kind or typed graphics settings schema yet. Add one only with strict enumerations, bounded numeric ranges, renderer capability checks and explicit approval.
+
+### Godot project configuration: `game/project.godot`
+
+Confirmed in source:
+- The project declares Godot 4.3 features.
+- The main renderer is set to Forward+.
+- The mobile renderer override is set to Mobile.
+- The project currently has a single project-level renderer choice/override, not a player-facing graphics settings interface.
+
+Important distinction:
+- This is a configuration baseline. It does not prove the scene contains high-detail production assets, that every target phone supports the selected renderer, or that frame-rate/memory targets are met.
+
+### Server CI workflow: `.github/workflows/hackathon-server.yml`
+
+Confirmed in source:
+- The workflow runs Node.js 22, installs dependencies, builds and runs tests.
+- It uses version-tagged third-party Actions such as checkout@v4 and setup-node@v4.
+- The inspected file does not declare an explicit top-level permissions block.
+
+Hardening recommendation:
+- Declare the minimum GITHUB_TOKEN permissions required (likely read-only contents for this workflow unless a job demonstrably needs more).
+- Pin third-party actions to reviewed full commit SHAs and update them through a controlled dependency process.
+- Keep secrets, deployment permissions and repository administration outside the AI agent's routine authority.
+
+### Source audit conclusion
+
+The repository has useful foundations: a unified chat gateway, bounded creation validator, local inference endpoint validation and PC/mobile renderer settings. The source does not yet implement the complete AI creative platform or the proposed custom graphics workflow. The next implementation should be a typed graphics profile plus tests, followed by a preview-only client flow; asset generation should remain a separate later milestone gated by model licence and hardware validation.
