@@ -56,3 +56,52 @@ test("rejects malformed drafts and invalid tags", () => {
   assert.equal(validateCreationDraft({ ...validDraft, tags: [""] }).ok, false);
   assert.equal(validateCreationDraft({ ...validDraft, title: " ".repeat(3) }).ok, false);
 });
+
+
+const validMobileGraphicsProfile = {
+  platform: "mobile",
+  renderer: "mobile",
+  quality: "high",
+  shadows: "medium",
+  antiAliasing: "fxaa",
+  textureQuality: "high",
+  renderScale: 0.9,
+  targetFps: 60
+};
+
+test("accepts a bounded graphics profile and requires player approval", () => {
+  const result = validateCreationDraft({
+    ...validDraft,
+    kind: "graphics_profile",
+    graphicsProfile: validMobileGraphicsProfile
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.draft.requiresApproval, true);
+    assert.deepEqual(result.draft.graphicsProfile, validMobileGraphicsProfile);
+  }
+});
+
+test("graphics profiles reject unsafe or incompatible settings", () => {
+  const base = { ...validDraft, kind: "graphics_profile", graphicsProfile: validMobileGraphicsProfile };
+  assert.equal(validateCreationDraft({
+    ...base,
+    graphicsProfile: { ...validMobileGraphicsProfile, renderer: "forward_plus" }
+  }).ok, false);
+  assert.equal(validateCreationDraft({
+    ...base,
+    graphicsProfile: { ...validMobileGraphicsProfile, renderScale: 1.5 }
+  }).ok, false);
+  assert.equal(validateCreationDraft({
+    ...base,
+    graphicsProfile: { ...validMobileGraphicsProfile, targetFps: 144 }
+  }).ok, false);
+  assert.equal(validateCreationDraft({
+    ...base,
+    graphicsProfile: { ...validMobileGraphicsProfile, shader: "arbitrary source" }
+  }).ok, false);
+  assert.equal(validateCreationDraft({
+    ...validDraft,
+    graphicsProfile: validMobileGraphicsProfile
+  }).ok, false);
+});
