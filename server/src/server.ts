@@ -12,11 +12,13 @@ import { PlayerAuthService, AuthError } from "./playerAuth.js";
 import { MatchmakingQueue, matchmakingTarget, type MatchGameMode } from "./matchmaking.js";
 
 const app = express();
-app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
+const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? "").split(",").map(origin => origin.trim()).filter(Boolean);
+const corsOrigin: string | string[] = allowedOrigins.length ? allowedOrigins : "*";
+app.use(cors({ origin: corsOrigin }));
 app.use(express.json({ limit: "32kb" }));
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
-  cors: { origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*", methods: ["GET", "POST"] },
+  cors: { origin: corsOrigin, methods: ["GET", "POST"] },
   transports: ["websocket", "polling"]
 });
 
