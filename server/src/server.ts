@@ -3,7 +3,7 @@ import cors from "cors";
 import { createServer } from "node:http";
 import { randomInt } from "node:crypto";
 import { Server, Socket } from "socket.io";
-import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
+import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";\nimport { TournamentManager, TournamentResult } from "./tournaments.js";
 
 const app = express();
 app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
@@ -14,7 +14,7 @@ const io = new Server(httpServer, {
   transports: ["websocket", "polling"]
 });
 
-const rooms = new Map<string, RoomState>();
+const rooms = new Map<string, RoomState>();\nconst tournaments = new TournamentManager();
 const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
 const REPAIR_COOLDOWN_MS = 15000;
@@ -121,7 +121,7 @@ function finishRoom(room: RoomState, reason: string): void {
   emitRoom(room);
 }
 
-app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size }));
+app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size }));\napp.get("/tournaments", (_req, res) => res.json({ tournaments: tournaments.list() }));\napp.get("/tournaments/:id", (req, res) => {\n  const tournament = tournaments.get(req.params.id);\n  if (!tournament) return res.status(404).json({ error: "Tournament not found" });\n  return res.json(tournament);\n});\nconst isTournamentAdmin = (req: express.Request) => Boolean(process.env.TOURNAMENT_ADMIN_KEY) && req.header("x-admin-key") === process.env.TOURNAMENT_ADMIN_KEY;\napp.post("/tournaments", (req, res) => {\n  if (!process.env.TOURNAMENT_ADMIN_KEY) return res.status(503).json({ error: "Tournament administration is not configured" });\n  if (!isTournamentAdmin(req)) return res.status(401).json({ error: "Admin authorization required" });\n  const tournament = tournaments.create(req.body);\n  if (!tournament) return res.status(400).json({ error: "Provide a title, brief and supported mode" });\n  return res.status(201).json(tournament);\n});\napp.post("/tournaments/:id/results", (req, res) => {\n  if (!process.env.TOURNAMENT_ADMIN_KEY) return res.status(503).json({ error: "Tournament administration is not configured" });\n  if (!isTournamentAdmin(req)) return res.status(401).json({ error: "Admin authorization required" });\n  const results = Array.isArray(req.body?.results) ? req.body.results as TournamentResult[] : [];\n  const published = tournaments.publishResults(req.params.id, results);\n  if (!published.ok) return res.status(400).json({ error: published.error });\n  io.emit("tournament:results", { tournamentId: req.params.id, results: published.results });\n  return res.json(published);\n});
 app.get("/rooms/:code", (req, res) => {
   const room = rooms.get(req.params.code.toUpperCase());
   if (!room) return res.status(404).json({ error: "Room not found" });
@@ -129,7 +129,7 @@ app.get("/rooms/:code", (req, res) => {
 });
 
 io.on("connection", socket => {
-  socket.emit("session:welcome", { playerId: socket.id });
+  socket.emit("session:welcome", { playerId: socket.id });\n\n  socket.on("tournament:join", (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {\n    const result = tournaments.join(String(payload?.tournamentId ?? ""), socket.id, payload?.displayName ?? "Player", payload?.teamId ?? null);\n    ack?.(result);\n  });\n\n  socket.on("tournament:submit", (payload: { tournamentId?: string; content?: unknown }, ack?: (value: unknown) => void) => {\n    const result = tournaments.submit(String(payload?.tournamentId ?? ""), socket.id, payload?.content);\n    ack?.(result);\n  });
 
   socket.on("room:create", (payload: { displayName?: string }, ack?: (value: unknown) => void) => {
     const room = createRoom(socket.id, payload?.displayName ?? "Host");
