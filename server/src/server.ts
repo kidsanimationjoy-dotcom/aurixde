@@ -46,7 +46,7 @@ function newPlayer(id: string, displayName: string): PlayerState {
   return {
     id, displayName: String(displayName || "Player").trim().slice(0, 20) || "Player",
     ready: false, health: 100, fighter: DEFAULT_FIGHTER,
-    lastAttackAt: 0, lastRepairAt: 0, score: 0
+    lastAttackAt: 0, lastRepairAt: 0, score: 0, positionX: 0, positionZ: 0, lastMoveAt: Date.now(), squad: 0
   };
 }
 function createRoom(hostId: string, displayName: string): RoomState {
