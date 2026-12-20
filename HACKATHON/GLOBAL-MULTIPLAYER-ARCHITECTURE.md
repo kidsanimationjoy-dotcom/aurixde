@@ -4,18 +4,31 @@
 
 Players anywhere in the world can discover one another, add friends, form parties, invite friends to private rooms, and join public matchmaking. A player in Nigeria must be able to invite a friend in Europe, Asia, or the Americas without sharing a Wi-Fi network.
 
-This document is the production architecture and implementation gate. The current realtime server is a single-process Socket.IO prototype. It is not yet a globally deployed, persistent multiplayer service.
+This document is the production architecture and implementation gate.
+
+## Current implementation status (2026-12-20)
+
+Implemented in the repository:
+- PostgreSQL schema and migration runner for permanent player UUIDs, hashed sessions, friends, blocks, parties, room invitations, match results and H-Coin ledger events.
+- Registration/login API with scrypt password hashing, revocable opaque sessions and authenticated Socket.IO identity.
+- Friend requests, accept/decline, friend lists, block/unblock, local online presence and persisted room invitations.
+- Cross-region private-room invitation redirect: invitations store the inviter region and public URL; the client can reconnect to that region before joining, provided all regions share the same PostgreSQL database and each configures `PUBLIC_SERVER_URL`.
+- Durable authenticated player progression and idempotent match/tournament H-Coin settlement.
+- A local, in-process public matchmaking queue for solo (2), duo (4) and squad (8), plus 30-second reconnect grace for a still-running room.
+- Godot Android/Windows client account controls, friend controls, invite acceptance and matchmaking controls.
+
+Still not implemented/deployed:
+- Redis-backed distributed presence, matchmaking queues or Socket.IO adapter.
+- Cross-region public matchmaking and latency-based region selection.
+- Multiple deployed regional game-server fleets, shared room-state coordination or cross-instance reconnect.
+- Persistent party creation/membership and party matchmaking.
+- End-to-end tests against a real configured PostgreSQL database, production monitoring, security review and load testing.
 
 ## Player identity comes first
 
 Socket.IO socket IDs are temporary connection identifiers. They change after reconnects and must never be used as a player's permanent identity, friend ID, profile key, or account ownership key.
 
-Before friends and cross-device invitations go live:
-- Introduce account registration/login and verified session tokens.
-- Assign an immutable internal player UUID and a unique, case-insensitive public username.
-- Bind each socket to the authenticated player UUID on the server. Ignore player IDs supplied by clients for privileged operations.
-- Support multiple active devices/sockets per account and presence aggregation.
-- Keep friend relationships and requests in persistent database storage.
+The first implementation phase now provides account registration/login, verified sessions, immutable player UUIDs, case-insensitive usernames, server-bound socket identity, multiple active sockets per account, and PostgreSQL-backed friend relationships. Production rollout still requires a configured database, mandatory authentication, shared region infrastructure and operational validation.
 
 ## Social graph and invitations
 
@@ -31,8 +44,8 @@ Required rules:
 - Friend request acceptance must be authorized by its recipient.
 - Prevent self-requests, duplicate requests, duplicate friendships and requests to blocked accounts.
 - Allow remove-friend, block, unblock, decline and cancel.
-- Online presence is transient and expires after missed heartbeats; it is not stored as permanent account truth.
-- Invitations are delivered to all active sockets for the recipient, persist briefly for offline delivery, expire, and can be accepted only once.
+- Online presence is currently aggregated in-process from active sockets. Redis TTL presence and cross-region fan-out remain required.
+- Room invitations persist for ten minutes, can be accepted only by the recipient, and store the inviter region URL for cross-region redirection. Real-time delivery currently works only within the same server process; cross-region recipients discover the invitation through the persistent invite list.
 - Room join still validates room capacity, status, bans, party permissions and invitation expiry on the server.
 
 ## Global matchmaking
