@@ -29,7 +29,7 @@ const plannedCards: StoreCard[] = [
   {
     id: "tournament-entry-card",
     name: "Tournament Entry Card",
-    price: 5000,
+    price: 500,
     category: "tournaments",
     description: "Entry pass for one eligible tournament that accepts this card.",
     benefit: "One tournament entry; event qualification and rank rules still apply.",
