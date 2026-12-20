@@ -6,6 +6,7 @@ import { Server, Socket } from "socket.io";
 import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway } from "./aiGateway.js";
+import { FalAssetGateway } from "./falAssets.js";
 import { ProgressionService } from "./progression.js";
 
 const app = express();
@@ -43,6 +44,12 @@ const aiGateway = new AiGateway({
       specialists: ["general", "code"]
     }
   ]
+});
+const falAssets = new FalAssetGateway({
+  enabled: process.env.FAL_ENABLED === "true",
+  apiKey: process.env.FAL_KEY ?? "",
+  imageModel: process.env.FAL_IMAGE_MODEL ?? "fal-ai/nano-banana-2",
+  model3dModel: process.env.FAL_3D_MODEL ?? "tripo3d/h3.1/text-to-3d"
 });
 const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
@@ -184,7 +191,7 @@ function finishRoom(room: RoomState, reason: string): void {
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size }));
-app.get("/ai/status", (_req, res) => res.json(aiGateway.status()));
+app.get("/ai/status", (_req, res) => res.json({ chat: aiGateway.status(), assets: falAssets.status() }));
 app.get("/leaderboards", (_req, res) => res.json({ leaders: progression.leaderboard(100) }));
 app.get("/profiles/:id", (req, res) => {
   const profile = progression.getProfile(req.params.id);
@@ -231,6 +238,17 @@ io.on("connection", socket => {
 
   socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
     const result = await aiGateway.chat(socket.id, payload?.messages, Date.now(), payload?.specialist ?? "general");
+    ack?.(result);
+  });
+
+  socket.on("ai:asset:generate", async (payload: { kind?: "image" | "model3d"; prompt?: unknown }, ack?: (value: unknown) => void) => {
+    const kind = payload?.kind === "model3d" ? "model3d" : "image";
+    const result = await falAssets.submit(socket.id, kind, payload?.prompt);
+    ack?.(result);
+  });
+
+  socket.on("ai:asset:status", async (payload: { jobId?: string }, ack?: (value: unknown) => void) => {
+    const result = await falAssets.getStatus(socket.id, payload?.jobId);
     ack?.(result);
   });
 
