@@ -33,6 +33,8 @@ var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
 var local_training_mode := true
+var local_zone_damage_timer := 0.0
+var local_match_finished := false
 
 func _ready() -> void:
 	_build_world()
@@ -49,6 +51,21 @@ func _process(delta: float) -> void:
 		if movement_sync_timer >= 0.12:
 			movement_sync_timer = 0.0
 			network_bridge.call("emit_event", "player:move", {"x": player.global_position.x, "z": player.global_position.z})
+	elif local_training_mode and not local_match_finished:
+		match_time = maxf(0.0, match_time - delta)
+		if match_time <= 510.0:
+			safe_radius = maxf(18.0, 115.0 - (600.0 - match_time) * 0.16)
+		if player and Vector2(player.global_position.x, player.global_position.z).length() > safe_radius:
+			local_zone_damage_timer += delta
+			if local_zone_damage_timer >= 1.5:
+				local_zone_damage_timer = 0.0
+				local_health = maxi(0, local_health - 5)
+				if local_health == 0:
+					local_match_finished = true
+		elif local_zone_damage_timer > 0.0:
+			local_zone_damage_timer = 0.0
+		if match_time <= 0.0:
+			local_match_finished = true
 	if zone_mesh:
 		zone_mesh.scale = Vector3(safe_radius / 115.0, 1.0, safe_radius / 115.0)
 	_update_status()
@@ -599,12 +616,14 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 			network_status.text = "MATCH STARTING…"
 	elif event_name == "match:started":
 		match_live = true
+		local_training_mode = false
 		if network_status:
 			network_status.text = "MATCH LIVE — gameplay continues"
 	elif event_name == "match:spawn" and payload is Dictionary:
 		player.global_position = Vector3(float(payload.get("x", 0.0)), 0.2, float(payload.get("z", 0.0)))
 	elif event_name == "match:finished":
 		match_live = false
+		local_training_mode = true
 		if network_status:
 			network_status.text = "MATCH FINISHED"
 	elif event_name == "player:moved" and payload is Dictionary:
@@ -645,7 +664,7 @@ func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 
 func _update_status() -> void:
 	if status_label:
-		status_label.text = "HEALTH %d  |  TARGETS %d  |  PULSES %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [local_health, training_targets_remaining, energy_bursts, safe_radius, int(match_time) / 60, int(match_time) % 60]
+		status_label.text = "HEALTH %d  |  TARGETS %d  |  PULSES %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d%s" % [local_health, training_targets_remaining, energy_bursts, safe_radius, int(match_time) / 60, int(match_time) % 60, "  •  PRACTICE OVER" if local_match_finished and local_training_mode else ""]
 
 
 func _refresh_tournaments() -> void:
