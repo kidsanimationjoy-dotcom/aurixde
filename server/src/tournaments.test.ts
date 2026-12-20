@@ -18,8 +18,12 @@ test("tournament lifecycle accepts entries, freezes submissions and publishes re
   assert.equal(tournament.status, "scheduled");
   assert.equal(manager.get(tournament.id, start)?.status, "live");
   assert.equal(manager.join(tournament.id, "p1", "Player One", null, start).ok, true);
-  const submission = manager.submit(tournament.id, "p1", { ability: "dash", cooldown: 8 }, start + 100);
+  const draft = { ability: "dash", cooldown: 8 };
+  const submission = manager.submit(tournament.id, "p1", draft, start + 100);
   assert.equal(submission.ok, true);
+  const originalHash = submission.ok ? submission.contentHash : "";
+  draft.cooldown = 1;
+  assert.equal(manager.get(tournament.id, start + 101)?.submissions[0]?.contentHash, originalHash);
   assert.equal(manager.submit(tournament.id, "p1", { ability: "changed" }, start + 200).ok, false);
   assert.equal(manager.get(tournament.id, start + 300_000)?.status, "judging");
   const result = manager.publishResults(tournament.id, [
@@ -43,5 +47,13 @@ test("tournament validates modes and results", () => {
   assert.equal(manager.create({ title: "Bad", brief: "Bad mode", mode: "gambling" }), null);
   const tournament = manager.create({ title: "Open", brief: "Build something", mode: "team-creator", durationMinutes: 5 });
   assert.ok(tournament);
-  assert.equal(manager.publishResults(tournament.id, [], tournament.endsAt + 1).ok, true);
+  assert.equal(manager.publishResults(tournament.id, [], tournament.endsAt + 1).ok, false);
+  manager.join(tournament.id, "p1", "Player", "team-a", tournament.endsAt - 10);
+  manager.submit(tournament.id, "p1", { design: "arena" }, tournament.endsAt - 5);
+  assert.equal(manager.publishResults(tournament.id, [
+    { participantId: "p1", place: 1, score: 101, rewardCoins: 0 }
+  ], tournament.endsAt + 1).ok, false);
+  assert.equal(manager.publishResults(tournament.id, [
+    { participantId: "p1", place: 1, score: 90, rewardCoins: 0 }
+  ], tournament.endsAt + 1).ok, true);
 });
