@@ -13,6 +13,7 @@ import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
 import { MatchmakingQueue, type MatchGameMode } from "./matchmaking.js";
 import { PlayerPresence } from "./playerPresence.js";
+import { RedisMatchmakingCoordinator, type GlobalMatchTicket } from "./redisMatchmaking.js";
 
 const app = express();
 const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? "").split(",").map(origin => origin.trim()).filter(Boolean);
@@ -33,12 +34,14 @@ if (redisPubClient && redisSubClient) {
   await Promise.all([redisPubClient.connect(), redisSubClient.connect()]);
   io.adapter(createAdapter(redisPubClient, redisSubClient));
 }
+const globalMatchmaking = redisPubClient ? new RedisMatchmakingCoordinator(redisPubClient) : null;
 
 const rooms = new Map<string, RoomState>();
 const matchmaking = new MatchmakingQueue();
 const serverRegion = (process.env.SERVER_REGION ?? "local").trim().toLowerCase();
 const serverInstanceId = process.env.SERVER_INSTANCE_ID ?? randomUUID();
 const roomChannel = (room: RoomState) => `hackathon:room:${serverInstanceId}:${room.code}`;
+const playerInstanceChannel = (playerId: string) => `hackathon:player:${serverInstanceId}:${playerId}`;
 const tournaments = new TournamentManager();
 const progression = new ProgressionService();
 const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
@@ -484,6 +487,8 @@ io.on("connection", async socket => {
   const playerId: string = String(socket.data.playerId ?? socket.id);
   const displayName = String(socket.data.displayName ?? "Player");
   socket.join(playerId);
+  socket.join(playerInstanceChannel(playerId));
+  socket.data.serverInstanceId = serverInstanceId;
   let presenceState;
   try {
     presenceState = await presence.connect(playerId, socket.id);
