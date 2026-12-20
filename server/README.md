@@ -91,9 +91,9 @@ A disconnected authenticated player has a 30-second in-process grace period. Rec
 
 This is the first latency-aware cross-region queue implementation. It uses client-measured HTTP RTT only; it does not yet account for server capacity, packet loss, jitter or in-match network quality, so a selected region may still perform poorly. Each `PUBLIC_SERVER_URL` must identify the exact room-owning instance; do not send players through a load balancer that can route them to another in-memory room process. Keep `SERVER_INSTANCE_ID` stable across restarts and unique between instances. Shared Redis and PostgreSQL are required across regions. The Redis adapter distributes socket events and presence, but authoritative room state remains on the host instance.
 
-## Profiles, H-Coins and match results
+## Profiles, Hackacoins and match results
 
-Authenticated player XP, rank points, wins and H-Coins are loaded from PostgreSQL. Match result settlement uses a transaction and a unique player/match record to prevent duplicate rewards. Authenticated tournament H-Coin rewards also use the durable transaction ledger. Guest profiles remain in memory.
+Authenticated player XP, rank points, wins and Hackacoins are loaded from PostgreSQL. Match result settlement uses a transaction and a unique player/match record to prevent duplicate rewards. Authenticated tournament H-Coin rewards also use the durable transaction ledger. Guest profiles remain in memory.
 
 No real-money purchase, wallet or cash-out endpoint is enabled.
 
