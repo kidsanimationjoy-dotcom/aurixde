@@ -3,10 +3,28 @@ export const CREATION_KINDS = [
   "peaceful_environment",
   "ui_component",
   "noncombat_interaction",
+  "graphics_profile",
   "code_preview"
 ] as const;
 
 export type CreationKind = typeof CREATION_KINDS[number];
+
+export type GraphicsPlatform = "mobile" | "desktop";
+export type GraphicsRenderer = "mobile" | "forward_plus";
+export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
+export type GraphicsShadows = "off" | "low" | "medium" | "high";
+export type GraphicsAntiAliasing = "off" | "fxaa" | "msaa_2x" | "msaa_4x";
+
+export interface GraphicsProfile {
+  platform: GraphicsPlatform;
+  renderer: GraphicsRenderer;
+  quality: GraphicsQuality;
+  shadows: GraphicsShadows;
+  antiAliasing: GraphicsAntiAliasing;
+  textureQuality: GraphicsQuality;
+  renderScale: number;
+  targetFps: 30 | 60 | 90 | 120;
+}
 
 export interface CreationDraft {
   kind: CreationKind;
@@ -14,6 +32,7 @@ export interface CreationDraft {
   description: string;
   tags: string[];
   code?: string;
+  graphicsProfile?: GraphicsProfile;
   requiresApproval: true;
 }
 
@@ -59,6 +78,51 @@ export function validateCreationDraft(input: unknown): CreationDraftResult {
     tags.push(cleanTag);
   }
 
+  let graphicsProfile: GraphicsProfile | undefined;
+  if (kind === "graphics_profile") {
+    const profile = input.graphicsProfile;
+    if (!isRecord(profile)) return { ok: false, error: "A graphics profile must be provided as a structured object." };
+    const allowedKeys = ["platform", "renderer", "quality", "shadows", "antiAliasing", "textureQuality", "renderScale", "targetFps"];
+    if (Object.keys(profile).some(key => !allowedKeys.includes(key))) {
+      return { ok: false, error: "Graphics profiles cannot contain scripts, shaders, or unknown settings." };
+    }
+    const platforms = ["mobile", "desktop"];
+    const renderers = ["mobile", "forward_plus"];
+    const qualities = ["low", "medium", "high", "ultra"];
+    const shadowLevels = ["off", "low", "medium", "high"];
+    const antiAliasingModes = ["off", "fxaa", "msaa_2x", "msaa_4x"];
+    if (!platforms.includes(String(profile.platform)) ||
+        !renderers.includes(String(profile.renderer)) ||
+        !qualities.includes(String(profile.quality)) ||
+        !shadowLevels.includes(String(profile.shadows)) ||
+        !antiAliasingModes.includes(String(profile.antiAliasing)) ||
+        !qualities.includes(String(profile.textureQuality))) {
+      return { ok: false, error: "Graphics profile contains an unsupported setting." };
+    }
+    if (profile.platform === "mobile" && profile.renderer === "forward_plus") {
+      return { ok: false, error: "Forward+ is not allowed for the mobile target. Choose the Mobile renderer." };
+    }
+    if (typeof profile.renderScale !== "number" || !Number.isFinite(profile.renderScale) ||
+        profile.renderScale < 0.5 || profile.renderScale > (profile.platform === "mobile" ? 1 : 1.25)) {
+      return { ok: false, error: "Render scale is outside the supported range for this platform." };
+    }
+    if (![30, 60, 90, 120].includes(Number(profile.targetFps))) {
+      return { ok: false, error: "Target frame rate must be 30, 60, 90 or 120 FPS." };
+    }
+    graphicsProfile = {
+      platform: profile.platform as GraphicsPlatform,
+      renderer: profile.renderer as GraphicsRenderer,
+      quality: profile.quality as GraphicsQuality,
+      shadows: profile.shadows as GraphicsShadows,
+      antiAliasing: profile.antiAliasing as GraphicsAntiAliasing,
+      textureQuality: profile.textureQuality as GraphicsQuality,
+      renderScale: profile.renderScale,
+      targetFps: profile.targetFps as 30 | 60 | 90 | 120
+    };
+  } else if (input.graphicsProfile !== undefined) {
+    return { ok: false, error: "Graphics settings are allowed only in graphics profile drafts." };
+  }
+
   let code: string | undefined;
   if (input.code !== undefined) {
     if (kind !== "code_preview" || typeof input.code !== "string" || !input.code.trim() || input.code.length > 8000) {
@@ -78,6 +142,7 @@ export function validateCreationDraft(input: unknown): CreationDraftResult {
       description,
       tags,
       ...(code === undefined ? {} : { code }),
+      ...(graphicsProfile === undefined ? {} : { graphicsProfile }),
       requiresApproval: true
     }
   };
