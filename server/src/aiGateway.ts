@@ -5,6 +5,7 @@ export interface AiChatMessage {
 
 export type AiProviderKind = "openai-compatible" | "anthropic" | "llama.cpp";
 export type AiSpecialist = "general" | "code" | "visual" | "world";
+export type AiRequestedSpecialist = AiSpecialist | "auto";
 
 export interface AiProviderConfig {
   id: string;
@@ -39,6 +40,14 @@ const SYSTEM_PROMPT = [
   "When the user asks to Evolve or Repair, explain that the task runs in the background and gameplay continues.",
   "Never claim that an external asset has been generated unless an asset-generation service confirms completion."
 ].join(" ");
+
+function detectSpecialist(message: string): AiSpecialist {
+  const text = message.toLowerCase();
+  if (/\b(debug|bug|error|typescript|javascript|gdscript|code|function|compile|script|refactor)\b/.test(text)) return "code";
+  if (/\b(world|environment|landscape|island|biome|level layout|map layout|scenery|terrain)\b/.test(text)) return "world";
+  if (/\b(character|appearance|texture|material|lighting|visual|image|style|colour|color|interface|ui design)\b/.test(text)) return "visual";
+  return "general";
+}
 
 const SPECIALIST_PROMPTS: Record<AiSpecialist, string> = {
   general: "Handle the player's request and explain the next safe creation step.",
@@ -114,12 +123,12 @@ export class AiGateway {
     this.requestTimes.delete(playerId);
   }
 
-  async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiSpecialist = "general") {
+  async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiRequestedSpecialist = "auto") {
     if (!this.enabled || this.providers.length === 0) {
       return { ok: false as const, error: "The local HACKATHON model is unavailable. Start the configured llama.cpp server and confirm the selected model is loaded." };
     }
     if (!playerId) return { ok: false as const, error: "A player session is required." };
-    if (!["general", "code", "visual", "world"].includes(requestedSpecialist)) {
+    if (!["auto", "general", "code", "visual", "world"].includes(requestedSpecialist)) {
       return { ok: false as const, error: "Unknown AI specialist." };
     }
     if (!Array.isArray(input) || input.length < 1 || input.length > 12) {
@@ -145,11 +154,13 @@ export class AiGateway {
     recent.push(now);
     this.requestTimes.set(playerId, recent);
 
-    const provider = this.providers.find(candidate => candidate.specialists.includes(requestedSpecialist));
-    if (!provider) return { ok: false as const, error: `No provider is configured for the ${requestedSpecialist} specialist.` };
+    const latestPrompt = messages[messages.length - 1].content;
+    const specialist = requestedSpecialist === "auto" ? detectSpecialist(latestPrompt) : requestedSpecialist;
+    const provider = this.providers.find(candidate => candidate.specialists.includes(specialist));
+    if (!provider) return { ok: false as const, error: `No provider is configured for the ${specialist} specialist.` };
 
     try {
-      const system = SYSTEM_PROMPT + " " + SPECIALIST_PROMPTS[requestedSpecialist];
+      const system = SYSTEM_PROMPT + " " + SPECIALIST_PROMPTS[specialist];
       let response: Response;
       if (provider.kind === "anthropic") {
         const baseUrl = provider.baseUrl.endsWith("/") ? provider.baseUrl.slice(0, -1) : provider.baseUrl;
@@ -194,7 +205,7 @@ export class AiGateway {
       if (typeof content !== "string" || !content.trim()) {
         return { ok: false as const, error: "The AI provider returned an empty response." };
       }
-      return { ok: true as const, content: content.slice(0, 12000), provider: provider.id, model: provider.model, specialist: requestedSpecialist };
+      return { ok: true as const, content: content.slice(0, 12000), provider: provider.id, model: provider.model, specialist };
     } catch {
       return { ok: false as const, error: "Could not reach the AI provider. Check server configuration." };
     }
