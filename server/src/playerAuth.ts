@@ -335,6 +335,22 @@ export class PlayerAuthService {
     return { ok: true as const, roomCode: result.rows[0].roomCode as string | null };
   }
 
+  async leaderboard(limit = 100) {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+    const result = await this.pool.query(
+      "SELECT id, username, display_name AS \"displayName\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\" FROM players ORDER BY rank_points DESC, xp DESC, username ASC LIMIT $1",
+      [safeLimit]
+    );
+    return result.rows.map(row => ({
+      ...row,
+      xp: Number(row.xp),
+      rankPoints: Number(row.rankPoints),
+      hCoins: Number(row.hCoins),
+      matchesPlayed: Number(row.matchesPlayed),
+      wins: Number(row.wins)
+    }));
+  }
+
   async loadProgression(playerId: string) {
     const result = await this.pool.query(
       "SELECT id, display_name AS \"displayName\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\", EXTRACT(EPOCH FROM created_at) * 1000 AS \"createdAt\", EXTRACT(EPOCH FROM updated_at) * 1000 AS \"updatedAt\" FROM players WHERE id = $1",
