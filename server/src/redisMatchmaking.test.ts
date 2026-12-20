@@ -37,18 +37,18 @@ test("global group selects the majority server instance as host", () => {
   assert.equal(selected?.host.playerId, "b");
 });
 
-test("global group chooses the region with the lowest average measured latency", () => {
+test("global group minimizes worst-case measured latency before average latency", () => {
   const regions = [
     { region: "africa-west", url: "https://africa.example", instanceId: "africa-host" },
     { region: "europe-west", url: "https://europe.example", instanceId: "europe-host" }
   ];
   const players = [
-    { ...entry("p1", "current-a", 1000, 1000), latencyByRegion: { "africa-west": 75, "europe-west": 180 } },
-    { ...entry("p2", "current-b", 1020, 1100), latencyByRegion: { "africa-west": 95, "europe-west": 60 } }
+    { ...entry("p1", "current-a", 1000, 1000), latencyByRegion: { "africa-west": 10, "europe-west": 120 } },
+    { ...entry("p2", "current-b", 1020, 1100), latencyByRegion: { "africa-west": 200, "europe-west": 130 } }
   ];
   const selected = selectGlobalMatchGroup(players, 2, regions);
-  assert.equal(selected?.regionEndpoint?.region, "africa-west");
-  assert.equal(selected?.regionEndpoint?.instanceId, "africa-host");
+  assert.equal(selected?.regionEndpoint?.region, "europe-west");
+  assert.equal(selected?.regionEndpoint?.instanceId, "europe-host");
 });
 
 test("global group refuses an incomplete player set", () => {
