@@ -13,7 +13,7 @@ import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
 import { MatchmakingQueue, type MatchGameMode } from "./matchmaking.js";
 import { PlayerPresence } from "./playerPresence.js";
-import { listStoreCards } from "./cardStore.js";
+import { getStoreCard, listStoreCards } from "./cardStore.js";
 import { RedisMatchmakingCoordinator, type GlobalMatchTicket, type RegionEndpoint } from "./redisMatchmaking.js";
 
 const app = express();
@@ -381,6 +381,29 @@ app.get("/store/cards", async (req, res) => {
   if (!player) return;
   return res.json({ currency: "Hackacoins", cards: listStoreCards() });
 });
+app.get("/store/inventory", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    return res.json({ currency: "Hackacoins", inventory: await authService.listStoreInventory(player.id) });
+  } catch { return res.status(500).json({ error: "Could not load card inventory" }); }
+});
+app.post("/store/cards/purchase", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const card = getStoreCard(String(req.body?.cardId ?? ""));
+    if (!card || card.category !== "tournaments" || card.status !== "available") {
+      return res.status(400).json({ error: "CARD_NOT_AVAILABLE" });
+    }
+    const result = await authService.purchaseStoreCard(player.id, card.id, card.price, String(req.body?.requestId ?? ""));
+    if (!result.ok) {
+      if (result.error === "INSUFFICIENT_HACACOINS") return res.status(402).json(result);
+      return res.status(400).json(result);
+    }
+    return res.json({ ...result, cardId: card.id, currency: "Hackacoins" });
+  } catch { return res.status(500).json({ error: "Could not purchase tournament card" }); }
+});
 app.get("/profile/me", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
@@ -676,11 +699,38 @@ io.on("connection", async socket => {
     ack?.(result);
   });
 
-  socket.on("tournament:join", (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
+  socket.on("tournament:join", async (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
+    const tournamentId = String(payload?.tournamentId ?? "");
+    const tournament = tournaments.get(tournamentId);
+    if (!tournament) return ack?.({ ok: false, error: "Tournament not found" });
     const tournamentDisplayName = socket.data.isAuthenticated ? displayName : (payload?.displayName ?? "Player");
     progression.getOrCreate(playerId, tournamentDisplayName);
-    const result = tournaments.join(String(payload?.tournamentId ?? ""), playerId, tournamentDisplayName, payload?.teamId ?? null);
-    ack?.(result);
+    if (tournament.entryCardId && !socket.data.isAuthenticated) {
+      return ack?.({ ok: false, error: "AUTHENTICATED_ACCOUNT_REQUIRED_FOR_ENTRY_CARD" });
+    }
+    if (tournaments.hasParticipant(tournamentId, playerId)) {
+      return ack?.(tournaments.join(tournamentId, playerId, tournamentDisplayName, payload?.teamId ?? null));
+    }
+    const joined = tournaments.join(tournamentId, playerId, tournamentDisplayName, payload?.teamId ?? null);
+    if (!joined.ok) return ack?.(joined);
+    if (tournament.entryCardId) {
+      if (!authService) {
+        tournaments.removeParticipant(tournamentId, playerId);
+        return ack?.({ ok: false, error: "CARD_INVENTORY_UNAVAILABLE" });
+      }
+      const redeemed = await authService.redeemTournamentCard(playerId, tournamentId, tournament.entryCardId);
+      if (!redeemed.ok) {
+        tournaments.removeParticipant(tournamentId, playerId);
+        return ack?.({ ok: false, error: redeemed.error });
+      }
+      const profile = await authService.loadProgression(playerId);
+      if (profile) {
+        progression.restoreProfile(profile);
+        io.to(playerId).emit("profile:update", profile);
+      }
+      return ack?.({ ...joined, cardRedeemed: true, alreadyRedeemed: redeemed.alreadyRedeemed });
+    }
+    ack?.(joined);
   });
 
   socket.on("tournament:submit", (payload: { tournamentId?: string; content?: unknown }, ack?: (value: unknown) => void) => {
