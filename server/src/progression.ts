@@ -32,7 +32,8 @@ export function rankTier(points: number): string {
 
 export class ProgressionService {
   private profiles = new Map<string, PlayerProfile>();
-  private ledger: HCoinTransaction[] = [];\n  private rewardedEvents = new Set<string>();
+  private ledger: HCoinTransaction[] = [];
+  private rewardedEvents = new Set<string>();
 
   getOrCreate(id: string, displayName = "Player", now = Date.now()): PlayerProfile {
     const existing = this.profiles.get(id);
