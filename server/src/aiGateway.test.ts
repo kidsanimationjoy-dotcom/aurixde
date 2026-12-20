@@ -43,3 +43,57 @@ test("AI gateway rejects non-HTTPS remote provider endpoints", async () => {
   const result = await gateway.chat("p1", [{ role: "user", content: "Create a map." }]);
   assert.equal(result.ok, false);
 });
+
+
+test("Anthropic provider handles specialist requests without exposing its key", async () => {
+  let requestedUrl = "";
+  let requestedHeaders: HeadersInit | undefined;
+  let requestedBody: Record<string, unknown> | undefined;
+  const gateway = new AiGateway({
+    enabled: true,
+    providers: [{
+      id: "anthropic-code",
+      kind: "anthropic",
+      baseUrl: "https://api.anthropic.com/",
+      apiKey: "secret-test-key",
+      model: "claude-test",
+      enabled: true,
+      specialists: ["code"]
+    }]
+  }, async (url, init) => {
+    requestedUrl = String(url);
+    requestedHeaders = init?.headers;
+    requestedBody = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "A safe code preview." }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  });
+
+  const status = gateway.status();
+  assert.equal(JSON.stringify(status).includes("secret-test-key"), false);
+  assert.deepEqual(status.availableSpecialists, ["code"]);
+  const result = await gateway.chat("p-anthropic", [{ role: "user", content: "Draft a menu component." }], 1000, "code");
+  assert.equal(result.ok, true);
+  assert.equal(requestedUrl, "https://api.anthropic.com/v1/messages");
+  assert.equal((requestedHeaders as Record<string, string>)["x-api-key"], "secret-test-key");
+  assert.equal(requestedBody?.model, "claude-test");
+  assert.equal(result.ok && result.provider, "anthropic-code");
+});
+
+test("AI gateway rejects a specialist with no configured provider", async () => {
+  const gateway = new AiGateway({
+    enabled: true,
+    providers: [{
+      id: "text-only",
+      kind: "openai-compatible",
+      baseUrl: "https://api.example.test/v1",
+      apiKey: "test-only",
+      model: "test-model",
+      enabled: true,
+      specialists: ["general"]
+    }]
+  }, async () => new Response("{}"));
+  const result = await gateway.chat("p1", [{ role: "user", content: "Create a scene brief." }], 1000, "visual");
+  assert.equal(result.ok, false);
+});
