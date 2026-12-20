@@ -915,12 +915,15 @@ func _probe_next_region() -> void:
 		region_probe_index += 1
 		_probe_next_region()
 
-func _on_region_probe_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+func _on_region_probe_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if region_probe_index >= region_options.size():
 		return
 	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
-		var region := str(region_options[region_probe_index].get("region", ""))
-		region_latencies[region] = Time.get_ticks_msec() - region_probe_started_ms
+		var endpoint: Dictionary = region_options[region_probe_index]
+		var health: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if health is Dictionary and str(health.get("region", "")) == str(endpoint.get("region", "")) and str(health.get("instanceId", "")) == str(endpoint.get("instanceId", "")):
+			var region := str(endpoint.get("region", ""))
+			region_latencies[region] = Time.get_ticks_msec() - region_probe_started_ms
 	region_probe_index += 1
 	_probe_next_region()
 
