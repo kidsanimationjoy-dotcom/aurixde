@@ -12,6 +12,12 @@ var network_bridge: Node
 var server_url_field: LineEdit
 var room_code_field: LineEdit
 var network_status: Label
+var username_field: LineEdit
+var password_field: LineEdit
+var auth_mode_button: Button
+var auth_request: HTTPRequest
+var auth_register_mode := false
+var access_token := ""
 var game_mode_select: OptionButton
 var room_code := ""
 var local_player_id := ""
@@ -351,13 +357,34 @@ func _build_hud() -> void:
 
 	var network_panel := PanelContainer.new()
 	network_panel.position = Vector2(390, 128)
-	network_panel.size = Vector2(310, 410)
+	network_panel.size = Vector2(310, 500)
 	root.add_child(network_panel)
 	var network_column := VBoxContainer.new()
 	network_panel.add_child(network_column)
 	var network_title := Label.new()
 	network_title.text = "MULTIPLAYER"
 	network_column.add_child(network_title)
+	username_field = LineEdit.new()
+	username_field.placeholder_text = "Username"
+	network_column.add_child(username_field)
+	password_field = LineEdit.new()
+	password_field.placeholder_text = "Password (10+ characters)"
+	password_field.secret = true
+	network_column.add_child(password_field)
+	auth_mode_button = Button.new()
+	auth_mode_button.text = "MODE: LOGIN (tap to register)"
+	auth_mode_button.pressed.connect(func():
+		auth_register_mode = not auth_register_mode
+		auth_mode_button.text = "MODE: REGISTER (tap to login)" if auth_register_mode else "MODE: LOGIN (tap to register)"
+	)
+	network_column.add_child(auth_mode_button)
+	var auth_button := Button.new()
+	auth_button.text = "LOGIN / CREATE ACCOUNT"
+	auth_button.pressed.connect(_submit_account_auth)
+	network_column.add_child(auth_button)
+	auth_request = HTTPRequest.new()
+	add_child(auth_request)
+	auth_request.request_completed.connect(_on_account_auth_completed)
 	server_url_field = LineEdit.new()
 	server_url_field.placeholder_text = "https://your-game-server"
 	server_url_field.text = "http://127.0.0.1:3001"
@@ -476,7 +503,7 @@ func _build_hud() -> void:
 		chat_panel.visible = false
 		chat_button.text = "AI CHAT"
 		network_panel.position = Vector2(20, 142)
-		network_panel.size = Vector2(360, 300)
+		network_panel.size = Vector2(360, 430)
 		network_panel.visible = false
 		var network_toggle := Button.new()
 		network_toggle.text = "MULTIPLAYER"
@@ -582,6 +609,44 @@ func _on_network_disconnected() -> void:
 	match_live = false
 	if network_status:
 		network_status.text = "DISCONNECTED"
+
+func _server_http_base() -> String:
+	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
+	if base_url.begins_with("ws://"):
+		base_url = "http://" + base_url.trim_prefix("ws://")
+	elif base_url.begins_with("wss://"):
+		base_url = "https://" + base_url.trim_prefix("wss://")
+	return base_url
+
+func _submit_account_auth() -> void:
+	var base_url := _server_http_base()
+	if base_url.is_empty():
+		network_status.text = "Enter your game server address first."
+		return
+	if username_field.text.strip_edges().length() < 3 or password_field.text.length() < 10:
+		network_status.text = "Enter a valid username and a password of at least 10 characters."
+		return
+	var endpoint := "/auth/register" if auth_register_mode else "/auth/login"
+	var payload := {"username": username_field.text.strip_edges(), "password": password_field.text, "displayName": username_field.text.strip_edges()}
+	var error := auth_request.request(base_url + endpoint, PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify(payload))
+	network_status.text = "CREATING ACCOUNT…" if auth_register_mode else "SIGNING IN…"
+	if error != OK:
+		network_status.text = "Could not start account request (%s)." % error
+
+func _on_account_auth_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		network_status.text = "Account request failed. Check your connection."
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if response_code < 200 or response_code >= 300 or not parsed is Dictionary:
+		network_status.text = str(parsed.get("error", "Account sign-in failed.")) if parsed is Dictionary else "Account sign-in failed."
+		return
+	access_token = str(parsed.get("accessToken", ""))
+	if access_token.is_empty():
+		network_status.text = "Server did not return a session token."
+		return
+	var connect_error: int = network_bridge.call("connect_to_server", server_url_field.text.strip_edges(), access_token)
+	network_status.text = "ACCOUNT READY — CONNECTING…" if connect_error == OK else "Could not start authenticated connection (%s)." % connect_error
 
 func _connect_game_server() -> void:
 	var address := server_url_field.text.strip_edges()
