@@ -37,6 +37,7 @@ if (redisPubClient && redisSubClient) {
 const globalMatchmaking = redisPubClient ? new RedisMatchmakingCoordinator(redisPubClient) : null;
 
 const rooms = new Map<string, RoomState>();
+const globalTicketRooms = new Map<string, string>();
 const matchmaking = new MatchmakingQueue();
 const serverRegion = (process.env.SERVER_REGION ?? "local").trim().toLowerCase();
 const serverInstanceId = process.env.SERVER_INSTANCE_ID ?? randomUUID();
@@ -681,13 +682,17 @@ io.on("connection", async socket => {
         }
       }
       const host = ticket.players.find(entry => entry.playerId === ticket.hostPlayerId)!;
-      const room = createRoom(host.playerId, host.displayName, ticket.gameMode, ticket.players.length);
-      const hostPlayer = room.players.get(host.playerId);
-      if (hostPlayer) hostPlayer.ready = true;
-      for (const entry of ticket.players.filter(item => item.playerId !== host.playerId)) {
-        const joined = newPlayer(entry.playerId, entry.displayName);
-        joined.ready = true;
-        room.players.set(entry.playerId, joined);
+      let room = globalTicketRooms.has(ticket.id) ? rooms.get(globalTicketRooms.get(ticket.id)!) ?? null : null;
+      if (!room) {
+        room = createRoom(host.playerId, host.displayName, ticket.gameMode, ticket.players.length);
+        globalTicketRooms.set(ticket.id, room.code);
+        const hostPlayer = room.players.get(host.playerId);
+        if (hostPlayer) hostPlayer.ready = true;
+        for (const entry of ticket.players.filter(item => item.playerId !== host.playerId)) {
+          const joined = newPlayer(entry.playerId, entry.displayName);
+          joined.ready = true;
+          room.players.set(entry.playerId, joined);
+        }
       }
       for (const entry of ticket.players) io.in(playerInstanceChannel(entry.playerId)).socketsJoin(roomChannel(room));
       await globalMatchmaking.complete(ticket, claim.lockToken!, room.code);
