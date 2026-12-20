@@ -15,7 +15,7 @@ The schema provides:
 - Revocable sessions with only token hashes stored.
 - Friend requests, canonical friendship pairs, and block relationships.
 - Parties, membership, and expiring game invitations.
-- A durable H-Coins ledger with a database uniqueness key for idempotent event settlement.
+- A durable Hackacoins ledger with a database uniqueness key for idempotent event settlement.
 
 ## Security and implementation rules
 
@@ -26,7 +26,7 @@ The schema provides:
 5. Accept a friend request only when the authenticated user is its receiver. Prevent self-requests, duplicate pending requests, blocked relationships, and duplicate friendships.
 6. Presence is transient and belongs in Redis or an equivalent TTL store, not the durable player row.
 7. A socket reconnect must authenticate the same stable player UUID. Socket IDs remain connection identifiers only.
-8. H-Coins must be updated in a database transaction that locks/updates the player's balance and inserts the unique ledger event. A duplicate event must not credit twice.
+8. Hackacoins must be updated in a database transaction that locks/updates the player's balance and inserts the unique ledger event. A duplicate event must not credit twice.
 9. Do not expose email, phone, session details, IP addresses, or precise location in public player profiles.
 10. Database credentials must be deployment secrets, never committed to the repository.
 
