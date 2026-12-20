@@ -12,7 +12,7 @@ Implemented in the repository:
 - PostgreSQL schema and migration runner for permanent player UUIDs, hashed sessions, friends, blocks, parties, room invitations, match results and H-Coin ledger events.
 - Registration/login API with scrypt password hashing, revocable opaque sessions and authenticated Socket.IO identity.
 - Friend requests, accept/decline, friend lists, block/unblock, Redis TTL online presence when configured and persisted room invitations.
-- Cross-region private-room invitation redirect: invitations store the inviter region and public URL; the client can reconnect to that region before joining, provided all regions share the same PostgreSQL database and each configures `PUBLIC_SERVER_URL`.
+- Cross-region private-room invitation redirect: invitations store the inviter region, public URL and exact server instance ID; the client can reconnect to that room-owning instance before joining, provided all regions share the same PostgreSQL database and each configures `PUBLIC_SERVER_URL`.
 - Durable authenticated player progression and idempotent match/tournament H-Coin settlement.
 - A local fallback matchmaking queue and a Redis-backed global queue for solo (2), duo (4) and squad (8); global tickets redirect players to one host instance and require a claim. Also includes 30-second reconnect grace for a still-running room.
 - Optional Redis Socket.IO adapter for cross-instance event fan-out and a Redis-backed global matchmaking queue; neither replicates authoritative room state.
