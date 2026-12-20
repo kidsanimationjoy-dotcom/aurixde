@@ -1189,7 +1189,7 @@ func _on_profile_name_change_completed(result: int, response_code: int, _headers
 			_show_startup_page("profile")
 			startup_description.text = "You have no Name Cards left. Buy another for 500 Hackacoins before changing your name."
 		elif str(parsed.get("error", "")) == "INSUFFICIENT_HACACOINS":
-			startup_description.text = "You need 5,000 Hackacoins for another Name Card. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
+			startup_description.text = "You need 500 Hackacoins for another Name Card. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
 		else:
 			startup_description.text = "Name change failed: %s" % str(parsed.get("error", "Please try again."))
 		return
