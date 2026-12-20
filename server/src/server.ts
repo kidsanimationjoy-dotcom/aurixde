@@ -22,10 +22,27 @@ const tournaments = new TournamentManager();
 const progression = new ProgressionService();
 const aiGateway = new AiGateway({
   enabled: process.env.AI_CHAT_ENABLED === "true",
-  baseUrl: process.env.AI_PROVIDER_BASE_URL ?? "https://api.openai.com/v1",
-  apiKey: process.env.AI_PROVIDER_API_KEY ?? "",
-  model: process.env.AI_PROVIDER_MODEL ?? "",
-  maxRequestsPerMinute: 8
+  maxRequestsPerMinute: 8,
+  providers: [
+    {
+      id: "primary",
+      kind: process.env.AI_PROVIDER_KIND === "anthropic" ? "anthropic" : "openai-compatible",
+      baseUrl: process.env.AI_PROVIDER_BASE_URL ?? "https://api.openai.com/v1",
+      apiKey: process.env.AI_PROVIDER_API_KEY ?? "",
+      model: process.env.AI_PROVIDER_MODEL ?? "",
+      enabled: process.env.AI_PROVIDER_ENABLED !== "false",
+      specialists: ["general", "code", "visual", "world"]
+    },
+    {
+      id: "anthropic-specialist",
+      kind: "anthropic",
+      baseUrl: process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com",
+      apiKey: process.env.ANTHROPIC_API_KEY ?? "",
+      model: process.env.ANTHROPIC_MODEL ?? "",
+      enabled: process.env.ANTHROPIC_ENABLED === "true",
+      specialists: ["general", "code"]
+    }
+  ]
 });
 const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
@@ -167,6 +184,7 @@ function finishRoom(room: RoomState, reason: string): void {
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size }));
+app.get("/ai/status", (_req, res) => res.json(aiGateway.status()));
 app.get("/leaderboards", (_req, res) => res.json({ leaders: progression.leaderboard(100) }));
 app.get("/profiles/:id", (req, res) => {
   const profile = progression.getProfile(req.params.id);
@@ -211,8 +229,8 @@ io.on("connection", socket => {
   const sessionProfile = progression.getOrCreate(socket.id, "Player");
   socket.emit("session:welcome", { playerId: socket.id, profile: sessionProfile });
 
-  socket.on("ai:chat", async (payload: { messages?: unknown }, ack?: (value: unknown) => void) => {
-    const result = await aiGateway.chat(socket.id, payload?.messages);
+  socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
+    const result = await aiGateway.chat(socket.id, payload?.messages, Date.now(), payload?.specialist ?? "general");
     ack?.(result);
   });
 
