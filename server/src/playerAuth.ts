@@ -20,6 +20,7 @@ export interface AuthenticatedPlayer {
   id: string;
   username: string;
   displayName: string;
+  nameCardsRemaining?: number;
 }
 
 export interface AuthResult {
@@ -490,6 +491,64 @@ export class PlayerAuthService {
       await client.query("ROLLBACK");
       throw error;
     } finally { client.release(); }
+  }
+
+
+  async changeDisplayName(playerId: string, displayNameInput: unknown, nameCardPrice = 5000) {
+    const displayName = String(displayNameInput ?? "").trim();
+    if (!/^[A-Za-z0-9_ ]{3,20}$/.test(displayName) || !Number.isSafeInteger(nameCardPrice) || nameCardPrice <= 0) {
+      return { ok: false as const, error: "INVALID_DISPLAY_NAME" };
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const locked = await client.query<{ display_name: string; name_cards_remaining: number; h_coins: string | number }>(
+        "SELECT display_name, name_cards_remaining, h_coins FROM players WHERE id = $1 FOR UPDATE",
+        [playerId]
+      );
+      const current = locked.rows[0];
+      if (!current) { await client.query("ROLLBACK"); return { ok: false as const, error: "PLAYER_NOT_FOUND" }; }
+      if (current.display_name === displayName) {
+        await client.query("COMMIT");
+        return { ok: true as const, unchanged: true, displayName, nameCardsRemaining: current.name_cards_remaining, hCoins: Number(current.h_coins), charged: 0 };
+      }
+      let charged = 0;
+      let nameCardsRemaining = Number(current.name_cards_remaining);
+      if (nameCardsRemaining > 0) {
+        nameCardsRemaining -= 1;
+        await client.query("UPDATE players SET name_cards_remaining = $2 WHERE id = $1", [playerId, nameCardsRemaining]);
+      } else {
+        if (Number(current.h_coins) < nameCardPrice) {
+          await client.query("ROLLBACK");
+          return { ok: false as const, error: "INSUFFICIENT_HACACOINS", required: nameCardPrice, balance: Number(current.h_coins) };
+        }
+        await client.query(
+          "INSERT INTO hcoin_transactions (player_id, amount, reason) VALUES ($1, $2, 'name-card-purchase')",
+          [playerId, -nameCardPrice]
+        );
+        await client.query("UPDATE players SET h_coins = h_coins - $2 WHERE id = $1", [playerId, nameCardPrice]);
+        charged = nameCardPrice;
+      }
+      const updated = await client.query(
+        "UPDATE players SET display_name = $2, updated_at = NOW() WHERE id = $1 RETURNING id, username, display_name AS \\"displayName\\", name_cards_remaining AS \\"nameCardsRemaining\\", h_coins AS \\"hCoins\\"",
+        [playerId, displayName]
+      );
+      await client.query("COMMIT");
+      return { ok: true as const, ...updated.rows[0], nameCardsRemaining: Number(updated.rows[0].nameCardsRemaining), hCoins: Number(updated.rows[0].hCoins), charged };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async loadPlayerProfile(playerId: string) {
+    const result = await this.pool.query(
+      "SELECT id, username, display_name AS \\"displayName\\", name_cards_remaining AS \\"nameCardsRemaining\\", xp, rank_points AS \\"rankPoints\\", h_coins AS \\"hCoins\\", matches_played AS \\"matchesPlayed\\", wins, rank_tier AS \\"rankTier\\" FROM players WHERE id = $1",
+      [playerId]
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return { ...row, nameCardsRemaining: Number(row.nameCardsRemaining), xp: Number(row.xp), rankPoints: Number(row.rankPoints), hCoins: Number(row.hCoins), matchesPlayed: Number(row.matchesPlayed), wins: Number(row.wins) };
   }
 
   async close(): Promise<void> {
