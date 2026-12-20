@@ -869,7 +869,7 @@ func _connect_game_server() -> void:
 	if address.is_empty():
 		network_status.text = "Enter your game server address."
 		return
-	var result: int = network_bridge.call("connect_to_server", address)
+	var result: int = network_bridge.call("connect_to_server", address, access_token)
 	network_status.text = "CONNECTING…" if result == OK else "Could not start connection (%s)." % result
 
 func _claim_global_match_ticket() -> void:
