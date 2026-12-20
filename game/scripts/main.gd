@@ -400,7 +400,7 @@ func _join_room() -> void:
 		network_status.text = "Enter a six-character room code."
 		return
 	var request_id: int = network_bridge.call("emit_with_ack", "room:join", {"code": code, "displayName": "Player"})
-\tpending_request_kind[request_id] = "room-join"
+	pending_request_kind[request_id] = "room-join"
 
 func _on_server_ack(request_id: int, result: Variant) -> void:
 	var request_kind := str(pending_request_kind.get(request_id, "room"))
