@@ -207,3 +207,40 @@ test("local-only policy rejects hosted providers and reports the active policy",
   assert.equal(localVisual.ok, true);
   assert.equal(calls, 1);
 });
+
+
+test("AURIX automatically routes one chat to the matching internal specialist", async () => {
+  const gateway = new AiGateway({
+    enabled: true,
+    localOnly: true,
+    providers: [{
+      id: "local-model",
+      kind: "llama.cpp",
+      baseUrl: "http://127.0.0.1:8080/v1",
+      model: "local-test",
+      enabled: true,
+      specialists: ["general", "code", "visual", "world"]
+    }]
+  }, async () => new Response(JSON.stringify({ choices: [{ message: { content: "Handled by AURIX." } }] }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" }
+  }));
+
+  const cases = [
+    { prompt: "Debug this TypeScript error", expected: "code" },
+    { prompt: "Create a beautiful island environment", expected: "world" },
+    { prompt: "Design a character appearance and textures", expected: "visual" },
+    { prompt: "What can you help me create?", expected: "general" }
+  ] as const;
+
+  for (const [index, item] of cases.entries()) {
+    const result = await gateway.chat(
+      "auto-player-" + index,
+      [{ role: "user", content: item.prompt }],
+      1000,
+      "auto"
+    );
+    assert.equal(result.ok, true);
+    assert.equal(result.ok && result.specialist, item.expected);
+  }
+});
