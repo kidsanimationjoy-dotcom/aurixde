@@ -283,11 +283,13 @@ io.use(async (socket, next) => {
       if (!player) return next(new Error("Invalid or expired session"));
       socket.data.playerId = player.id;
       socket.data.displayName = player.displayName;
+      socket.data.isAuthenticated = true;
       return next();
     }
     if (process.env.AUTH_REQUIRED === "true") return next(new Error("Authentication required"));
     socket.data.playerId = socket.id;
     socket.data.displayName = "Guest";
+    socket.data.isAuthenticated = false;
     return next();
   } catch { return next(new Error("Authentication service unavailable")); }
 });
@@ -298,7 +300,7 @@ io.on("connection", socket => {
   connectedPlayers.set(playerId, (connectedPlayers.get(playerId) ?? 0) + 1);
   socket.join(playerId);
   const sessionProfile = progression.getOrCreate(playerId, displayName);
-  socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(authService && playerId !== playerId) });
+  socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(socket.data.isAuthenticated) });
 
   socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "auto" | "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
     const result = await aiGateway.chat(playerId, payload?.messages, Date.now(), payload?.specialist ?? "auto");
