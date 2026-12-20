@@ -30,6 +30,9 @@ var selected_tournament_id := ""
 var pending_request_kind: Dictionary = {}
 var chat_output: Label
 var chat_history: Array[Dictionary] = []
+var energy_bursts := 0
+var training_targets_remaining := 0
+var local_training_mode := true
 
 func _ready() -> void:
 	_build_world()
@@ -142,16 +145,92 @@ func _build_zone() -> void:
 
 func _add_training_targets() -> void:
 	for i in range(8):
-		var target := MeshInstance3D.new()
+		var target := StaticBody3D.new()
+		target.set_meta("target_health", 50)
+		var mesh_node := MeshInstance3D.new()
 		var mesh := CapsuleMesh.new()
 		mesh.radius = 0.45
 		mesh.height = 1.8
-		target.mesh = mesh
-		target.position = Vector3(cos(i * TAU / 8.0) * 25, 0.9, sin(i * TAU / 8.0) * 25)
+		mesh_node.mesh = mesh
+		mesh_node.position.y = 0.9
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.92, 0.35, 0.18)
-		target.material_override = mat
+		mesh_node.material_override = mat
+		target.add_child(mesh_node)
+		var collision := CollisionShape3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.48
+		capsule.height = 1.9
+		collision.shape = capsule
+		collision.position.y = 0.9
+		target.add_child(collision)
+		target.position = Vector3(cos(i * TAU / 8.0) * 25, 0, sin(i * TAU / 8.0) * 25)
 		add_child(target)
+	training_targets_remaining = 8
+	_add_energy_pickups()
+
+func _add_energy_pickups() -> void:
+	for i in range(6):
+		var pickup := Area3D.new()
+		pickup.set_meta("pickup_type", "repair_cell")
+		var mesh_node := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.42
+		mesh.height = 0.84
+		mesh_node.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.12, 0.95, 0.68)
+		material.emission_enabled = true
+		material.emission = Color(0.05, 0.8, 0.48)
+		mesh_node.material_override = material
+		pickup.add_child(mesh_node)
+		var shape_node := CollisionShape3D.new()
+		var sphere := SphereShape3D.new()
+		sphere.radius = 1.25
+		shape_node.shape = sphere
+		pickup.add_child(shape_node)
+		pickup.position = Vector3(-35 + i * 13, 0.65, 18 if i % 2 == 0 else -18)
+		pickup.body_entered.connect(_on_pickup_body_entered.bind(pickup))
+		add_child(pickup)
+
+func _on_pickup_body_entered(body: Node3D, pickup: Area3D) -> void:
+	if body != player or not is_instance_valid(pickup):
+		return
+	if str(pickup.get_meta("pickup_type", "")) == "repair_cell":
+		local_health = mini(100, local_health + 25)
+		pickup.queue_free()
+		_update_status()
+
+func _fire_energy_burst() -> void:
+	if not player or not player.camera:
+		return
+	var camera := player.camera as Camera3D
+	var origin := camera.global_position
+	var direction := -camera.global_transform.basis.z
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 65.0)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	energy_bursts += 1
+	if not hit.is_empty():
+		var collider: Object = hit.get("collider")
+		if collider is StaticBody3D and collider.has_meta("target_health"):
+			var health := int(collider.get_meta("target_health")) - 25
+			if health <= 0:
+				collider.queue_free()
+				training_targets_remaining = maxi(0, training_targets_remaining - 1)
+			else:
+				collider.set_meta("target_health", health)
+				for child in collider.get_children():
+					if child is MeshInstance3D:
+						var damaged_material := StandardMaterial3D.new()
+						damaged_material.albedo_color = Color(1.0, 0.72, 0.16)
+						child.material_override = damaged_material
+	_update_status()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not OS.has_feature("mobile"):
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_fire_energy_burst()
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -396,6 +475,12 @@ func _build_touch_controls(root: Control) -> void:
 	root.add_child(jump)
 	jump.button_down.connect(func(): Input.action_press("jump"))
 	jump.button_up.connect(func(): Input.action_release("jump"))
+	var fire := Button.new()
+	fire.text = "PULSE"
+	fire.position = Vector2(root.get_viewport_rect().size.x - 130, root.get_viewport_rect().size.y - 100)
+	fire.size = Vector2(100, 58)
+	root.add_child(fire)
+	fire.pressed.connect(_fire_energy_burst)
 
 func _add_touch_button(parent: GridContainer, label: String, action: String) -> void:
 	var button := Button.new()
@@ -560,7 +645,7 @@ func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 
 func _update_status() -> void:
 	if status_label:
-		status_label.text = "HEALTH %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [local_health, safe_radius, int(match_time) / 60, int(match_time) % 60]
+		status_label.text = "HEALTH %d  |  TARGETS %d  |  PULSES %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [local_health, training_targets_remaining, energy_bursts, safe_radius, int(match_time) / 60, int(match_time) % 60]
 
 
 func _refresh_tournaments() -> void:
