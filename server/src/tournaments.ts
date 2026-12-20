@@ -132,16 +132,21 @@ export class TournamentManager {
     this.refresh(tournament, now);
     if (tournament.status !== "judging") return { ok: false as const, error: "Tournament must be in judging before results can be published" };
     const seen = new Set<string>();
+    const places = new Set<number>();
+    let totalRewards = 0;
     for (const result of results) {
-      if (!tournament.participants.has(result.participantId) || seen.has(result.participantId)) {
-        return { ok: false as const, error: "Results contain an unknown or duplicate participant" };
+      if (!tournament.participants.has(result.participantId) || seen.has(result.participantId) || !tournament.submissions.has(result.participantId)) {
+        return { ok: false as const, error: "Results must reference unique participants with frozen submissions" };
       }
-      if (!Number.isInteger(result.place) || result.place < 1 || !Number.isFinite(result.score) || result.score < 0 ||
-          !Number.isInteger(result.rewardCoins) || result.rewardCoins < 0 || result.rewardCoins > tournament.rewardCoins) {
+      if (!Number.isInteger(result.place) || result.place < 1 || places.has(result.place) || !Number.isFinite(result.score) || result.score < 0 ||
+          !Number.isInteger(result.rewardCoins) || result.rewardCoins < 0) {
         return { ok: false as const, error: "Invalid result values" };
       }
       seen.add(result.participantId);
+      places.add(result.place);
+      totalRewards += result.rewardCoins;
     }
+    if (totalRewards > tournament.rewardCoins) return { ok: false as const, error: "Published rewards exceed the event reward budget" };
     tournament.results = results.map(result => ({ ...result }));
     tournament.status = "completed";
     return { ok: true as const, results: tournament.results };
