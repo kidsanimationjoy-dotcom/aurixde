@@ -100,7 +100,7 @@ export class RedisMatchmakingCoordinator {
       const target = matchmakingTarget(gameMode);
       const ids = await this.redis.zRange(this.queueKey(gameMode), 0, 39);
       if (ids.length < target) return null;
-      const values = await this.redis.hMGet(this.dataKey(gameMode), ids) as Array<string | null>;
+      const values = await this.redis.hmGet(this.dataKey(gameMode), ids) as Array<string | null>;
       const entries: GlobalQueueEntry[] = [];
       for (const value of values) {
         if (typeof value === "string") entries.push(JSON.parse(value) as GlobalQueueEntry);
