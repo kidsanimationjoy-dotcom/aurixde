@@ -45,11 +45,14 @@ test("tournament submissions require entry and reject oversized content", () => 
 test("tournament validates modes and results", () => {
   const manager = new TournamentManager();
   assert.equal(manager.create({ title: "Bad", brief: "Bad mode", mode: "gambling" }), null);
+  const emptyEvent = manager.create({ title: "Empty", brief: "No entries", mode: "creator", durationMinutes: 5 });
+  assert.ok(emptyEvent);
+  assert.equal(manager.publishResults(emptyEvent.id, [], emptyEvent.endsAt + 1).ok, false);
+
   const tournament = manager.create({ title: "Open", brief: "Build something", mode: "team-creator", durationMinutes: 5 });
   assert.ok(tournament);
-  assert.equal(manager.publishResults(tournament.id, [], tournament.endsAt + 1).ok, false);
-  manager.join(tournament.id, "p1", "Player", "team-a", tournament.endsAt - 10);
-  manager.submit(tournament.id, "p1", { design: "arena" }, tournament.endsAt - 5);
+  manager.join(tournament.id, "p1", "Player", "team-a", tournament.startsAt + 1);
+  manager.submit(tournament.id, "p1", { design: "arena" }, tournament.startsAt + 2);
   assert.equal(manager.publishResults(tournament.id, [
     { participantId: "p1", place: 1, score: 101, rewardCoins: 0 }
   ], tournament.endsAt + 1).ok, false);
