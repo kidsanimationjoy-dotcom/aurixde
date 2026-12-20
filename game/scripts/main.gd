@@ -333,10 +333,11 @@ func _create_room() -> void:
 		mode = "duo"
 	elif game_mode_select.selected == 2:
 		mode = "solo"
-	network_bridge.call("emit_with_ack", "room:create", {"displayName": "Player"})
-	await get_tree().create_timer(0.3).timeout
-	if not room_code.is_empty():
-		network_bridge.call("emit_event", "room:settings", {"gameMode": mode, "maxPlayers": 50})
+	network_bridge.call("emit_with_ack", "room:create", {
+		"displayName": "Player",
+		"gameMode": mode,
+		"maxPlayers": 50
+	})
 
 func _join_room() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
