@@ -27,7 +27,7 @@ Set the same `REGION_ENDPOINTS_JSON` array on every regional server. Each region
 ]
 ```
 
-The current server's own entry must exactly match its `SERVER_REGION`, `SERVER_INSTANCE_ID` and `PUBLIC_SERVER_URL`. The game client can load `/regions`, ping each endpoint's `/health`, and send the measured round-trip times with its matchmaking request. The Redis coordinator chooses the configured endpoint with the lowest average measured latency across the selected group. If players have no common measurement, it falls back to the majority server instance.
+The current server's own entry must exactly match its `SERVER_REGION`, `SERVER_INSTANCE_ID` and `PUBLIC_SERVER_URL`. The game client can load `/regions`, ping each endpoint's `/health`, and send the measured round-trip times with its matchmaking request. The Redis coordinator chooses the configured endpoint with the lowest worst-case measured latency across the selected group, using average latency as a tie-break. If players have no common measurement, it falls back to the majority server instance.
 
 This is client-measured RTT, not a guarantee of stable in-match latency. The first version does not yet check server capacity, packet loss or jitter, and clients can report inaccurate measurements. Keep the endpoint list limited to healthy, directly reachable instances.
 
