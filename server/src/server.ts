@@ -222,7 +222,69 @@ app.get("/auth/me", async (req, res) => {
   const player = await authService.authenticate(header.startsWith("Bearer ") ? header.slice(7) : "");
   if (!player) return res.status(401).json({ error: "Authentication required" });
   return res.json({ player });
+}); 
+async function authenticatedPlayer(req: express.Request, res: express.Response) {
+  if (!authService) { res.status(503).json({ error: "Persistent accounts are not configured" }); return null; }
+  const header = req.header("authorization") ?? "";
+  const player = await authService.authenticate(header.startsWith("Bearer ") ? header.slice(7) : "");
+  if (!player) { res.status(401).json({ error: "Authentication required" }); return null; }
+  return player;
+}
+app.get("/friends", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    return res.json({ friends: await authService.listFriends(player.id) });
+  } catch { return res.status(500).json({ error: "Could not load friends" }); }
 });
+app.get("/friends/requests", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    return res.json({ requests: await authService.listFriendRequests(player.id) });
+  } catch { return res.status(500).json({ error: "Could not load friend requests" }); }
+});
+app.post("/friends/requests", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const result = await authService.sendFriendRequest(player.id, req.body?.username);
+    return res.status(result.ok ? 201 : 400).json(result);
+  } catch { return res.status(500).json({ error: "Could not send friend request" }); }
+});
+app.post("/friends/requests/:id/respond", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const result = await authService.respondFriendRequest(player.id, req.params.id, req.body?.decision);
+    return res.status(result.ok ? 200 : 400).json(result);
+  } catch { return res.status(500).json({ error: "Could not respond to friend request" }); }
+});
+app.delete("/friends/:id", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const removed = await authService.removeFriend(player.id, req.params.id);
+    return res.json({ ok: removed });
+  } catch { return res.status(500).json({ error: "Could not remove friend" }); }
+});
+app.post("/blocks/:id", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const blocked = await authService.blockPlayer(player.id, req.params.id);
+    return res.status(blocked ? 200 : 404).json({ ok: blocked });
+  } catch { return res.status(500).json({ error: "Could not block player" }); }
+});
+app.delete("/blocks/:id", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const unblocked = await authService.unblockPlayer(player.id, req.params.id);
+    return res.json({ ok: unblocked });
+  } catch { return res.status(500).json({ error: "Could not unblock player" }); }
+});
+
 app.get("/ai/status", async (_req, res) => {
   let local = { reachable: false, models: [] as string[] };
   try {
