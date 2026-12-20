@@ -46,15 +46,15 @@ Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX on
 
 | Level | Rank | Unlocked capability |
 |---|---|---|
-| 1 | Spark | Understand a brief, brainstorm and outline a simple page.. |
-| 2 | Builder | Create a multi-section responsive website draft.. |
-| 3 | Developer | Build a multi-page site with working navigation and forms.. |
-| 4 | Architect | Plan and build a complete, tested website against a detailed brief.. |
-| 5 | Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff.. |
-| 6 | Heroic | Deliver excellent end-to-end solutions across different project types, meet demanding quality criteria and successfully revise work after expert feedback.. |
-| 7 | Elite Heroic | Consistently deliver several exceptionally complex projects, diagnose difficult build failures, improve quality from test results and explain important technical decisions.. |
-| 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects.. |
-| 9 | Supreme Legendary | The highest AURIX creator rank.. |
+| 1 | Spark | Understand a brief, brainstorm and outline a simple page. |
+| 2 | Builder | Create a multi-section responsive website draft. |
+| 3 | Developer | Build a multi-page site with working navigation and forms. |
+| 4 | Architect | Plan and build a complete, tested website against a detailed brief. |
+| 5 | Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff. |
+| 6 | Heroic | Deliver excellent end-to-end solutions across different project types, meet demanding quality criteria and successfully revise work after expert feedback. |
+| 7 | Elite Heroic | Consistently deliver several exceptionally complex projects, diagnose difficult build failures, improve quality from test results and explain important technical decisions. |
+| 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects. |
+| 9 | Supreme Legendary | The highest AURIX creator rank. |
 
 ### H-Coins evolution prices (initial balance proposal)
 | Upgrade | H-Coins |
