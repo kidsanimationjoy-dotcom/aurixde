@@ -13,6 +13,7 @@ import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
 import { MatchmakingQueue, type MatchGameMode } from "./matchmaking.js";
 import { PlayerPresence } from "./playerPresence.js";
+import { listStoreCards } from "./cardStore.js";
 import { RedisMatchmakingCoordinator, type GlobalMatchTicket, type RegionEndpoint } from "./redisMatchmaking.js";
 
 const app = express();
@@ -375,6 +376,11 @@ async function authenticatedPlayer(req: express.Request, res: express.Response) 
   if (!player) { res.status(401).json({ error: "Authentication required" }); return null; }
   return player;
 }
+app.get("/store/cards", async (req, res) => {
+  const player = await authenticatedPlayer(req, res);
+  if (!player) return;
+  return res.json({ currency: "Hackacoins", cards: listStoreCards() });
+});
 app.get("/profile/me", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
