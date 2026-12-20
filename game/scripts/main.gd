@@ -232,7 +232,11 @@ func _fire_energy_burst() -> void:
 	energy_bursts += 1
 	if not hit.is_empty():
 		var collider: Object = hit.get("collider")
-		if collider is StaticBody3D and collider.has_meta("target_health"):
+		if match_live and collider is Node3D and collider.is_in_group("remote_players"):
+			var target_id := str(collider.get_meta("player_id", ""))
+			if not target_id.is_empty() and network_bridge:
+				network_bridge.call("emit_event", "combat:attack", target_id)
+		elif not match_live and collider is StaticBody3D and collider.has_meta("target_health"):
 			var health := int(collider.get_meta("target_health")) - 25
 			if health <= 0:
 				collider.queue_free()
@@ -650,19 +654,30 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 	if player_id.is_empty():
 		return
-	var avatar: MeshInstance3D = remote_players.get(player_id)
+	var avatar: StaticBody3D = remote_players.get(player_id)
 	if not avatar:
-		avatar = MeshInstance3D.new()
+		avatar = StaticBody3D.new()
+		avatar.add_to_group("remote_players")
+		avatar.set_meta("player_id", player_id)
+		var mesh_node := MeshInstance3D.new()
 		var mesh := CapsuleMesh.new()
 		mesh.radius = 0.45
 		mesh.height = 1.8
-		avatar.mesh = mesh
+		mesh_node.mesh = mesh
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(0.95, 0.45, 0.18)
-		avatar.material_override = material
+		mesh_node.material_override = material
+		avatar.add_child(mesh_node)
+		var collision := CollisionShape3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.48
+		capsule.height = 1.9
+		collision.shape = capsule
+		collision.position.y = 0.9
+		avatar.add_child(collision)
 		add_child(avatar)
 		remote_players[player_id] = avatar
-	avatar.position = Vector3(x, 0.9, z)
+	avatar.position = Vector3(x, 0.0, z)
 
 func _update_status() -> void:
 	if status_label:
