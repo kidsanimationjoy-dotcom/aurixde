@@ -136,7 +136,7 @@ function clearPlayerAiTask(playerId: string): void {
   activeAiTasks.delete(playerId);
 }
 
-function finishRoom(room: RoomState, reason: string): void {
+async function finishRoom(room: RoomState, reason: string): Promise<void> {
   if (room.status === "finished") return;
   room.status = "finished";
   const ticker = matchIntervals.get(room.code);
@@ -157,13 +157,27 @@ function finishRoom(room: RoomState, reason: string): void {
     b.score - a.score ||
     b.health - a.health
   );
-  const standings = ordered.map((player, index) => {
+  const standings = await Promise.all(ordered.map(async (player, index) => {
     const placement = index + 1;
     const hCoinReward = calculateMatchReward("battle-royale", { placement, completed: true }, 1);
-    const profile = progression.awardMatch(player.id, player.displayName, placement, player.squad === winningSquad, Date.now(), {
-      eventId: room.code,
-      hCoinReward
-    });
+    let profile = progression.getProfile(player.id) ?? progression.getOrCreate(player.id, player.displayName);
+    let settlementPersisted = false;
+    const persistentId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(player.id);
+    if (authService && persistentId) {
+      try {
+        profile = await authService.settleMatch(player.id, room.code, placement, player.squad === winningSquad, hCoinReward);
+        progression.restoreProfile(profile);
+        settlementPersisted = true;
+      } catch (error) {
+        console.error("Persistent match settlement failed for player", player.id, error instanceof Error ? error.message : "unknown error");
+      }
+    } else {
+      profile = progression.awardMatch(player.id, player.displayName, placement, player.squad === winningSquad, Date.now(), {
+        eventId: room.code,
+        hCoinReward
+      });
+      settlementPersisted = true;
+    }
     Object.assign(player, {
       xp: profile.xp,
       rankPoints: profile.rankPoints,
@@ -177,15 +191,16 @@ function finishRoom(room: RoomState, reason: string): void {
       playerId: player.id,
       displayName: player.displayName,
       squad: player.squad,
-      place: index + 1,
+      place: placement,
       health: player.health,
       score: player.score,
       xp: profile.xp,
       rankPoints: profile.rankPoints,
       hCoins: profile.hCoins,
-      rankTier: profile.rankTier
+      rankTier: profile.rankTier,
+      settlementPersisted
     };
-  });
+  }));
   io.to(room.code).emit("match:finished", { reason, winningSquad, standings });
   io.emit("leaderboard:update", progression.leaderboard(20));
   emitRoom(room);
