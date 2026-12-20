@@ -14,6 +14,10 @@ var startup_server: LineEdit
 var startup_auth_toggle: Button
 var startup_page := "welcome"
 var startup_profile_name := ""
+var startup_name_cards := 1
+var startup_hacoins := 0
+var profile_return_to_home := false
+var profile_change_request: HTTPRequest
 var match_time := 600.0
 var safe_radius := 115.0
 var zone_mesh: MeshInstance3D
@@ -671,6 +675,9 @@ func _build_startup_flow() -> void:
 	startup_layer.add_child(startup_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 14)
+	profile_change_request = HTTPRequest.new()
+	add_child(profile_change_request)
+	profile_change_request.request_completed.connect(_on_profile_name_change_completed)
 	startup_panel.add_child(column)
 	var emblem := Label.new()
 	emblem.text = "✦  ◇  ✦"
@@ -745,14 +752,14 @@ func _show_startup_page(page: String) -> void:
 			secondary.text = "BACK"
 		"profile":
 			startup_heading.text = "CREATE YOUR PROFILE"
-			startup_description.text = "Choose the player name that will represent you in HACKATHON."
+			startup_description.text = "Choose your player name. Every account starts with one free Name Card. After that, another card costs 5,000 Hackacoins."
 			startup_username.visible = true
 			startup_password.visible = false
 			startup_server.visible = false
 			startup_username.text = startup_username.text.strip_edges()
 			startup_username.placeholder_text = "Your player display name"
-			primary.text = "CONTINUE TO LOBBY"
-			secondary.text = "SIGN OUT / BACK"
+			primary.text = "SAVE PLAYER NAME"
+			secondary.text = "BACK TO HOME" if profile_return_to_home else "SIGN OUT / BACK"
 		"consent":
 			startup_heading.text = "BEFORE YOU ENTER"
 			startup_description.text = "Development preview: the final Terms of Service and Privacy Notice are not published yet. This screen is a placeholder, not legal acceptance. Public release must add the approved documents and a real review step."
@@ -769,10 +776,10 @@ func _show_startup_page(page: String) -> void:
 			primary.text = "ENTER HOME"
 		"home":
 			startup_heading.text = "YOUR HACKATHON HOME"
-			startup_description.text = "PLAYER: %s\nAURIX • FRIENDS • EVENTS • WORLD DISCOVERY\nThe lobby is ready. Match gameplay will be enabled after the next production phase." % startup_profile_name
-			primary.text = "LOBBY READY"
+			startup_description.text = "PLAYER: %s\nHACKACOINS: %d\nNAME CARDS: %d\nAURIX • FRIENDS • EVENTS • WORLD DISCOVERY" % [startup_profile_name, startup_hacoins, startup_name_cards]
+			primary.text = "CHANGE PLAYER NAME" if not access_token.is_empty() else "ACCOUNT REQUIRED TO CHANGE NAME"
 			secondary.text = "SIGN OUT"
-			primary.disabled = true
+			primary.disabled = access_token.is_empty()
 	primary.visible = true
 	secondary.visible = true
 
@@ -786,11 +793,7 @@ func _on_startup_primary() -> void:
 			server_url_field.text = startup_server.text.strip_edges()
 			_submit_account_auth()
 		"profile":
-			startup_profile_name = startup_username.text.strip_edges()
-			if startup_profile_name.length() < 3:
-				startup_description.text = "Choose a player name with at least 3 characters."
-				return
-			_show_startup_page("consent")
+			_submit_profile_name_change()
 		"consent":
 			_show_startup_page("lobby")
 		"lobby":
@@ -804,8 +807,12 @@ func _on_startup_secondary() -> void:
 		"account":
 			_show_startup_page("welcome")
 		"profile":
-			access_token = ""
-			_show_startup_page("account")
+			if profile_return_to_home:
+				profile_return_to_home = false
+				_show_startup_page("home")
+			else:
+				access_token = ""
+				_show_startup_page("account")
 		"consent":
 			var connect_error: int = network_bridge.call("connect_to_server", server_url_field.text.strip_edges(), access_token)
 	if connect_error != OK:
@@ -1092,10 +1099,55 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 		network_status.text = str(parsed.get("error", "Account sign-in failed.")) if parsed is Dictionary else "Account sign-in failed."
 		return
 	access_token = str(parsed.get("accessToken", ""))
+	startup_server.text = server_url_field.text
+	var account_player: Variant = parsed.get("player", {})
+	if account_player is Dictionary:
+		startup_profile_name = str(account_player.get("displayName", username_field.text.strip_edges()))
+		startup_name_cards = int(account_player.get("nameCardsRemaining", 1))
 	if access_token.is_empty():
 		network_status.text = "Server did not return a session token."
 		return
 	_show_startup_page("profile")
+
+
+func _submit_profile_name_change() -> void:
+	var requested_name := startup_username.text.strip_edges()
+	if requested_name.length() < 3 or requested_name.length() > 20:
+		startup_description.text = "Player names must contain 3–20 characters."
+		return
+	if access_token.is_empty():
+		startup_description.text = "Sign in to a player account to save a name change."
+		return
+	var base_url := _server_http_base()
+	var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + access_token])
+	var error := profile_change_request.request(base_url + "/profile/name", headers, HTTPClient.METHOD_POST, JSON.stringify({"displayName": requested_name}))
+	startup_description.text = "CHECKING NAME CARD AND SAVING…"
+	if error != OK:
+		startup_description.text = "Could not start the name change request (%s)." % error
+
+func _on_profile_name_change_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		startup_description.text = "Name change request failed. Check your connection."
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary:
+		startup_description.text = "The server returned an unreadable name-change response."
+		return
+	if response_code < 200 or response_code >= 300 or not bool(parsed.get("ok", false)):
+		if str(parsed.get("error", "")) == "INSUFFICIENT_HACACOINS":
+			startup_description.text = "You need 5,000 Hackacoins for another Name Card. Your current balance is %d." % int(parsed.get("balance", startup_hacoins))
+		else:
+			startup_description.text = "Name change failed: %s" % str(parsed.get("error", "Please try again."))
+		return
+	startup_profile_name = str(parsed.get("displayName", startup_username.text.strip_edges()))
+	startup_name_cards = int(parsed.get("nameCardsRemaining", startup_name_cards))
+	startup_hacoins = int(parsed.get("hCoins", startup_hacoins))
+	startup_username.text = startup_profile_name
+	if profile_return_to_home:
+		profile_return_to_home = false
+		_show_startup_page("home")
+	else:
+		_show_startup_page("consent")
 
 func _connect_game_server() -> void:
 	var address := server_url_field.text.strip_edges()
@@ -1551,7 +1603,7 @@ func _refresh_leaderboard() -> void:
 func _update_profile_label(profile: Dictionary) -> void:
 	if not profile_label:
 		return
-	profile_label.text = "RANK: %s  |  XP: %d  |  H-COINS: %d" % [
+	profile_label.text = "RANK: %s  |  XP: %d  |  HACKACOINS: %d" % [
 		str(profile.get("rankTier", "Bronze")).to_upper(),
 		int(profile.get("xp", 0)),
 		int(profile.get("hCoins", 0))
