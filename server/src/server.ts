@@ -432,6 +432,12 @@ app.post("/friends/requests", async (req, res) => {
     if (!player || !authService) return;
     if (!allowSocialAttempt(player.id)) return res.status(429).json({ error: "Too many social actions. Try again shortly." });
     const result = await authService.sendFriendRequest(player.id, req.body?.username);
+    if (result.ok) {
+      io.to(result.player.id).emit("friend:request", {
+        requestId: result.request.id,
+        player: { id: player.id, username: player.username, displayName: player.displayName }
+      });
+    }
     return res.status(result.ok ? 201 : 400).json(result);
   } catch (error) {
     if (error instanceof AuthError) return res.status(400).json({ error: error.code });
