@@ -799,7 +799,11 @@ func _on_startup_secondary() -> void:
 			access_token = ""
 			_show_startup_page("account")
 		"consent":
-			_show_startup_page("profile")
+			var connect_error: int = network_bridge.call("connect_to_server", server_url_field.text.strip_edges(), access_token)
+	if connect_error != OK:
+		startup_description.text = "Account created, but the realtime connection could not start (%s). Check the server address and try again." % connect_error
+		return
+	_show_startup_page("profile")
 		"lobby":
 			_show_startup_page("profile")
 		"home":
