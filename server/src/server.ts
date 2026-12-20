@@ -727,12 +727,12 @@ io.on("connection", async socket => {
     if (globalMatchmaking) {
       const result = await globalMatchmaking.cancel(playerId).catch((): { removed: boolean; ticket?: GlobalMatchTicket } => ({ removed: false }));
       if (result.ticket) notifyGlobalTicketCancelled(result.ticket);
-      else if (result.removed) socket.emit("matchmaking:cancelled", { ok: true });
+      else if (result.removed) io.to(playerId).emit("matchmaking:cancelled", { ok: true });
       ack?.({ ok: result.removed });
       return;
     }
     const cancelled = matchmaking.cancel(playerId);
-    if (cancelled) socket.emit("matchmaking:cancelled", { ok: true });
+    if (cancelled) io.to(playerId).emit("matchmaking:cancelled", { ok: true });
     ack?.({ ok: cancelled });
   });
 
