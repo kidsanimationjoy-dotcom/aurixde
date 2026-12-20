@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $models = @{
-    "smoke-test" = "ggml-org/Qwen3-0.6B-GGUF:Q4_K_M"
+    "smoke-test" = "Qwen/Qwen3-0.6B-GGUF:Q4_K_M"
     "balanced" = "AI-Engine/Qwen3-4B-Instruct-2507-GGUF:IQ4_XS"
     "high-quality" = "Qwen/Qwen3-8B-GGUF:Q4_K_M"
 }
