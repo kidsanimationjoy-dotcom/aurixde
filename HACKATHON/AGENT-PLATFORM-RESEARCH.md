@@ -434,3 +434,78 @@ Call of Duty is referenced only as a broad quality benchmark for high-fidelity p
 5. Add a persistent task queue, project memory and independent verification.
 6. Audit CI permissions and pin third-party GitHub Actions to immutable commit SHAs.
 7. Test Windows and Android builds and profile real devices before making quality or capacity claims.
+
+
+## 16. Further research: current skills patterns and visual-model licensing
+
+### Updated public product patterns
+
+The latest official documentation reviewed confirms these practical design lessons:
+
+- Claude Code distinguishes durable project instructions, scoped rules, on-demand skills, specialist subagents and lifecycle hooks. Skills are reusable procedures; subagents isolate focused work; hooks can enforce deterministic checks. See https://claude.com/resources/articles/steering-claude-code-skills-hooks-rules-subagents-and-more and https://support.claude.com/en/articles/14554000-claude-code-power-user-tips.
+- GitHub Copilot Agent Skills use the open Agent Skills folder convention: task-specific instructions, optional scripts and resources, loaded when relevant. GitHub Hooks can run checks and logging at defined lifecycle points. See https://docs.github.com/en/copilot/concepts/customizations/agent-skills and https://docs.github.com/en/copilot/concepts/customizations/hooks.
+- ChatGPT/Codex Skills use the same general folder pattern with a required SKILL.md and optional scripts/references/assets. Progressive disclosure loads the detailed workflow only after skill selection. See https://learn.chatgpt.com/docs/build-skills.
+- OpenAI's December 14, 2026 product update describes bringing Work's agentic capabilities into the main ChatGPT experience, with progress visibility and approval of important actions. This is a useful UX pattern, not evidence that HACKATHON can use OpenAI's proprietary model locally. See https://openai.com/index/chatgpt-for-your-most-ambitious-work/.
+
+HACKATHON implementation decision:
+- Adopt portable, versioned skills with a short name/description and task-specific SKILL.md.
+- Keep player-facing chat unified. Internal specialist workers can use different skills and context.
+- Make tools narrow and typed. Model instructions are not authorization.
+- Record task progress and approval events, but do not expose hidden model chain-of-thought.
+- Use deterministic validators for permissions, schema, file sizes, asset metadata and state transitions.
+
+### Visual model candidate: Qwen-Image-2.1 — NOT APPROVED for commercial distribution
+
+Qwen-Image-2.1 is technically interesting for concept art and image editing:
+- The official project describes a 7B visual generation component.
+- It supports text-to-image, image editing, transparent output and reference-image workflows.
+- The official repository says ComfyUI and Diffusers support it.
+
+However, the exact official LICENSE file is a Qwen Research License Agreement, not Apache 2.0. It grants rights for non-commercial research/evaluation only and requires a separate commercial licence for commercial use. It also specifies attribution and redistribution conditions.
+
+Decision:
+- Do not select Qwen-Image-2.1 for a commercial HACKATHON release unless the required commercial licence is obtained and reviewed.
+- It may be evaluated only within the licence's non-commercial scope and with the required agreement notices.
+- Never infer a model's licence from its code repository, family name or the phrase "open-source"; inspect the exact checkpoint's licence.
+- The Turbo checkpoint, converted weights, third-party quantizations, LoRAs, VAE and extensions each require their own provenance/licence review.
+
+Official references:
+- https://github.com/QwenLM/Qwen-Image-2.1
+- https://github.com/QwenLM/Qwen-Image-2.1/blob/main/LICENSE
+
+### Renderer choice confirmation
+
+Godot's renderer documentation supports the project split as a starting point:
+- Forward+ for capable desktop targets with modern graphics APIs.
+- Mobile for newer mobile hardware.
+- Compatibility for wider reach on older hardware.
+
+Renderer selection affects feature availability and can require scene/lighting adjustments; it is not the same thing as a simple per-player graphics slider. Most player customizations should be implemented as runtime quality settings inside the renderer selected for the build/device.
+
+Official reference:
+- https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html
+
+### New acceptance gate: model and asset licence ledger
+
+Before any model or generated asset enters a distributable build, record:
+- exact repository and checkpoint URL
+- exact revision/hash and download date
+- model/code/weight licence separately
+- commercial-use permission and redistribution obligations
+- source model and conversion/quantization provenance
+- dependencies, extensions, LoRAs and VAE licences
+- attribution/notice text required
+- whether generated outputs have additional terms
+- approved use: research-only, internal prototype, or commercial distribution
+- reviewer and approval date
+
+No model should be marked "approved" based on a model-family assumption.
+
+### Updated priority decisions
+
+1. Keep Qwen3 text models as benchmark candidates, not assumed winners; benchmark exact quantized artifacts.
+2. Keep Qwen-Image-2.1 out of the commercial candidate list pending a commercial licence.
+3. Evaluate image models with explicit commercial redistribution permissions before integration.
+4. Evaluate 3D asset generation independently from image generation.
+5. Build the model/asset licence ledger before shipping generated content.
+6. Implement typed graphics profiles and previews before arbitrary asset generation is connected to live scenes.
