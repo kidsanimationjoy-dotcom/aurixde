@@ -898,6 +898,7 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				pending_match_ticket_id = ""
 				network_status.text = "GLOBAL MATCH READY — ROOM %s" % room_code
 			else:
+				pending_match_ticket_id = ""
 				network_status.text = str(response.get("error", "Could not claim the match ticket."))
 			return
 		if request_kind == "matchmaking-join":
@@ -972,6 +973,7 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 		pending_match_ticket_id = str(payload.get("ticketId", ""))
 		var host_url := str(payload.get("hostServerUrl", ""))
 		if host_url.is_empty():
+			pending_match_ticket_id = ""
 			network_status.text = "MATCH REGION DID NOT PROVIDE A PUBLIC ADDRESS."
 		elif host_url.trim_suffix("/") != connected_server_url:
 			server_url_field.text = host_url
