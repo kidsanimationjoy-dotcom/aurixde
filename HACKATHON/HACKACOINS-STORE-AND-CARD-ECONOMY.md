@@ -31,7 +31,7 @@ The HACKATHON store is intentionally small: it contains only six cards in two ca
 ## Current API
 
 - `GET /store/cards` — authenticated six-card catalogue.
-- `POST /profile/name-card/purchase` — authenticated purchase of an additional Name Card for 5,000 Hackacoins.
+- `POST /profile/name-card/purchase` — authenticated purchase of an additional Name Card for 500 Hackacoins.
 - `POST /profile/name` — uses an owned Name Card to change the public display name.
 
 Tournament-card redemption and Name Style/Profile Title benefits are not yet live.
