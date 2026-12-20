@@ -12,7 +12,8 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 - Third-person player controller, keyboard/mouse movement and mobile touch movement/look.
 - One collapsible AI chat panel with an optional code editor in the same panel.
 - Room connect/create/join/ready/start controls through the Socket.IO bridge.
-- Public matchmaking queue controls for solo, duo and squad, including queue cancellation, global ticket assignment and automatic reconnect to the assigned host region when the server has shared Redis configured.
+- Public matchmaking queue controls for solo, duo and squad, including queue cancellation, global ticket assignment and automatic reconnect to the assigned host region.
+- Region selector that loads the server directory, probes each configured region, verifies the exact server instance, and sends measured latency to matchmaking.
 - In-game account registration/login using the server account API, authenticated Socket.IO sessions, and player identity restoration.
 - Friend requests, friend list with online status, accepting incoming requests, persistent room invitations and reconnect restoration for authenticated players.
 - Tournament event browser, join and frozen draft submission controls.
