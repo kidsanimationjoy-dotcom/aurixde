@@ -13,7 +13,7 @@ test("Hackacoins store contains exactly six tournament and identity cards", () =
   );
 });
 
-test("only the implemented Name Card is purchasable", () => {
+test("implemented Name and tournament cards are purchasable while identity extras stay locked", () => {
   const cards = listStoreCards();
   const nameCard = cards.find(card => card.id === "name-card");
   assert.equal(nameCard?.status, "available");
@@ -30,5 +30,6 @@ test("tournament cards do not bypass qualification requirements", () => {
   const tournamentCards = listStoreCards().filter(card => card.category === "tournaments");
   assert.equal(tournamentCards.length, 3);
   assert.ok(tournamentCards.every(card => card.status === "available"));
+  assert.ok(tournamentCards.every(card => card.purchaseRoute === "/store/cards/purchase"));
   assert.ok(tournamentCards.every(card => /eligib|requirements|qualification|rank rules/i.test(card.description + " " + card.benefit)));
 });
