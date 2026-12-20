@@ -38,6 +38,31 @@ Every event defines:
 ## Rewards and progression
 Rewards may include H-Coins, XP, rank points, profile titles, cosmetics and creator credits. Competitive reward ledgers are server-authoritative. H-Coins purchases must use verified payment callbacks and must not create pay-to-win combat stats.
 
+
+## AURIX evolution eligibility for website tournaments
+
+Players must qualify with their own AURIX before entering the advanced Website Innovation Championship. The gate is based on demonstrated capability, not simply buying levels with H-Coins.
+
+### AURIX creator ranks
+| Rank | Unlocked capability | Qualification evidence |
+|---|---|---|
+| Level 1 — Spark | Understand a brief, brainstorm and outline a simple page | Complete the AURIX onboarding challenge |
+| Level 2 — Builder | Create a multi-section responsive website draft | Complete a guided landing-page project |
+| Level 3 — Developer | Build a multi-page site with working navigation and forms | Pass a practical website build challenge |
+| Level 4 — Architect | Plan and build a complete, tested website against a detailed brief | Pass a capstone challenge covering responsive design, accessibility, validation, security basics and reliable build output |
+| Level 5 — Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff | Complete an advanced capstone and human-reviewed portfolio assessment |
+
+### Tournament entry rule
+- The advanced Global Website Innovation Championship requires **AURIX Level 4 — Architect**.
+- Players below Level 4 can still use AURIX practice challenges and creator events designed for their current rank; they are not locked out of the whole game.
+- Eligibility is checked by the server from the player's verified profile and passed challenge records, not a level value sent by the client.
+- AURIX rank reflects unlocked workflow capabilities and demonstrated results. It does not claim that a small local model has become a larger or inherently smarter model.
+- H-Coins may unlock cosmetic identity items or non-competitive conveniences, but cannot buy the Architect qualification or improve tournament judging scores.
+- Every competitor in the same bracket receives the same challenge brief, time allowance and permitted tool/model budget. Hardware and model differences are disclosed and accommodated with fair brackets or standardized build resources.
+- Rank can be earned through practice and retakes; clear feedback explains which skills remain to be demonstrated.
+
+The Level 4 gate is the default rule for this championship. Organizers may publish a different minimum for a specific event before registration opens, but cannot change it after entries begin.
+
 ## Global Website Innovation Championship
 
 This is a flagship creator-tournament format. It is a website-building competition inside HACKATHON, using the single AURIX chat.
