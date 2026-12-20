@@ -29,6 +29,10 @@ var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
 var pending_request_kind: Dictionary = {}
 var chat_output: Label
+var specialist_select: OptionButton
+var asset_poll_timer: Timer
+var asset_job_id := ""
+var asset_kind := ""
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -292,26 +296,30 @@ func _build_hud() -> void:
 	root.add_child(chat_button)
 	var chat_panel := PanelContainer.new()
 	chat_panel.position = Vector2(24, 180)
-	chat_panel.size = Vector2(340, 300)
+	chat_panel.size = Vector2(360, 390)
 	root.add_child(chat_panel)
 	var chat_column := VBoxContainer.new()
 	chat_panel.add_child(chat_column)
 	var chat_title := Label.new()
 	chat_title.text = "ONE HACKATHON AI CHAT"
 	chat_column.add_child(chat_title)
+	specialist_select = OptionButton.new()
+	for specialist_name in ["General", "Code", "Visual", "World"]:
+		specialist_select.add_item(specialist_name)
+	chat_column.add_child(specialist_select)
 	chat_output = Label.new()
 	chat_output.text = "Type what you want to create or code. Hide this chat while playing; your match keeps running."
 	chat_output.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chat_column.add_child(chat_output)
 	prompt_editor = TextEdit.new()
 	prompt_editor.placeholder_text = "Describe an original character, arena or ability..."
-	prompt_editor.custom_minimum_size = Vector2(300, 110)
+	prompt_editor.custom_minimum_size = Vector2(320, 90)
 	chat_column.add_child(prompt_editor)
 	var code_toggle := Button.new()
 	code_toggle.text = "OPEN CODE EDITOR"
 	chat_column.add_child(code_toggle)
 	code_editor = CodeEdit.new()
-	code_editor.custom_minimum_size = Vector2(300, 110)
+	code_editor.custom_minimum_size = Vector2(320, 90)
 	code_editor.gutters_draw_line_numbers = true
 	code_editor.auto_indent_enabled = true
 	code_editor.indent_size = 4
@@ -322,6 +330,21 @@ func _build_hud() -> void:
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
 	chat_column.add_child(send)
+	var asset_row := HBoxContainer.new()
+	var image_button := Button.new()
+	image_button.text = "MAKE IMAGE"
+	image_button.pressed.connect(func(): _generate_asset("image"))
+	asset_row.add_child(image_button)
+	var model_button := Button.new()
+	model_button.text = "MAKE 3D"
+	model_button.pressed.connect(func(): _generate_asset("model3d"))
+	asset_row.add_child(model_button)
+	chat_column.add_child(asset_row)
+	asset_poll_timer = Timer.new()
+	asset_poll_timer.wait_time = 3.0
+	asset_poll_timer.one_shot = false
+	add_child(asset_poll_timer)
+	asset_poll_timer.timeout.connect(_poll_asset_status)
 	code_toggle.pressed.connect(func():
 		code_editor.visible = not code_editor.visible
 		prompt_editor.visible = not code_editor.visible
@@ -456,8 +479,8 @@ func _build_hud() -> void:
 	if OS.has_feature("mobile"):
 		chat_button.position = Vector2(20, 92)
 		chat_panel.position = Vector2(20, 142)
-		chat_panel.size = Vector2(360, 205)
-		prompt_editor.custom_minimum_size = Vector2(320, 70)
+		chat_panel.size = Vector2(360, 300)
+		prompt_editor.custom_minimum_size = Vector2(320, 60)
 		chat_visible = false
 		chat_panel.visible = false
 		chat_button.text = "AI CHAT"
@@ -578,6 +601,35 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				chat_output.text = answer
 			else:
 				chat_output.text = str(response.get("error", "AI chat could not complete this request."))
+			return
+		if request_kind == "asset-generate":
+			if response.get("ok", false):
+				asset_job_id = str(response.get("jobId", ""))
+				asset_kind = str(response.get("kind", "image"))
+				chat_output.text = "ASSET QUEUED — HACKATHON will keep checking progress while you play."
+				if asset_poll_timer and not asset_job_id.is_empty():
+					asset_poll_timer.start()
+			else:
+				chat_output.text = str(response.get("error", "Asset generation could not start."))
+			return
+		if request_kind == "asset-status":
+			if not response.get("ok", false):
+				chat_output.text = str(response.get("error", "Could not check asset progress."))
+				if asset_poll_timer:
+					asset_poll_timer.stop()
+				return
+			var asset_state := str(response.get("status", "UNKNOWN"))
+			if asset_state == "COMPLETED":
+				if asset_poll_timer:
+					asset_poll_timer.stop()
+				var result_text := JSON.stringify(response.get("result", {}))
+				chat_output.text = "ASSET READY — " + asset_kind.to_upper() + "\\n" + result_text.substr(0, 1100)
+			elif asset_state in ["FAILED", "ERROR"]:
+				if asset_poll_timer:
+					asset_poll_timer.stop()
+				chat_output.text = "ASSET GENERATION FAILED — " + asset_state
+			else:
+				chat_output.text = "ASSET GENERATING — " + asset_state + ". You can keep playing."
 			return
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
@@ -774,6 +826,26 @@ func _submit_tournament_draft() -> void:
 	pending_request_kind[request_id] = "tournament-submit"
 
 
+func _generate_asset(kind: String) -> void:
+	if not bool(network_bridge.get("is_socket_connected")):
+		chat_output.text = "Connect to the HACKATHON server before generating assets."
+		return
+	var prompt_text := prompt_editor.text.strip_edges()
+	if prompt_text.is_empty():
+		chat_output.text = "Describe the original image or 3D model in the chat box first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:asset:generate", {"kind": kind, "prompt": prompt_text})
+	pending_request_kind[request_id] = "asset-generate"
+	chat_output.text = "SUBMITTING " + kind.to_upper() + " REQUEST…"
+
+func _poll_asset_status() -> void:
+	if asset_job_id.is_empty() or not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		if asset_poll_timer:
+			asset_poll_timer.stop()
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:asset:status", {"jobId": asset_job_id})
+	pending_request_kind[request_id] = "asset-status"
+
 func _send_ai_prompt() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
 		chat_output.text = "Connect to the HACKATHON server before sending a prompt."
@@ -787,7 +859,8 @@ func _send_ai_prompt() -> void:
 	chat_history.append({"role": "user", "content": message_text})
 	while chat_history.size() > 12:
 		chat_history.pop_front()
-	var request_id: int = network_bridge.call("emit_with_ack", "ai:chat", {"messages": chat_history})
+	var specialist := ["general", "code", "visual", "world"][clampi(specialist_select.selected, 0, 3)]
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:chat", {"messages": chat_history, "specialist": specialist})
 	pending_request_kind[request_id] = "ai-chat"
 	chat_output.text = "AI IS THINKING… Your match continues while the AI works."
 	if is_code_view:
