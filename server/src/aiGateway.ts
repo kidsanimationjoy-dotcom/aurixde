@@ -3,45 +3,99 @@ export interface AiChatMessage {
   content: string;
 }
 
-export interface AiGatewayConfig {
-  enabled: boolean;
+export type AiProviderKind = "openai-compatible" | "anthropic";
+export type AiSpecialist = "general" | "code" | "visual" | "world";
+
+export interface AiProviderConfig {
+  id: string;
+  kind: AiProviderKind;
   baseUrl: string;
   apiKey: string;
   model: string;
+  enabled: boolean;
+  specialists: AiSpecialist[];
+}
+
+export interface AiGatewayConfig {
+  enabled: boolean;
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
   maxRequestsPerMinute?: number;
+  providers?: AiProviderConfig[];
 }
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 const SYSTEM_PROMPT = [
   "You are the HACKATHON in-game creation assistant.",
-  "Help players design original fictional characters, safe abilities, arenas, maps, visual themes, game UI and code previews.",
+  "Help players design original fictional characters, non-combat abilities, arenas, maps, visual themes, game UI and safe code previews.",
   "Keep all game content stylized and non-graphic. Do not provide real-world weapon construction, weapon-use, attack, or evasion instructions.",
   "When writing code, treat it as an untrusted preview only. Never claim it has been executed or deployed.",
   "Prefer clear, bounded, declarative game specifications. Never ask the game server to execute arbitrary player code.",
   "Use original designs; do not copy proprietary characters, maps, logos or assets from existing games.",
-  "When the user asks to Evolve or Repair, explain that the task runs in the background and gameplay continues."
+  "When the user asks to Evolve or Repair, explain that the task runs in the background and gameplay continues.",
+  "Never claim that an external asset has been generated unless an asset-generation service confirms completion."
 ].join(" ");
 
+const SPECIALIST_PROMPTS: Record<AiSpecialist, string> = {
+  general: "Handle the player's request and explain the next safe creation step.",
+  code: "Focus on explaining and drafting safe, isolated code previews. Do not execute code or modify live game state.",
+  visual: "Create a detailed original visual brief for characters, materials, textures, lighting, and UI. Return a concise structured brief; do not claim to render an image.",
+  world: "Create an original world and environment brief covering layout, mood, palette, landmarks, accessibility, and performance budgets. Do not include combat or weapon design."
+};
+
+function validEndpoint(value: string): boolean {
+  return value.startsWith("https://") || value.startsWith("http://127.0.0.1") || value.startsWith("http://localhost");
+}
+
 export class AiGateway {
-  private readonly config: AiGatewayConfig;
+  private readonly providers: AiProviderConfig[];
+  private readonly enabled: boolean;
   private readonly fetcher: FetchLike;
   private readonly requestTimes = new Map<string, number[]>();
+  private readonly limit: number;
 
   constructor(config: AiGatewayConfig, fetcher: FetchLike = fetch) {
-    this.config = config;
+    this.enabled = config.enabled;
     this.fetcher = fetcher;
+    this.limit = Math.max(1, Math.min(12, config.maxRequestsPerMinute ?? 8));
+    const configured = config.providers ?? [];
+    const legacy: AiProviderConfig[] = config.baseUrl && config.apiKey && config.model ? [{
+      id: "primary",
+      kind: "openai-compatible",
+      baseUrl: config.baseUrl,
+      apiKey: config.apiKey,
+      model: config.model,
+      enabled: true,
+      specialists: ["general", "code", "visual", "world"]
+    }] : [];
+    this.providers = [...configured, ...legacy].filter(provider =>
+      provider.enabled && provider.id.trim() && provider.apiKey && provider.model && validEndpoint(provider.baseUrl)
+    );
+  }
+
+  status() {
+    return {
+      enabled: this.enabled,
+      providers: this.providers.map(({ id, kind, model, specialists }) => ({ id, kind, model, specialists })),
+      availableSpecialists: (["general", "code", "visual", "world"] as AiSpecialist[])
+        .filter(specialist => this.providers.some(provider => provider.specialists.includes(specialist)))
+    };
   }
 
   clearPlayer(playerId: string): void {
     this.requestTimes.delete(playerId);
   }
 
-  async chat(playerId: string, input: unknown, now = Date.now()) {
-    if (!this.config.enabled || !this.config.apiKey || !this.config.model) {
-      return { ok: false as const, error: "The HACKATHON AI provider is not configured yet." };
+  async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiSpecialist = "general") {
+    if (!this.enabled || this.providers.length === 0) {
+      return { ok: false as const, error: "The HACKATHON AI providers are not configured yet." };
     }
     if (!playerId) return { ok: false as const, error: "A player session is required." };
+    if (!["general", "code", "visual", "world"].includes(requestedSpecialist)) {
+      return { ok: false as const, error: "Unknown AI specialist." };
+    }
     if (!Array.isArray(input) || input.length < 1 || input.length > 12) {
       return { ok: false as const, error: "Send between 1 and 12 chat messages." };
     }
@@ -61,39 +115,60 @@ export class AiGateway {
     }
 
     const recent = (this.requestTimes.get(playerId) ?? []).filter(timestamp => now - timestamp < 60_000);
-    const limit = Math.max(1, Math.min(12, this.config.maxRequestsPerMinute ?? 8));
-    if (recent.length >= limit) return { ok: false as const, error: "AI chat is busy. Please wait a little before sending another prompt." };
+    if (recent.length >= this.limit) return { ok: false as const, error: "AI chat is busy. Please wait a little before sending another prompt." };
     recent.push(now);
     this.requestTimes.set(playerId, recent);
 
-    const baseUrl = this.config.baseUrl.replace(/\/$/, "");
-    if (!baseUrl.startsWith("https://") && !baseUrl.startsWith("http://127.0.0.1") && !baseUrl.startsWith("http://localhost")) {
-      return { ok: false as const, error: "AI provider URL must use HTTPS, except for a local development model." };
-    }
+    const provider = this.providers.find(candidate => candidate.specialists.includes(requestedSpecialist));
+    if (!provider) return { ok: false as const, error: `No provider is configured for the ${requestedSpecialist} specialist.` };
 
     try {
-      const response = await this.fetcher(baseUrl + "/chat/completions", {
-        method: "POST",
-        headers: {
-          "Authorization": "Bearer " + this.config.apiKey,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: this.config.model,
-          messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
-          temperature: 0.5,
-          max_tokens: 900
-        })
-      });
+      const system = SYSTEM_PROMPT + "\\n\\n" + SPECIALIST_PROMPTS[requestedSpecialist];
+      let response: Response;
+      if (provider.kind === "anthropic") {
+        const baseUrl = provider.baseUrl.replace(/\\/$/, "");
+        response = await this.fetcher(baseUrl + "/v1/messages", {
+          method: "POST",
+          headers: {
+            "x-api-key": provider.apiKey,
+            "anthropic-version": "2023-06-01",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model: provider.model,
+            max_tokens: 1200,
+            system,
+            messages: messages.map(({ role, content }) => ({ role, content }))
+          })
+        });
+      } else {
+        const baseUrl = provider.baseUrl.replace(/\\/$/, "");
+        response = await this.fetcher(baseUrl + "/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + provider.apiKey,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model: provider.model,
+            messages: [{ role: "system", content: system }, ...messages],
+            temperature: 0.5,
+            max_tokens: 1200
+          })
+        });
+      }
       if (!response.ok) return { ok: false as const, error: "The AI provider returned an error. Please try again later." };
       const data = await response.json() as {
-        choices?: Array<{ message?: { content?: unknown } }>
+        choices?: Array<{ message?: { content?: unknown } }>;
+        content?: Array<{ type?: string; text?: unknown }>;
       };
-      const content = data.choices?.[0]?.message?.content;
+      const content = provider.kind === "anthropic"
+        ? data.content?.find(block => block.type === "text")?.text
+        : data.choices?.[0]?.message?.content;
       if (typeof content !== "string" || !content.trim()) {
         return { ok: false as const, error: "The AI provider returned an empty response." };
       }
-      return { ok: true as const, content: content.slice(0, 12000), model: this.config.model };
+      return { ok: true as const, content: content.slice(0, 12000), provider: provider.id, model: provider.model, specialist: requestedSpecialist };
     } catch {
       return { ok: false as const, error: "Could not reach the AI provider. Check server configuration." };
     }
