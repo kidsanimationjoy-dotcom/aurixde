@@ -1,4 +1,12 @@
-import type { RedisClientType } from "redis";
+type PresenceRedisClient = {
+  isOpen: boolean;
+  zAdd: (...args: any[]) => Promise<any>;
+  zRemRangeByScore: (...args: any[]) => Promise<any>;
+  zRem: (...args: any[]) => Promise<any>;
+  zCard: (...args: any[]) => Promise<any>;
+  expire: (...args: any[]) => Promise<any>;
+  del: (...args: any[]) => Promise<any>;
+};
 
 export interface PresenceChange {
   count: number;
@@ -6,11 +14,11 @@ export interface PresenceChange {
   becameOffline: boolean;
 }
 
-export class PlayerPresence<T extends RedisClientType = RedisClientType> {
+export class PlayerPresence {
   private local = new Map<string, Map<string, number>>();
 
   constructor(
-    private readonly redis?: T,
+    private readonly redis?: PresenceRedisClient,
     private readonly ttlSeconds = 60,
     private readonly staleAfterMs = 45_000
   ) {}
