@@ -1,43 +1,52 @@
 # HACKATHON realtime protocol (prototype)
 
-Transport: Socket.IO over WebSocket with polling fallback. A client connection receives a server socket ID. The prototype uses that ID as a temporary player identity; production must replace it with an authenticated account ID and signed session.
+Transport: Socket.IO over WebSocket with polling fallback. A connection receives a temporary socket ID. Production must replace this with an authenticated account/session identity.
 
-## Client to server
+## Room and match events
 
-| Event | Payload | Rule |
+| Client event | Payload | Rule |
 |---|---|---|
-| room:create | { displayName } | Creates a lobby; caller becomes host. |
-| room:join | { code, displayName } | Lobby only; room capacity enforced. |
+| room:create | { displayName, gameMode, maxPlayers } | Creates a lobby; gameMode is solo, duo or squad; capacity is clamped to 2–50. |
+| room:join | { code, displayName } | Lobby only; capacity enforced. |
 | player:ready | boolean | Lobby only. |
-| fighter:update | FighterSpec | Lobby only; server validates against the approved schema. |
+| fighter:update | FighterSpec | Lobby only; server validates the approved schema. |
 | arena:update | ArenaSpec | Host only, lobby only. |
-| room:settings | { maxPlayers, durationSeconds } | Host only; server clamps values. |
-| match:start | none | Host only; at least two players and all non-host players ready. |
-| combat:attack | target player ID | Active match only; server applies cooldown and damage. |
-| combat:repair | none | Active match only; bounded healing and cooldown. |
-
-## Server to client
-
-- room:state — authoritative room snapshot.
-- match:countdown — countdown before play.
-- match:started — match start and server end timestamp.
-- combat:hit — confirmed damage event.
-- combat:repaired — confirmed repair event.
-- match:finished — final standings and reason.
-- game:error — rejected action and readable reason.
-
-## Important limitations before public launch
-
-This is an early room/match logic slice, not a finished fighting game. It does not yet implement physics, movement, hitboxes, latency compensation, reconnect/resume, accounts, database persistence, tournament brackets, AI model calls, asset moderation, or anti-cheat. Combat events currently validate room membership and cooldowns, but need authoritative spatial/range checks once the 3D simulation is integrated. In-memory rooms disappear when the server restarts. Do not expose this prototype as a production public game server.
+| room:settings | { maxPlayers, durationSeconds, gameMode } | Host only; server clamps values. |
+| match:start | none | Host only; requires at least two players and ready joiners. |
+| player:move | { x, z } | Active match only; server bounds coordinates and checks movement speed. |
+| combat:attack | target player ID | Active match only; server checks team, range and cooldown. |
+| combat:repair | none | Active match only; bounded repair and cooldown. |
 
 ## Background AI tasks
 
-The AI task lifecycle is available during an active match and never pauses gameplay.
+- Client: `ai:task:start` with `{ "kind": "evolving" }` or `{ "kind": "repairing" }`.
+- Server: `ai:task:started`, `ai:task:progress`, `ai:task:completed`.
+- These tasks never pause the match. Repairing applies bounded server-controlled health restoration. Evolving currently records progression only; it does not grant unbalanced combat stats.
+- Tasks stop on match end or disconnect.
+- Current timing is simulated. No AI model or generated-asset pipeline is connected yet.
 
-- Client -> server: `ai:task:start` with `{ "kind": "evolving" }` or `{ "kind": "repairing" }`.
-- Server -> room: `ai:task:started` with player ID, task kind, duration and `gameplayPaused: false`.
-- Server -> room: `ai:task:progress` with player ID, task kind and percentage.
-- Server -> room: `ai:task:completed` when finished. Repairing restores a bounded amount of health; Evolving increments a progression marker but currently applies no competitive combat-stat increase.
-- Server -> requesting player: `game:error` when the player is defeated, a task is already active, health is full for repair, or the task is cooling down.
+## Tournament HTTP and Socket.IO API
 
-Current prototype durations: Evolving 8 seconds; Repairing 6 seconds. Evolving cooldown: 30 seconds; AI Repairing cooldown: 20 seconds. These are prototype values and should become configurable game-design settings. Tasks are canceled when the match ends or the player disconnects. The current implementation simulates task timing; it is not yet connected to an actual AI model or asset-generation service.
+- `GET /tournaments` — list current events and public metadata.
+- `GET /tournaments/:id` — fetch a tournament snapshot.
+- `POST /tournaments` — admin-only creation; requires `TOURNAMENT_ADMIN_KEY` and the `x-admin-key` header.
+- `POST /tournaments/:id/results` — admin-only result publication after judging.
+- Socket `tournament:join` — enter a live event.
+- Socket `tournament:submit` — freeze one submission per participant; the server stores a SHA-256 content hash and rejects later edits.
+
+Tournament manager state is in memory and is lost on restart. The API is a prototype and needs account identity, database persistence, audit logs, scoring review and appeal workflows before public events.
+
+## Server to client events
+
+- `session:welcome` — temporary player/socket identity.
+- `room:state` — authoritative room snapshot.
+- `match:countdown`, `match:started`, `match:spawn`, `match:finished`.
+- `player:moved` — validated remote position.
+- `zone:state`, `zone:damage`.
+- `combat:hit`, `combat:repaired`.
+- `ai:task:started`, `ai:task:progress`, `ai:task:completed`.
+- `game:error` — rejected action and readable reason.
+
+## Production limitations
+
+This remains an early multiplayer slice. It does not yet include authentication, persistent accounts, database-backed rooms, distributed matchmaking, reconnect/resume, lag compensation, complete server-authoritative 3D physics, moderation, a live AI gateway, payment verification, a H-Coins ledger or load-tested regional infrastructure. Do not expose it as a production public game service.
