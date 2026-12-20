@@ -55,6 +55,11 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(paidNameChange.charged, 5000);
     assert.equal(paidNameChange.hCoins, 1075);
     assert.equal(paidNameChange.displayName, "First Legend");
+    const cannotAffordAnotherCard = await service.changeDisplayName(first.player.id, "Next Legend");
+    assert.equal(cannotAffordAnotherCard.ok, false);
+    if (cannotAffordAnotherCard.ok) throw new Error("Name change should require more Hackacoins");
+    assert.equal(cannotAffordAnotherCard.error, "INSUFFICIENT_HACACOINS");
+
 
     const reward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
     const duplicateReward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
