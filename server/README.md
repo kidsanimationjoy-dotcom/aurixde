@@ -1,12 +1,15 @@
 # HACKATHON Realtime Server
 
-Development prototype for room, battle-royale state, background AI task and tournament flows.
+Development prototype for rooms, battle-royale state, one AI chat, background AI task and tournament flows.
 
 ## Run
     npm install
     npm run dev
 
 Default port: 3001. Health endpoint: `GET /health`.
+
+## AI chat
+The one in-game chat uses the Socket.IO `ai:chat` event. It is disabled by default. Configure server-only environment variables from `.env.example` to enable it. Provider keys must never be included in Android or desktop builds. The prototype applies an 8-request-per-minute limit per temporary socket session; production needs account-based quotas and cost controls.
 
 ## Room and match
 - `room:create { displayName, gameMode, maxPlayers }` — creates a room (solo, duo or squad; prototype cap 50).
@@ -17,13 +20,11 @@ Default port: 3001. Health endpoint: `GET /health`.
 - `room:settings { maxPlayers, durationSeconds, gameMode }` — host-only settings.
 - `match:start` — host starts after readiness checks.
 - `player:move { x, z }` — server bounds coordinates and checks movement speed.
-- `combat:attack targetPlayerId` — abstract prototype hit event; server checks range, team and cooldown.
-- `combat:repair` — server applies bounded repair with cooldown.
 - `ai:task:start { kind: "evolving" | "repairing" }` — background task lifecycle; match continues.
 
 ## Tournament API
 - `GET /tournaments`, `GET /tournaments/:id`.
-- `POST /tournaments` — requires `TOURNAMENT_ADMIN_KEY` environment secret and `x-admin-key` header.
+- `POST /tournaments` — requires `TOURNAMENT_ADMIN_KEY` and `x-admin-key`.
 - `POST /tournaments/:id/results` — same admin authorization, only after judging.
 - Socket `tournament:join` and `tournament:submit` — one frozen submission per joined participant.
 
