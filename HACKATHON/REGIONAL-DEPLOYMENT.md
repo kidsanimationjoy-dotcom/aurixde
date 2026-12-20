@@ -1,0 +1,40 @@
+# HACKATHON regional deployment guide
+
+## What this setup supports today
+
+The current server can run one authoritative room process per regional endpoint. Authenticated friends and room invitations are stored in PostgreSQL. A friend accepting an invitation can reconnect to the inviter's configured region endpoint before joining the room.
+
+Public matchmaking queues are still local to each server process and region. A player in Africa and a player in Europe will not be placed in the same public queue automatically.
+
+## First public region
+
+1. Deploy `server/docker-compose.yml` on a host with a stable public address.
+2. Copy `server/.env.docker.example` to `server/.env` and set strong unique secrets.
+3. Set `SERVER_REGION=africa-west` (or the actual region), `PUBLIC_SERVER_URL=https://<this-exact-server-host>`, and the exact `ALLOWED_ORIGIN`.
+4. Put an HTTPS reverse proxy in front of port 3001. Do not expose the PostgreSQL port.
+5. Start with `docker compose up --build -d` from the `server` directory.
+6. Verify `/health`, account registration/login, friend requests, room creation and a two-player matchmaking test before inviting real players.
+7. Set `AUTH_REQUIRED=true` for the public deployment.
+
+## Adding another region
+
+For each additional region:
+- Deploy a separate game-server instance with its own stable, directly reachable `PUBLIC_SERVER_URL`.
+- Set a unique `SERVER_REGION`.
+- Point every regional server at the same secured PostgreSQL database so accounts, friendships, invitations and progression are shared.
+- Do not start a separate independent PostgreSQL database for each region if cross-region accounts and invites must work.
+- Keep each `PUBLIC_SERVER_URL` pinned to the exact room-owning server instance. Do not place multiple independent in-memory room processes behind one undirected load balancer; the room owner must remain reachable.
+- Test a friend invitation from one region to another. The recipient should refresh invitations, accept one, reconnect to the source URL and then join the room.
+
+The included Compose file starts a local PostgreSQL service for a simple single-region deployment. For a multi-region deployment, configure the game-server container to use the shared external `DATABASE_URL` and omit the local database service from the additional region's deployment.
+
+## What is still needed for true global matchmaking
+
+- A Redis-backed global matchmaking coordinator and presence store.
+- Client-to-region latency probes and server health/capacity checks.
+- A region-selection policy that groups players in an acceptable-latency region.
+- Cross-instance room ownership and state coordination, or dedicated authoritative match servers.
+- Distributed Socket.IO adapter and reconnect state.
+- Load, latency, reconnect, abuse and failure testing in each region.
+
+Until these components are deployed, do not describe public matchmaking as worldwide or multi-region. Private friend invitations can cross regions using the shared database and direct region URL, but public queues remain region-local.
