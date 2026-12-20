@@ -767,3 +767,18 @@ OpenAI:
 - https://openai.com/index/safety-overview-gpt-6-astra/
 - https://deploymentsafety.openai.com/gpt-6-3-astra/safety-overview
 
+## 22. Astra long-running work and context continuity: additional design implications
+
+OpenAI's public GPT-6 Astra launch article describes two particularly relevant behaviours:
+- When a task has missing information, the agent can ask a focused question asynchronously, continue independent work, and wait for consequential decisions.
+- Codex's Astra workflow introduces persistent notes across context windows and searchable earlier context, intended to preserve details that ordinary summarization/compaction can lose.
+
+HACKATHON should implement the underlying product properties without depending on Astra:
+1. **Task-scoped durable notes:** store concise decisions, constraints, current plan, completed steps, failed attempts and next action in the task record.
+2. **Searchable history:** allow retrieval of prior task events and approved artifact versions by project, player, task and topic. Do not blindly inject the entire history into every prompt.
+3. **Dependency-aware pauses:** if a missing answer affects only one branch, keep independent branches moving. If it affects safety, permissions, irreversible changes or a major design decision, pause that branch and ask.
+4. **Resume after restart:** a worker should reconstruct its next action from persisted state, not rely on an in-memory conversation transcript.
+5. **Truthful completion reporting:** mark a task complete only after the expected artifact exists and its required validators have passed. Distinguish proposed, generated, imported, previewed, approved and published states.
+
+These are architecture recommendations inferred from public product descriptions, not claims about Astra's private implementation.
+
