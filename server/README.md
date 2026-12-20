@@ -83,9 +83,10 @@ A disconnected authenticated player has a 30-second in-process grace period. Rec
 
 - Socket `matchmaking:join { gameMode: "solo" | "duo" | "squad" }`.
 - Socket `matchmaking:cancel`.
+- Socket `matchmaking:claim { ticketId }` is used after a global ticket redirects a player to its host instance.
 - Current queue targets: 2 solo, 4 duo, 8 squad.
 - Current queue targets: 2 solo, 4 duo, 8 squad.
-- With `REDIS_URL` and `PUBLIC_SERVER_URL` configured, authenticated players enter a shared Redis queue across regions. A match ticket chooses the server instance represented by the most players in the group; clients reconnect to that exact instance and claim the ticket using `matchmaking:claim`.
+- With `REDIS_URL` and `PUBLIC_SERVER_URL` configured, authenticated players enter a shared Redis queue across regions. A match ticket chooses the server instance represented by the most players in the group; clients reconnect to that exact instance and claim the ticket using `matchmaking:claim`. This requires authenticated accounts and a stable, unique `SERVER_INSTANCE_ID` per server process.
 - Without Redis, the server falls back to the local in-process region queue.
 - The Redis queue prevents a player from joining multiple queues, expires abandoned entries and uses two-minute match tickets.
 
