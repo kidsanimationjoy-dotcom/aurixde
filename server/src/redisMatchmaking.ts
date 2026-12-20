@@ -103,6 +103,8 @@ export class RedisMatchmakingCoordinator {
       if (typeof rawTicket === "string") {
         const ticket = JSON.parse(rawTicket) as GlobalMatchTicket;
         if (ticket.status === "assigned") {
+          const createLock = await this.redis.get("hackathon:mm:create-lock:" + ticket.id);
+          if (createLock) return { removed: false };
           const cancelled = { ...ticket, status: "cancelled" as const };
           await this.redis.set(this.ticketKey(ticket.id), JSON.stringify(cancelled), { EX: 30 });
           await this.redis.del([
