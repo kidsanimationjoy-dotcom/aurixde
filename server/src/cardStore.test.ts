@@ -19,15 +19,16 @@ test("only the implemented Name Card is purchasable", () => {
   assert.equal(nameCard?.status, "available");
   assert.equal(nameCard?.price, 500);
   assert.match(nameCard?.benefit ?? "", /free Name Card/i);
-  assert.equal(cards.filter(card => card.status === "available").length, 1);
+  assert.equal(cards.filter(card => card.status === "available").length, 4);
   assert.deepEqual(
     cards.filter(card => card.status === "coming_soon").map(card => card.id).sort(),
-    ["duo-cup-entry-card", "name-style-card", "open-cup-entry-card", "profile-title-card", "tournament-entry-card"].sort()
+    ["name-style-card", "profile-title-card"].sort()
   );
 });
 
 test("tournament cards do not bypass qualification requirements", () => {
   const tournamentCards = listStoreCards().filter(card => card.category === "tournaments");
   assert.equal(tournamentCards.length, 3);
+  assert.ok(tournamentCards.every(card => card.status === "available"));
   assert.ok(tournamentCards.every(card => /eligib|requirements|qualification|rank rules/i.test(card.description + " " + card.benefit)));
 });
