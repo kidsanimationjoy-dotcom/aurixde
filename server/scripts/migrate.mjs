@@ -9,7 +9,8 @@ const migrationPaths = [
   resolve(here, "../migrations/0002_durable_match_results.sql"),
   resolve(here, "../migrations/0003_friend_request_pair_guard.sql"),
   resolve(here, "../migrations/0004_regional_room_invites.sql"),
-  resolve(here, "../migrations/0005_invite_instance_binding.sql")
+  resolve(here, "../migrations/0005_invite_instance_binding.sql"),
+  resolve(here, "../migrations/0006_player_name_cards.sql")
 ];
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
