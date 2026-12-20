@@ -5,6 +5,7 @@ import { randomInt } from "node:crypto";
 import { Server, Socket } from "socket.io";
 import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
+import { AiGateway } from "./aiGateway.js";
 
 const app = express();
 app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
@@ -17,6 +18,13 @@ const io = new Server(httpServer, {
 
 const rooms = new Map<string, RoomState>();
 const tournaments = new TournamentManager();
+const aiGateway = new AiGateway({
+  enabled: process.env.AI_CHAT_ENABLED === "true",
+  baseUrl: process.env.AI_PROVIDER_BASE_URL ?? "https://api.openai.com/v1",
+  apiKey: process.env.AI_PROVIDER_API_KEY ?? "",
+  model: process.env.AI_PROVIDER_MODEL ?? "",
+  maxRequestsPerMinute: 8
+});
 const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
 const REPAIR_COOLDOWN_MS = 15000;
@@ -155,6 +163,11 @@ app.get("/rooms/:code", (req, res) => {
 
 io.on("connection", socket => {
   socket.emit("session:welcome", { playerId: socket.id });
+
+  socket.on("ai:chat", async (payload: { messages?: unknown }, ack?: (value: unknown) => void) => {
+    const result = await aiGateway.chat(socket.id, payload?.messages);
+    ack?.(result);
+  });
 
   socket.on("tournament:join", (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
     const result = tournaments.join(String(payload?.tournamentId ?? ""), socket.id, payload?.displayName ?? "Player", payload?.teamId ?? null);
