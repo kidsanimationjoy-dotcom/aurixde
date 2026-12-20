@@ -12,6 +12,8 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 - Third-person player controller, keyboard/mouse movement and mobile touch movement/look.
 - One collapsible AI chat panel with an optional code editor in the same panel.
 - Room connect/create/join/ready/start controls through the Socket.IO bridge.
+- In-game account registration/login using the server account API, authenticated Socket.IO sessions, and player identity restoration.
+- Friend requests, friend list with online status, accepting incoming requests, persistent room invitations and reconnect restoration for authenticated players.
 - Tournament event browser, join and frozen draft submission controls.
 - Player rank, XP and H-Coins display/leaderboard.
 - Background Evolving and Repairing task controls; server reports progress without pausing the match.
@@ -26,7 +28,7 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 - AI chat: hide/show with the chat button. The code editor is an optional view inside the same chat.
 
 ## Current limitations
-This is still a playable foundation/prototype, not a completed high-fidelity 3D game. Online player hit requests now reach the server-authoritative combat handler, but this is an early prototype: robust lag compensation, anti-cheat, loot economy, squad UI, matchmaking at scale, high-fidelity character animation, final art, voice chat and real AI model responses still need implementation. The AI chat requires a locally hosted llama.cpp model server and server-side configuration. H-Coins and tournament records are in-memory prototype data, not durable production accounts or payments.
+This is still a playable foundation/prototype, not a completed high-fidelity 3D game. Online player hit requests now reach the server-authoritative combat handler, but this is an early prototype: robust lag compensation, anti-cheat, loot economy, squad UI, matchmaking at scale, high-fidelity character animation, final art, voice chat and real AI model responses still need implementation. The AI chat requires a locally hosted llama.cpp model server and server-side configuration. Authenticated player XP, rank points, wins and H-Coins are stored in PostgreSQL with idempotent match settlement when the server is configured with a database. Guest profiles remain in memory. Friend and room-invite records are also stored in PostgreSQL. Global multi-region matchmaking is not yet deployed.
 
 ## Cross-platform exports
 The same project is exported to:
