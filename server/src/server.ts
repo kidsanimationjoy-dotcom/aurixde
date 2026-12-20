@@ -231,8 +231,8 @@ io.on("connection", socket => {
   const sessionProfile = progression.getOrCreate(socket.id, "Player");
   socket.emit("session:welcome", { playerId: socket.id, profile: sessionProfile });
 
-  socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
-    const result = await aiGateway.chat(socket.id, payload?.messages, Date.now(), payload?.specialist ?? "general");
+  socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "auto" | "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
+    const result = await aiGateway.chat(socket.id, payload?.messages, Date.now(), payload?.specialist ?? "auto");
     ack?.(result);
   });
 
