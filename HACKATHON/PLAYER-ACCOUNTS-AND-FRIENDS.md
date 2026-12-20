@@ -25,9 +25,10 @@ Local passwords are hashed with Node's scrypt; session tokens are generated from
 
 - Every player receives one free Name Card (`name_cards_remaining = 1`).
 - A player can use the free card to change their display name once. The account username and stable player UUID do not change.
-- After the free card is used, another Name Card costs **5,000 Hackacoins**. The server locks the player row, checks the balance, records the debit in the durable currency ledger and updates the display name in one PostgreSQL transaction.
+- After the free card is used, the player must explicitly buy another Name Card for **5,000 Hackacoins**. The server locks the player row, checks the balance, records the debit in the durable currency ledger and adds one card in a PostgreSQL transaction. A later name change consumes the card in its own transaction.
 - `GET /profile/me` returns the authenticated profile, Hackacoins balance and remaining Name Cards.
-- `POST /profile/name` accepts a display name and uses a free card first; otherwise it charges 5,000 Hackacoins. Insufficient balances are rejected without changing the name.
+- `POST /profile/name-card/purchase` buys one Name Card for 5,000 Hackacoins. Insufficient balances are rejected without changing the balance or inventory.
+- `POST /profile/name` accepts a display name and consumes one available Name Card. It never charges currency automatically; players must purchase a card first.
 
 ## Friends API
 
