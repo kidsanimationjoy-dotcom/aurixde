@@ -17,7 +17,7 @@ var local_player_id := ""
 var match_live := false
 var movement_sync_timer := 0.0
 var local_health := 100
-var remote_players: Dictionary = {}
+var remote_players: Dictionary = {}\nvar prompt_editor: TextEdit\nvar tournament_request: HTTPRequest\nvar tournament_list: ItemList\nvar tournament_details: Label\nvar tournament_ids: Array[String] = []\nvar selected_tournament_id := ""\nvar pending_request_kind: Dictionary = {}
 
 func _ready() -> void:
 	_build_world()
@@ -186,8 +186,8 @@ func _build_hud() -> void:
 	chat_column.add_child(chat_hint)
 	var prompt := TextEdit.new()
 	prompt.placeholder_text = "Create a neon shield ability..."
-	prompt.custom_minimum_size = Vector2(300, 110)
-	chat_column.add_child(prompt)
+	prompt_editor.custom_minimum_size = Vector2(300, 110)
+	chat_column.add_child(prompt_editor)
 	var send := Button.new()
 	send.text = "SEND PROMPT"
 	send.pressed.connect(func():
@@ -347,13 +347,19 @@ func _join_room() -> void:
 	if code.length() != 6:
 		network_status.text = "Enter a six-character room code."
 		return
-	network_bridge.call("emit_with_ack", "room:join", {"code": code, "displayName": "Player"})
+	var request_id: int = network_bridge.call("emit_with_ack", "room:join", {"code": code, "displayName": "Player"})\n\tpending_request_kind[request_id] = "room-join"
 
-func _on_server_ack(_request_id: int, result: Variant) -> void:
-	if not network_status:
-		return
+func _on_server_ack(request_id: int, result: Variant) -> void:
+	var request_kind := str(pending_request_kind.get(request_id, "room"))
+	pending_request_kind.erase(request_id)
 	if result is Array and result.size() > 0 and result[0] is Dictionary:
 		var response: Dictionary = result[0]
+		if request_kind == "tournament-join":
+			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
+			return
+		if request_kind == "tournament-submit":
+			tournament_details.text = "SUBMISSION FROZEN — " + str(response.get("contentHash", "")) if response.get("ok", false) else str(response.get("error", "Submission rejected."))
+			return
 		if response.get("ok", false):
 			var room: Dictionary = response.get("room", {})
 			room_code = str(room.get("code", ""))
@@ -362,7 +368,10 @@ func _on_server_ack(_request_id: int, result: Variant) -> void:
 		else:
 			network_status.text = str(response.get("error", "Server rejected the request."))
 	else:
-		network_status.text = "Server returned an unreadable response."
+		if request_kind.begins_with("tournament"):
+			tournament_details.text = "Server returned an unreadable tournament response."
+		elif network_status:
+			network_status.text = "Server returned an unreadable response."
 
 func _on_server_event(event_name: String, payload: Variant) -> void:
 	if event_name == "session:welcome" and payload is Dictionary:
@@ -431,3 +440,66 @@ func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 func _update_status() -> void:
 	if status_label:
 		status_label.text = "HEALTH %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d" % [local_health, safe_radius, int(match_time) / 60, int(match_time) % 60]
+
+
+func _refresh_tournaments() -> void:
+	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
+	if base_url.is_empty():
+		tournament_details.text = "Enter your realtime server URL first."
+		return
+	var result := tournament_request.request(base_url + "/tournaments")
+	if result != OK:
+		tournament_details.text = "Could not request tournament list."
+
+func _on_tournaments_loaded(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		tournament_details.text = "Tournament service is unavailable. Connect to the game server and refresh."
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary:
+		tournament_details.text = "Tournament response could not be read."
+		return
+	var events: Array = parsed.get("tournaments", [])
+	tournament_list.clear()
+	tournament_ids.clear()
+	for event in events:
+		if event is Dictionary:
+			var event_id := str(event.get("id", ""))
+			var title := str(event.get("title", "Creator Challenge"))
+			var status := str(event.get("status", "scheduled")).to_upper()
+			tournament_list.add_item("%s  •  %s" % [title, status])
+			tournament_ids.append(event_id)
+	tournament_details.text = "%d event(s) found. Select one to read its challenge." % events.size()
+
+func _on_tournament_selected(index: int) -> void:
+	if index < 0 or index >= tournament_ids.size():
+		return
+	selected_tournament_id = tournament_ids[index]
+	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
+	var result := tournament_request.request(base_url + "/tournaments/" + selected_tournament_id)
+	if result != OK:
+		tournament_details.text = "Could not load challenge details."
+
+func _join_selected_tournament() -> void:
+	if selected_tournament_id.is_empty() or not bool(network_bridge.get("is_socket_connected")):
+		tournament_details.text = "Connect to the game server and select an event first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "tournament:join", {
+		"tournamentId": selected_tournament_id,
+		"displayName": "Player"
+	})
+	pending_request_kind[request_id] = "tournament-join"
+
+func _submit_tournament_draft() -> void:
+	if selected_tournament_id.is_empty() or not bool(network_bridge.get("is_socket_connected")):
+		tournament_details.text = "Join a live event before submitting."
+		return
+	var draft := prompt_editor.text.strip_edges()
+	if draft.is_empty():
+		tournament_details.text = "Write your challenge draft in the one AI chat first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "tournament:submit", {
+		"tournamentId": selected_tournament_id,
+		"content": {"draft": draft, "source": "unified-chat"}
+	})
+	pending_request_kind[request_id] = "tournament-submit"
