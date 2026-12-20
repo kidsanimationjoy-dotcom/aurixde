@@ -581,12 +581,40 @@ io.on("connection", async socket => {
     ack?.({ ok: true, room: publicRoom(room) });
   });
 
-  socket.on("matchmaking:join", (payload: { gameMode?: string }, ack?: (value: unknown) => void) => {
+  socket.on("matchmaking:join", async (payload: { gameMode?: string }, ack?: (value: unknown) => void) => {
     const gameMode: MatchGameMode = payload?.gameMode === "duo" || payload?.gameMode === "squad" ? payload.gameMode : "solo";
     if ([...rooms.values()].some(room => room.players.has(playerId))) {
       return ack?.({ ok: false, error: "Leave your current room before matchmaking." });
     }
     const profile = progression.getProfile(playerId) ?? progression.getOrCreate(playerId, displayName);
+    if (globalMatchmaking) {
+      if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "Sign in to use worldwide matchmaking." });
+      if (!process.env.PUBLIC_SERVER_URL) return ack?.({ ok: false, error: "This server has no PUBLIC_SERVER_URL configured." });
+      try {
+        const queued = await globalMatchmaking.enqueue({
+          playerId,
+          displayName,
+          gameMode,
+          region: serverRegion,
+          skillRating: profile.rankPoints,
+          enqueuedAt: Date.now(),
+          serverUrl: process.env.PUBLIC_SERVER_URL,
+          serverInstanceId
+        });
+        if (!queued.ok) return ack?.(queued);
+        const ticket = await globalMatchmaking.tryFormTicket(gameMode);
+        if (ticket) {
+          notifyGlobalTicket(ticket);
+          return ack?.({ ok: true, queued: false, assigned: true, ticketId: ticket.id, hostRegion: ticket.hostRegion });
+        }
+        const queueSize = await globalMatchmaking.queueSize(gameMode);
+        const status = { gameMode, region: serverRegion, queueSize, targetSize: queued.targetSize, worldwide: true };
+        socket.emit("matchmaking:queued", status);
+        return ack?.({ ok: true, queued: true, ...status });
+      } catch {
+        return ack?.({ ok: false, error: "Worldwide matchmaking is temporarily unavailable." });
+      }
+    }
     const queued = matchmaking.enqueue({
       playerId,
       displayName,
@@ -612,7 +640,7 @@ io.on("connection", async socket => {
       room.players.set(entry.playerId, joined);
     }
     for (const entry of match.players) {
-      io.in(entry.playerId).socketsJoin(roomChannel(room));
+      io.in(playerInstanceChannel(entry.playerId)).socketsJoin(roomChannel(room));
       io.to(entry.playerId).emit("matchmaking:found", {
         room: publicRoom(room),
         region: match.region,
@@ -623,13 +651,58 @@ io.on("connection", async socket => {
     ack?.({ ok: true, queued: false, matched: true, room: publicRoom(room), hostPlayerId: host.playerId });
   });
 
-  socket.on("matchmaking:cancel", (ack?: (value: unknown) => void) => {
-    const cancelled = matchmaking.cancel(playerId);
+  socket.on("matchmaking:cancel", async (ack?: (value: unknown) => void) => {
+    const cancelled = globalMatchmaking ? await globalMatchmaking.cancel(playerId).catch(() => false) : matchmaking.cancel(playerId);
     if (cancelled) socket.emit("matchmaking:cancelled", { ok: true });
     ack?.({ ok: cancelled });
   });
 
-  socket.on("player:ready", (ready: boolean) => {
+  socket.on("matchmaking:claim", async (payload: { ticketId?: string }, ack?: (value: unknown) => void) => {
+    if (!globalMatchmaking || !socket.data.isAuthenticated) return ack?.({ ok: false, error: "Worldwide matchmaking is not enabled." });
+    const ticketId = String(payload?.ticketId ?? "");
+    if (!ticketId) return ack?.({ ok: false, error: "Match ticket is required." });
+    const claim = await globalMatchmaking.claim(ticketId, playerId, serverInstanceId).catch(() => ({ status: "invalid" as const, error: "GLOBAL_QUEUE_UNAVAILABLE" }));
+    if (claim.status === "invalid") return ack?.({ ok: false, error: claim.error });
+    if (claim.status === "completed") {
+      const existingRoom = claim.ticket.roomCode ? rooms.get(claim.ticket.roomCode) : null;
+      if (!existingRoom) return ack?.({ ok: false, error: "MATCH_ROOM_NO_LONGER_AVAILABLE" });
+      socket.join(roomChannel(existingRoom));
+      socket.emit("matchmaking:found", { room: publicRoom(existingRoom), region: serverRegion });
+      return ack?.({ ok: true, matched: true, room: publicRoom(existingRoom) });
+    }
+    if (claim.status === "waiting") return ack?.({ ok: true, waiting: true, ticketId });
+    const ticket = claim.ticket;
+    try {
+      for (const entry of ticket.players) {
+        const localSockets = await io.in(playerInstanceChannel(entry.playerId)).fetchSockets();
+        if (localSockets.length === 0) {
+          await globalMatchmaking.releaseCreateLock(ticketId, claim.lockToken!);
+          return ack?.({ ok: true, waiting: true, ticketId });
+        }
+      }
+      const host = ticket.players.find(entry => entry.playerId === ticket.hostPlayerId)!;
+      const room = createRoom(host.playerId, host.displayName, ticket.gameMode, ticket.players.length);
+      const hostPlayer = room.players.get(host.playerId);
+      if (hostPlayer) hostPlayer.ready = true;
+      for (const entry of ticket.players.filter(item => item.playerId !== host.playerId)) {
+        const joined = newPlayer(entry.playerId, entry.displayName);
+        joined.ready = true;
+        room.players.set(entry.playerId, joined);
+      }
+      for (const entry of ticket.players) io.in(playerInstanceChannel(entry.playerId)).socketsJoin(roomChannel(room));
+      await globalMatchmaking.complete(ticket, claim.lockToken!, room.code);
+      for (const entry of ticket.players) {
+        io.to(entry.playerId).emit("matchmaking:found", { room: publicRoom(room), region: ticket.hostRegion });
+      }
+      emitRoom(room);
+      return ack?.({ ok: true, matched: true, room: publicRoom(room) });
+    } catch {
+      if (claim.lockToken) await globalMatchmaking.releaseCreateLock(ticketId, claim.lockToken).catch(() => undefined);
+      return ack?.({ ok: false, error: "Could not create the assigned match. Please try matchmaking again." });
+    }
+  });
+
+    socket.on("player:ready", (ready: boolean) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "lobby") return;
     const player = playerFor(room, playerId);
@@ -890,6 +963,7 @@ io.on("connection", async socket => {
     else connectedPlayers.delete(playerId);
     if (localRemaining > 0) return;
     matchmaking.cancel(playerId);
+    if (globalMatchmaking) void globalMatchmaking.cancel(playerId).catch(() => false);
     if (socket.data.isAuthenticated && authService && disconnectedPresence.becameOffline) {
       void authService.listFriends(playerId).then(friends => {
         for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: false });
