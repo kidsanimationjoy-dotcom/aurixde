@@ -40,11 +40,11 @@ A friend request is only accepted by its intended receiver. Self-requests, block
 
 ## Public matchmaking
 
-- Socket.IO `matchmaking:join` queues players by game mode and configured `SERVER_REGION`.
+- Socket.IO `matchmaking:join` queues players by game mode. With shared Redis, the queue spans configured server regions; without Redis, it uses the local process queue.
 - Current queue targets are 2 for solo, 4 for duo and 8 for squad.
 - The queue prefers players with similar rank-point skill ratings, prevents duplicate queue entries, and supports `matchmaking:cancel`.
 - When a group forms, the server creates a shared room and notifies all queued players; the room host starts the match.
-- When `REDIS_URL` and `PUBLIC_SERVER_URL` are configured, a Redis-backed global queue can group authenticated players across server regions, assign a host instance, and redirect players to that exact instance. It uses similar rank-point ratings and chooses the instance with the most players in the group to reduce redirects.
+- When `REDIS_URL` and `PUBLIC_SERVER_URL` are configured, a Redis-backed global queue can group authenticated players across server regions, assign a host instance, and redirect players to that exact instance. The client then claims the ticket with `matchmaking:claim`. It uses similar rank-point ratings and chooses the instance with the most players in the group to reduce redirects.
 - Without Redis, the server falls back to its local region queue. Global queue tickets expire after two minutes and players must claim their ticket on the assigned host instance.
 - The first global queue does **not** measure client latency or choose a region by round-trip time. A match can therefore have high latency for players redirected far from their region. Real regional deployment, latency probes, capacity-aware routing, load tests and operational monitoring are still required.
 
