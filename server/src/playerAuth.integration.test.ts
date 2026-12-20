@@ -75,6 +75,42 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     if (cannotAffordAnotherCard.ok) throw new Error("Name Card purchase should require more Hackacoins");
     assert.equal(cannotAffordAnotherCard.error, "INSUFFICIENT_HACACOINS");
 
+    const generalRequestId = randomUUID();
+    const generalCard = await service.purchaseStoreCard(first.player.id, "tournament-entry-card", 500, generalRequestId);
+    assert.equal(generalCard.ok, true);
+    if (!generalCard.ok) throw new Error("Tournament Entry Card purchase failed");
+    assert.equal(generalCard.quantity, 1);
+    assert.equal(generalCard.charged, 500);
+    const retriedPurchase = await service.purchaseStoreCard(first.player.id, "tournament-entry-card", 500, generalRequestId);
+    assert.equal(retriedPurchase.ok, true);
+    if (!retriedPurchase.ok) throw new Error("Idempotent purchase retry failed");
+    assert.equal(retriedPurchase.alreadyProcessed, true);
+    assert.equal(retriedPurchase.quantity, 1);
+
+    const openCard = await service.purchaseStoreCard(first.player.id, "open-cup-entry-card", 300, randomUUID());
+    assert.equal(openCard.ok, true);
+    const duoCard = await service.purchaseStoreCard(first.player.id, "duo-cup-entry-card", 400, randomUUID());
+    assert.equal(duoCard.ok, true);
+    const inventoryBefore = await service.listStoreInventory(first.player.id);
+    assert.equal(inventoryBefore.find(item => item.cardId === "tournament-entry-card")?.quantity, 1);
+    assert.equal(inventoryBefore.find(item => item.cardId === "open-cup-entry-card")?.quantity, 1);
+    assert.equal(inventoryBefore.find(item => item.cardId === "duo-cup-entry-card")?.quantity, 1);
+
+    const tournamentId = randomUUID();
+    const redemption = await service.redeemTournamentCard(first.player.id, tournamentId, "tournament-entry-card");
+    assert.equal(redemption.ok, true);
+    if (!redemption.ok) throw new Error("Tournament card redemption failed");
+    assert.equal(redemption.alreadyRedeemed, false);
+    const redemptionRetry = await service.redeemTournamentCard(first.player.id, tournamentId, "tournament-entry-card");
+    assert.equal(redemptionRetry.ok, true);
+    if (!redemptionRetry.ok) throw new Error("Redemption retry failed");
+    assert.equal(redemptionRetry.alreadyRedeemed, true);
+    const inventoryAfter = await service.listStoreInventory(first.player.id);
+    assert.equal(inventoryAfter.find(item => item.cardId === "tournament-entry-card"), undefined);
+    const wrongCardRetry = await service.redeemTournamentCard(first.player.id, tournamentId, "open-cup-entry-card");
+    assert.equal(wrongCardRetry.ok, false);
+    if (wrongCardRetry.ok) throw new Error("A second card must not be consumed for the same tournament");
+
     const reward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
     const duplicateReward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
     assert.equal(reward?.credited, true);
