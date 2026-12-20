@@ -121,7 +121,7 @@ export class PlayerAuthService {
     const username = normalizeUsername(usernameInput);
     const password = normalizePassword(passwordInput);
     const result = await this.pool.query<AuthenticatedPlayer & { passwordHash: string }>(
-      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", password_hash AS \"passwordHash\" FROM players WHERE LOWER(username) = LOWER($1) AND auth_provider = 'local'",
+      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", h_coins AS \"hCoins\", password_hash AS \"passwordHash\" FROM players WHERE LOWER(username) = LOWER($1) AND auth_provider = 'local'",
       [username]
     );
     const row = result.rows[0];
