@@ -593,6 +593,11 @@ func _setup_network_bridge() -> void:
 	network_bridge.connect("disconnected", Callable(self, "_on_network_disconnected"))
 	network_bridge.connect("socket_event", Callable(self, "_on_server_event"))
 	network_bridge.connect("request_result", Callable(self, "_on_server_ack"))
+	network_bridge.connect("connection_error", Callable(self, "_on_network_connection_error"))
+
+func _on_network_connection_error(message: String) -> void:
+	if network_status:
+		network_status.text = "CONNECTION REJECTED — " + message
 
 func _on_network_connected() -> void:
 	if network_status:
