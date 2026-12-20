@@ -351,7 +351,10 @@ app.get("/ai/status", async (_req, res) => {
   } catch { /* Local model runner is optional until installed and started. */ }
   res.json({ chat: aiGateway.status(), local, selectedModel: localModel });
 });
-app.get("/leaderboards", (_req, res) => res.json({ leaders: progression.leaderboard(100) }));
+app.get("/leaderboards", async (_req, res) => {
+  if (authService) return res.json({ leaders: await authService.leaderboard(100) });
+  return res.json({ leaders: progression.leaderboard(100) });
+});
 app.get("/profiles/:id", async (req, res) => {
   const player = await authenticatedPlayer(req, res);
   if (!player) return;
@@ -448,9 +451,9 @@ io.on("connection", async socket => {
   });
 
   socket.on("tournament:join", (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
-    const displayName = payload?.displayName ?? "Player";
-    progression.getOrCreate(playerId, displayName);
-    const result = tournaments.join(String(payload?.tournamentId ?? ""), playerId, displayName, payload?.teamId ?? null);
+    const tournamentDisplayName = socket.data.isAuthenticated ? displayName : (payload?.displayName ?? "Player");
+    progression.getOrCreate(playerId, tournamentDisplayName);
+    const result = tournaments.join(String(payload?.tournamentId ?? ""), playerId, tournamentDisplayName, payload?.teamId ?? null);
     ack?.(result);
   });
 
@@ -462,7 +465,7 @@ io.on("connection", async socket => {
   socket.on("room:create", (payload: { displayName?: string; gameMode?: string; maxPlayers?: number }, ack?: (value: unknown) => void) => {
     const gameMode = payload?.gameMode === "solo" || payload?.gameMode === "duo" ? payload.gameMode : "squad";
     const maxPlayers = Number.isInteger(payload?.maxPlayers) ? Number(payload?.maxPlayers) : MAX_ROOM_PLAYERS;
-    const room = createRoom(playerId, payload?.displayName ?? "Host", gameMode, maxPlayers);
+    const room = createRoom(playerId, socket.data.isAuthenticated ? displayName : (payload?.displayName ?? "Host"), gameMode, maxPlayers);
     socket.join(room.code);
     io.to(playerId).emit("profile:update", progression.getProfile(playerId));
     emitRoom(room);
@@ -475,7 +478,7 @@ io.on("connection", async socket => {
     if (!room) return ack?.({ ok: false, error: "Room not found" });
     if (room.status !== "lobby") return ack?.({ ok: false, error: "This match has already started" });
     if (room.players.size >= room.maxPlayers) return ack?.({ ok: false, error: "Room is full" });
-    room.players.set(playerId, newPlayer(playerId, payload?.displayName ?? "Player"));
+    room.players.set(playerId, newPlayer(playerId, socket.data.isAuthenticated ? displayName : (payload?.displayName ?? "Player")));
     socket.join(code);
     io.to(playerId).emit("profile:update", progression.getProfile(playerId));
     emitRoom(room);
