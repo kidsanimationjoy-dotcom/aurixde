@@ -297,6 +297,44 @@ export class PlayerAuthService {
     return (result.rowCount ?? 0) > 0;
   }
 
+  async sendRoomInvite(senderId: string, receiverUsernameInput: unknown, roomCode: string) {
+    const receiver = await this.findPlayerByUsername(receiverUsernameInput);
+    if (!receiver || receiver.id === senderId) return { ok: false as const, error: "PLAYER_NOT_FOUND" };
+    const friendship = await this.pool.query(
+      "SELECT 1 FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid)",
+      [senderId, receiver.id]
+    );
+    if (!friendship.rowCount) return { ok: false as const, error: "FRIENDS_ONLY" };
+    const blocked = await this.pool.query(
+      "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
+      [senderId, receiver.id]
+    );
+    if (blocked.rowCount) return { ok: false as const, error: "UNAVAILABLE" };
+    const invite = await this.pool.query(
+      "INSERT INTO game_invites (room_code, sender_id, receiver_id, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes') RETURNING id, room_code AS \"roomCode\", expires_at AS \"expiresAt\"",
+      [roomCode, senderId, receiver.id]
+    );
+    return { ok: true as const, invite: invite.rows[0], receiver };
+  }
+
+  async listRoomInvites(playerId: string) {
+    const result = await this.pool.query(
+      "SELECT i.id, i.room_code AS \"roomCode\", i.status, i.expires_at AS \"expiresAt\", i.created_at AS \"createdAt\", p.id AS \"senderId\", p.username AS \"senderUsername\", p.display_name AS \"senderDisplayName\" FROM game_invites i JOIN players p ON p.id = i.sender_id WHERE i.receiver_id = $1 AND i.status = 'pending' AND i.expires_at > NOW() ORDER BY i.created_at DESC LIMIT 50",
+      [playerId]
+    );
+    return result.rows;
+  }
+
+  async respondRoomInvite(playerId: string, inviteId: string, decision: unknown) {
+    if (decision !== "accept" && decision !== "decline") return { ok: false as const, error: "INVALID_DECISION" };
+    const result = await this.pool.query(
+      "UPDATE game_invites SET status = $3, responded_at = NOW() WHERE id = $1 AND receiver_id = $2 AND status = 'pending' AND expires_at > NOW() RETURNING room_code AS \"roomCode\"",
+      [inviteId, playerId, decision === "accept" ? "accepted" : "declined"]
+    );
+    if (!result.rows[0]) return { ok: false as const, error: "INVITE_NOT_FOUND_OR_EXPIRED" };
+    return { ok: true as const, roomCode: result.rows[0].roomCode as string | null };
+  }
+
   async loadProgression(playerId: string) {
     const result = await this.pool.query(
       "SELECT id, display_name AS \"displayName\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\", EXTRACT(EPOCH FROM created_at) * 1000 AS \"createdAt\", EXTRACT(EPOCH FROM updated_at) * 1000 AS \"updatedAt\" FROM players WHERE id = $1",
