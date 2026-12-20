@@ -66,3 +66,30 @@ test("tournament validates modes and results", () => {
     { participantId: "p1", place: 1, score: 90, rewardCoins: 0 }
   ], tournament.endsAt + 1).ok, true);
 });
+
+test("tournament entry cards are bound to matching cup types and can be rolled back", () => {
+  const manager = new TournamentManager();
+  assert.equal(manager.create({
+    title: "Wrong Cup", brief: "Open Cup", mode: "creator",
+    cupType: "open", entryCardId: "duo-cup-entry-card"
+  }), null);
+  assert.equal(manager.create({
+    title: "Wrong Duo", brief: "Duo Cup", mode: "creator",
+    cupType: "duo", entryCardId: "duo-cup-entry-card"
+  }), null);
+  const openCup = manager.create({
+    title: "Open Cup", brief: "Open entry", mode: "creator",
+    cupType: "open", entryCardId: "open-cup-entry-card"
+  });
+  assert.ok(openCup);
+  assert.equal(manager.get(openCup.id)?.entryCardId, "open-cup-entry-card");
+  const duoCup = manager.create({
+    title: "Duo Cup", brief: "Two-player teams", mode: "battle-royale",
+    cupType: "duo", entryCardId: "duo-cup-entry-card"
+  });
+  assert.ok(duoCup);
+  assert.equal(manager.join(duoCup.id, "p1", "Player", "team-1").ok, true);
+  assert.equal(manager.hasParticipant(duoCup.id, "p1"), true);
+  assert.equal(manager.removeParticipant(duoCup.id, "p1"), true);
+  assert.equal(manager.hasParticipant(duoCup.id, "p1"), false);
+});
