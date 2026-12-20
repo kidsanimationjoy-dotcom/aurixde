@@ -219,9 +219,11 @@ func _on_pickup_body_entered(body: Node3D, pickup: Area3D) -> void:
 		_update_status()
 
 func _fire_energy_burst() -> void:
-	if not player or not player.camera:
+	if not player:
 		return
-	var camera := player.camera as Camera3D
+	var camera := player.get("camera") as Camera3D
+	if not camera:
+		return
 	var origin := camera.global_position
 	var direction := -camera.global_transform.basis.z
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 65.0)
