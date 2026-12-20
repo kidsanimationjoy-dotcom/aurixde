@@ -319,7 +319,7 @@ export class PlayerAuthService {
       );
       if (blocked.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
       const invite = await client.query(
-        "INSERT INTO game_invites (room_code, sender_id, receiver_id, expires_at, server_region, server_url) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes', $4, $5) RETURNING id, room_code AS \"roomCode\", expires_at AS \"expiresAt\", server_region AS \"serverRegion\", server_url AS \"serverUrl\"",
+        "INSERT INTO game_invites (room_code, sender_id, receiver_id, expires_at, server_region, server_url, server_instance_id) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes', $4, $5, $6) RETURNING id, room_code AS \"roomCode\", expires_at AS \"expiresAt\", server_region AS \"serverRegion\", server_url AS \"serverUrl\", server_instance_id AS \"serverInstanceId\"",
         [roomCode, senderId, receiver.id, serverRegion, serverUrl || null, serverInstanceId]
       );
       await client.query("COMMIT");
@@ -332,7 +332,7 @@ export class PlayerAuthService {
 
   async listRoomInvites(playerId: string) {
     const result = await this.pool.query(
-      "SELECT i.id, i.room_code AS \"roomCode\", i.server_region AS \"serverRegion\", i.server_url AS \"serverUrl\", i.status, i.expires_at AS \"expiresAt\", i.created_at AS \"createdAt\", p.id AS \"senderId\", p.username AS \"senderUsername\", p.display_name AS \"senderDisplayName\" FROM game_invites i JOIN players p ON p.id = i.sender_id WHERE i.receiver_id = $1 AND i.status = 'pending' AND i.expires_at > NOW() ORDER BY i.created_at DESC LIMIT 50",
+      "SELECT i.id, i.room_code AS \"roomCode\", i.server_region AS \"serverRegion\", i.server_url AS \"serverUrl\", i.server_instance_id AS \"serverInstanceId\", i.status, i.expires_at AS \"expiresAt\", i.created_at AS \"createdAt\", p.id AS \"senderId\", p.username AS \"senderUsername\", p.display_name AS \"senderDisplayName\" FROM game_invites i JOIN players p ON p.id = i.sender_id WHERE i.receiver_id = $1 AND i.status = 'pending' AND i.expires_at > NOW() ORDER BY i.created_at DESC LIMIT 50",
       [playerId]
     );
     return result.rows;
