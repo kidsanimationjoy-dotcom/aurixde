@@ -20,6 +20,7 @@ var auth_register_mode := false
 var access_token := ""
 var pending_join_room_code := ""
 var connected_server_url := ""
+var connected_server_instance_id := ""
 var pending_match_ticket_id := ""
 var region_select: OptionButton
 var region_status_label: Label
@@ -700,6 +701,7 @@ func _on_ai_status_completed(result: int, response_code: int, _headers: PackedSt
 
 func _on_network_disconnected() -> void:
 	connected_server_url = ""
+	connected_server_instance_id = ""
 	match_live = false
 	if network_status:
 		network_status.text = "DISCONNECTED"
@@ -1033,6 +1035,7 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 func _on_server_event(event_name: String, payload: Variant) -> void:
 	if event_name == "session:welcome" and payload is Dictionary:
 		local_player_id = str(payload.get("playerId", ""))
+		connected_server_instance_id = str(payload.get("serverInstanceId", ""))
 		if payload.get("profile") is Dictionary:
 			_update_profile_label(payload.get("profile"))
 	elif event_name == "profile:update" and payload is Dictionary:
@@ -1072,10 +1075,11 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "matchmaking:assigned" and payload is Dictionary:
 		pending_match_ticket_id = str(payload.get("ticketId", ""))
 		var host_url := str(payload.get("hostServerUrl", ""))
+		var host_instance_id := str(payload.get("hostInstanceId", ""))
 		if host_url.is_empty():
 			pending_match_ticket_id = ""
 			network_status.text = "MATCH REGION DID NOT PROVIDE A PUBLIC ADDRESS."
-		elif host_url.trim_suffix("/") != connected_server_url:
+		elif host_url.trim_suffix("/") != connected_server_url or host_instance_id != connected_server_instance_id:
 			server_url_field.text = host_url
 			var redirect_error: int = network_bridge.call("connect_to_server", host_url, access_token)
 			if redirect_error != OK:
