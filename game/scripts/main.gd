@@ -982,6 +982,7 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 		if network_status:
 			network_status.text = "SEARCHING %s — %d/%d PLAYERS" % [str(payload.get("region", "")), int(payload.get("queueSize", 0)), int(payload.get("targetSize", 0))]
 	elif event_name == "matchmaking:found" and payload is Dictionary:
+		pending_match_ticket_id = ""
 		var matched_room: Dictionary = payload.get("room", {})
 		room_code = str(matched_room.get("code", ""))
 		room_code_field.text = room_code
