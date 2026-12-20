@@ -568,3 +568,61 @@ Hardening recommendation:
 ### Source audit conclusion
 
 The repository has useful foundations: a unified chat gateway, bounded creation validator, local inference endpoint validation and PC/mobile renderer settings. The source does not yet implement the complete AI creative platform or the proposed custom graphics workflow. The next implementation should be a typed graphics profile plus tests, followed by a preview-only client flow; asset generation should remain a separate later milestone gated by model licence and hardware validation.
+
+
+## 18. 3D-generation candidate review
+
+### Microsoft TRELLIS.2-4B — strongest current research candidate, not integrated
+
+Official model card and repository review:
+- Input: a single image.
+- Output: a 3D asset with PBR materials; the official example exports GLB.
+- Model size: 4B parameters.
+- Licence: the Hugging Face model card states MIT.
+- Hardware: official model card says Linux-tested and requires an NVIDIA GPU with at least 24 GB memory; the repository reports testing on A100/H100-class hardware.
+- Known limitation: generated geometry can contain small holes/topological discontinuities; raw assets need inspection and optimization. The model card says it is a base model not aligned to a specific aesthetic standard.
+
+Decision:
+- Keep TRELLIS.2-4B as the leading candidate for a controlled, high-memory asset-generation workstation or project-managed GPU host.
+- Do not target Android inference.
+- Do not assume it will run on an ordinary Windows PC: the official repo currently says Linux is the tested environment.
+- Before adoption, audit the exact repository revision, model weights, submodules, dependencies, and any auxiliary models. A model-card MIT declaration does not automatically relicense third-party dependencies.
+- Build a post-processing gate for mesh validation, decimation, UV/material checks, GLB size, texture dimensions, collision proxies and Godot import tests.
+- Benchmark it on actual available hardware before committing to installation.
+
+Official sources:
+- https://github.com/microsoft/TRELLIS.2
+- https://huggingface.co/microsoft/TRELLIS.2-4B
+
+### Tencent Hunyuan3D-2.1 — conditional candidate, licence and hardware review required
+
+The official repository describes separate shape and PBR texture-generation components. It reports approximately 10 GB VRAM for shape, 21 GB for texture generation and 29 GB combined.
+
+The official community licence is not a simple permissive MIT licence:
+- Its territory excludes the European Union, United Kingdom and South Korea.
+- It includes commercial-use terms, but products/services exceeding 1 million monthly active users at the stated reference point require a separate licence request.
+- It places conditions on redistribution, acceptable use and notices.
+
+Decision:
+- Do not integrate until legal review confirms the licence fits the project's intended distribution, audience and growth plans.
+- The combined hardware requirement is high; this is not an Android model.
+- Treat it as a candidate for a controlled GPU host only after licence and benchmark review.
+
+Official sources:
+- https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1
+- https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/main/LICENSE
+
+### Image generation versus 3D asset production
+
+A generated image is not a game-ready 3D asset. HACKATHON needs distinct validated stages:
+1. Concept image/reference generation.
+2. Image-to-3D or artist-authored mesh.
+3. Mesh and topology validation.
+4. UV and PBR material validation.
+5. Retopology/decimation and LOD generation.
+6. Rigging/animation when required.
+7. Collision proxy and scene integration.
+8. Godot import and device performance checks.
+9. Asset provenance/licence ledger and player approval.
+
+No candidate is approved for shipping solely because it produces an attractive preview image or a downloadable mesh.
