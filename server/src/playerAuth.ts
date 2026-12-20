@@ -209,6 +209,7 @@ export class PlayerAuthService {
       return { ok: true as const, request: created.rows[0], player: target };
     } catch (error) {
       await client.query("ROLLBACK");
+      if ((error as { code?: string }).code === "23505") return { ok: false as const, error: "REQUEST_ALREADY_PENDING" };
       throw error;
     } finally { client.release(); }
   }
@@ -284,6 +285,10 @@ export class PlayerAuthService {
         "UPDATE friend_requests SET status = 'cancelled', updated_at = NOW() WHERE status = 'pending' AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))",
         [blockerId, blockedId]
       );
+      await client.query(
+        "UPDATE game_invites SET status = 'cancelled', responded_at = NOW() WHERE status = 'pending' AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))",
+        [blockerId, blockedId]
+      );
       await client.query("COMMIT");
       return true;
     } catch (error) {
@@ -327,12 +332,31 @@ export class PlayerAuthService {
 
   async respondRoomInvite(playerId: string, inviteId: string, decision: unknown) {
     if (decision !== "accept" && decision !== "decline") return { ok: false as const, error: "INVALID_DECISION" };
-    const result = await this.pool.query(
-      "UPDATE game_invites SET status = $3, responded_at = NOW() WHERE id = $1 AND receiver_id = $2 AND status = 'pending' AND expires_at > NOW() RETURNING room_code AS \"roomCode\"",
-      [inviteId, playerId, decision === "accept" ? "accepted" : "declined"]
-    );
-    if (!result.rows[0]) return { ok: false as const, error: "INVITE_NOT_FOUND_OR_EXPIRED" };
-    return { ok: true as const, roomCode: result.rows[0].roomCode as string | null };
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const invite = await client.query<{ sender_id: string; room_code: string | null }>(
+        "SELECT sender_id, room_code FROM game_invites WHERE id = $1 AND receiver_id = $2 AND status = 'pending' AND expires_at > NOW() FOR UPDATE",
+        [inviteId, playerId]
+      );
+      if (!invite.rows[0]) { await client.query("ROLLBACK"); return { ok: false as const, error: "INVITE_NOT_FOUND_OR_EXPIRED" }; }
+      if (decision === "accept") {
+        const blocked = await client.query(
+          "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
+          [invite.rows[0].sender_id, playerId]
+        );
+        if (blocked.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
+      }
+      await client.query(
+        "UPDATE game_invites SET status = $2, responded_at = NOW() WHERE id = $1",
+        [inviteId, decision === "accept" ? "accepted" : "declined"]
+      );
+      await client.query("COMMIT");
+      return { ok: true as const, roomCode: invite.rows[0].room_code };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
   }
 
   async creditReward(playerId: string, eventId: string, amount: number, reason: "tournament-reward") {
