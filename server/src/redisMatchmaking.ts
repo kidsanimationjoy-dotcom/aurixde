@@ -20,6 +20,20 @@ export interface GlobalMatchTicket {
   createdAt: number;
 }
 
+export function selectGlobalMatchGroup(entries: GlobalQueueEntry[], target: number): { players: GlobalQueueEntry[]; host: GlobalQueueEntry } | null {
+  if (!Number.isInteger(target) || target < 2 || entries.length < target) return null;
+  const ordered = [...entries].sort((a, b) => a.enqueuedAt - b.enqueuedAt);
+  const anchor = ordered[0];
+  const players = [anchor, ...ordered.slice(1)
+    .sort((a, b) => Math.abs(a.skillRating - anchor.skillRating) - Math.abs(b.skillRating - anchor.skillRating))
+    .slice(0, target - 1)];
+  const counts = new Map<string, number>();
+  for (const entry of players) counts.set(entry.serverInstanceId, (counts.get(entry.serverInstanceId) ?? 0) + 1);
+  const hostInstanceId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const host = players.filter(entry => entry.serverInstanceId === hostInstanceId).sort((a, b) => a.enqueuedAt - b.enqueuedAt)[0];
+  return { players, host };
+}
+
 export class RedisMatchmakingCoordinator {
   constructor(private readonly redis: any, private readonly ticketTtlSeconds = 120) {}
 
@@ -93,14 +107,11 @@ export class RedisMatchmakingCoordinator {
       }
       entries.sort((a: GlobalQueueEntry, b: GlobalQueueEntry) => a.enqueuedAt - b.enqueuedAt);
       if (entries.length < target) return null;
-      const anchor = entries[0];
-      const group = [anchor, ...entries.slice(1)
-        .sort((a, b) => Math.abs(a.skillRating - anchor.skillRating) - Math.abs(b.skillRating - anchor.skillRating))
-        .slice(0, target - 1)];
-      const instanceCounts = new Map<string, number>();
-      for (const entry of group) instanceCounts.set(entry.serverInstanceId, (instanceCounts.get(entry.serverInstanceId) ?? 0) + 1);
-      const hostInstanceId = [...instanceCounts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      const host = group.filter(entry => entry.serverInstanceId === hostInstanceId).sort((a, b) => a.enqueuedAt - b.enqueuedAt)[0];
+      const selection = selectGlobalMatchGroup(entries, target);
+      if (!selection) return null;
+      const group = selection.players;
+      const host = selection.host;
+      const hostInstanceId = host.serverInstanceId;
       const ticket: GlobalMatchTicket = {
         id: randomUUID(),
         gameMode,
