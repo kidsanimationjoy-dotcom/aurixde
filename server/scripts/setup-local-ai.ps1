@@ -1,51 +1,50 @@
 param(
-    [ValidateSet("qwen3:4b", "qwen3:8b")]
-    [string]$Model = "qwen3:8b"
+    [ValidateSet("smoke-test", "balanced", "high-quality")]
+    [string]$Profile = "balanced"
 )
 
 $ErrorActionPreference = "Stop"
 
+$models = @{
+    "smoke-test" = "ggml-org/Qwen3-0.6B-GGUF:Q4_K_M"
+    "balanced" = "AI-Engine/Qwen3-4B-Instruct-2507-GGUF:IQ4_XS"
+    "high-quality" = "Qwen/Qwen3-8B-GGUF:Q4_K_M"
+}
+$model = $models[$Profile]
+
 Write-Host ""
 Write-Host "HACKATHON LOCAL AI SETUP" -ForegroundColor Cyan
-Write-Host "This downloads model weights to this PC. No API key or paid inference account is used."
-Write-Host "Selected model: $Model"
+Write-Host "Runtime: llama.cpp (no Ollama, no paid API, no API key)"
+Write-Host "Model profile: $Profile"
+Write-Host "Model candidate: $model"
+Write-Host ""
+Write-Host "Check the exact model card, quantization, licence, disk space and PC RAM/VRAM before continuing."
+Write-Host "The 4B candidate is a third-party GGUF conversion; verify its provenance and licence independently."
 Write-Host ""
 
-$ollama = Get-Command ollama -ErrorAction SilentlyContinue
-if (-not $ollama) {
-    Write-Host "Ollama is not installed or is not on PATH." -ForegroundColor Yellow
-    Write-Host "Install the local Ollama application first: https://ollama.com/download"
+$llama = Get-Command llama-server -ErrorAction SilentlyContinue
+if (-not $llama) {
+    $llama = Get-Command llama-server.exe -ErrorAction SilentlyContinue
+}
+if (-not $llama) {
+    Write-Host "llama-server was not found on PATH." -ForegroundColor Yellow
+    Write-Host "Install a verified Windows build from https://github.com/ggml-org/llama.cpp and run this script again."
     exit 1
 }
 
-try {
-    $tags = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 4
-} catch {
-    Write-Host "Ollama is installed but its local server is not responding." -ForegroundColor Yellow
-    Write-Host "Open Ollama, wait for it to start, then run this setup again."
-    exit 1
+$confirm = Read-Host "This may download several GB of model weights from Hugging Face. Type YES to continue"
+if ($confirm -cne "YES") {
+    Write-Host "Cancelled. No model download was started."
+    exit 0
 }
 
-$alreadyInstalled = @($tags.models | ForEach-Object { $_.name }) -contains $Model
-if ($alreadyInstalled) {
-    Write-Host "$Model is already installed." -ForegroundColor Green
-} else {
-    Write-Host "The model download can use several gigabytes of disk space."
-    $confirm = Read-Host "Do you have enough free space and want to download $Model now? Type YES"
-    if ($confirm -cne "YES") {
-        Write-Host "Download cancelled. Nothing was downloaded."
-        exit 0
-    }
+Write-Host "Starting local inference on 127.0.0.1:8080."
+Write-Host "Keep this terminal open while HACKATHON uses the model."
+Write-Host "Set LOCAL_LLM_BASE_URL=http://127.0.0.1:8080/v1 in server/.env."
+Write-Host "Set LOCAL_LLM_MODEL to the model ID reported by the llama.cpp server."
+Write-Host ""
 
-    & ollama pull $Model
-    if ($LASTEXITCODE -ne 0) {
-        throw "Ollama could not download $Model."
-    }
+& $llama.Source -hf $model --host 127.0.0.1 --port 8080
+if ($LASTEXITCODE -ne 0) {
+    throw "llama.cpp exited with an error. Verify the model repository, quantization and llama.cpp build."
 }
-
-Write-Host ""
-Write-Host "Installed local models:" -ForegroundColor Green
-& ollama list
-Write-Host ""
-Write-Host "Next: in server/.env set AI_CHAT_ENABLED=true and OLLAMA_MODEL=$Model."
-Write-Host "Then restart the HACKATHON server. The game will use this PC's local model."
