@@ -35,10 +35,20 @@ HACKATHON is an original cross-platform 3D multiplayer game prototype with one u
 ## Realtime server
 
 Node.js + TypeScript + Socket.IO in `server/`.
-- Room lifecycle and player sessions are prototype-grade.
-- The server owns authoritative session state and validation.
-- Evolving and Repairing tasks run asynchronously without pausing the session.
-- Tournament data is currently in memory.
+- Authenticated player accounts use PostgreSQL-backed stable player IDs, hashed passwords and revocable session tokens.
+- Friends, friend requests, blocks and time-limited room invitations are stored in PostgreSQL.
+- The game client has account login/registration, a selectable friends list, friend requests, room invitations, and remove/block controls.
+- Authenticated player progression and match reward settlement are persisted transactionally with duplicate-settlement protection.
+- Redis can distribute Socket.IO events, maintain TTL-based online presence and coordinate a global matchmaking queue across configured regional servers.
+- The client probes configured regional endpoints and the queue selects a host region using the group's worst measured HTTP RTT, then average RTT as a tie-break.
+- Authenticated reconnect restores a player to a room on the same running server within a 30-second grace period.
+- Room state and tournament data are still held in memory on their owning server process. See [Player Accounts and Friends](PLAYER-ACCOUNTS-AND-FRIENDS.md) and [Regional Deployment](REGIONAL-DEPLOYMENT.md).
+
+## Global multiplayer status
+
+The account, social, Redis presence and global matchmaking code paths are implemented and covered by server integration/CI checks. The Godot project is headlessly validated and has Windows and Android export workflows.
+
+This does **not** mean a worldwide service is already live. To enable worldwide queues, operators still need to deploy at least two reachable regional server instances, configure each with a stable `SERVER_REGION`, `SERVER_INSTANCE_ID` and `PUBLIC_SERVER_URL`, and connect every region to the same secured PostgreSQL and Redis services. Each regional URL must point to its exact room-owning process. The current design does not migrate or recover an active room after its owning process crashes.
 
 ## AI and generated content
 
@@ -48,6 +58,6 @@ The bounded creation contract accepts character appearances, peaceful environmen
 
 ## Current status and production gaps
 
-This is an active prototype, not a finished commercial game. The current scene is a simple procedural 3D training environment with basic third-person movement, a collapsible unified AI chat, embedded code editor, multiplayer room controls, tournament browser and profile UI. The high-fidelity art pipeline, finished character animation, final environment assets, local model installation, connected asset generation, persistent accounts, production hosting, reconnect, moderation and load testing are not complete.
+This is an active prototype, not a finished commercial game. The current scene is a simple procedural 3D training environment with basic third-person movement, a collapsible unified AI chat, embedded code editor, multiplayer room controls, selectable friends/social controls, regional server selection, public matchmaking controls, tournament browser and profile UI. The high-fidelity art pipeline, finished character animation, final environment assets, local model installation, connected asset generation, production hosting, cross-instance room recovery, server-capacity-aware routing, packet-loss/jitter-aware network selection, voice, operational moderation, security review and multi-region load testing remain outstanding.
 
 One million global concurrent users is a future scalability target, not a current capacity claim.
