@@ -168,6 +168,13 @@ function notifyGlobalTicketCancelled(ticket: GlobalMatchTicket): void {
     io.to(entry.playerId).emit("matchmaking:cancelled", { ticketId: ticket.id, reason: "A player cancelled the match search." });
   }
 }
+const globalMatchmakingTimer = globalMatchmaking ? setInterval(() => {
+  for (const mode of ["solo", "duo", "squad"] as MatchGameMode[]) {
+    void globalMatchmaking.tryFormTicket(mode).then(ticket => {
+      if (ticket) notifyGlobalTicket(ticket);
+    }).catch(() => undefined);
+  }
+}, 3000) : null;
 const playerFor = (room: RoomState, id: string) => room.players.get(id);
 const sendError = (socket: Socket, message: string) => socket.emit("game:error", { message });
 
@@ -1091,6 +1098,7 @@ async function shutdown(): Promise<void> {
   shuttingDown = true;
   for (const timer of disconnectTimers.values()) clearTimeout(timer);
   for (const timer of presenceTimers.values()) clearInterval(timer);
+  if (globalMatchmakingTimer) clearInterval(globalMatchmakingTimer);
   for (const timer of matchIntervals.values()) clearInterval(timer);
   for (const timer of matchTimeouts.values()) clearTimeout(timer);
   for (const task of activeAiTasks.values()) clearInterval(task.timer);
