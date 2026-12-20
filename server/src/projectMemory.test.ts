@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectMemoryStore } from "./projectMemory.js";
+import { ProjectMemoryStore, type ProjectMemoryEntry } from "./projectMemory.js";
 
 test("project memory survives restart and remains isolated by owner and project", async () => {
   const directory = await mkdtemp(join(tmpdir(), "aurix-memory-"));
@@ -50,7 +50,7 @@ test("project memory evicts the oldest entry at the per-project limit", async ()
   const file = join(directory, "memory.json");
   try {
     const store = new ProjectMemoryStore(file);
-    const entries = [];
+    const entries: ProjectMemoryEntry[] = [];
     for (let index = 0; index < 101; index++) {
       entries.push(await store.add("account-1", "project-a", "todo", "Task " + index));
     }
