@@ -11,6 +11,7 @@ var startup_description: Label
 var startup_username: LineEdit
 var startup_password: LineEdit
 var startup_server: LineEdit
+var startup_auth_toggle: Button
 var startup_page := "welcome"
 var startup_profile_name := ""
 var match_time := 600.0
@@ -705,6 +706,13 @@ func _build_startup_flow() -> void:
 	startup_server.text = "http://127.0.0.1:3001"
 	startup_server.placeholder_text = "Your HACKATHON server URL"
 	column.add_child(startup_server)
+	startup_auth_toggle = Button.new()
+	startup_auth_toggle.text = "SWITCH TO REGISTER"
+	startup_auth_toggle.pressed.connect(func():
+		auth_register_mode = not auth_register_mode
+		startup_auth_toggle.text = "SWITCH TO LOGIN" if auth_register_mode else "SWITCH TO REGISTER"
+	)
+	column.add_child(startup_auth_toggle)
 	var primary := Button.new()
 	primary.name = "StartupPrimary"
 	primary.custom_minimum_size = Vector2(0, 48)
@@ -723,6 +731,7 @@ func _show_startup_page(page: String) -> void:
 	startup_username.visible = page == "account"
 	startup_password.visible = page == "account"
 	startup_server.visible = page == "account"
+	startup_auth_toggle.visible = page == "account"
 	match page:
 		"welcome":
 			startup_heading.text = "ENTER A NEW WORLD"
@@ -731,7 +740,7 @@ func _show_startup_page(page: String) -> void:
 			secondary.text = "CONTINUE AS GUEST — LOCAL PREVIEW"
 		"account":
 			startup_heading.text = "YOUR PLAYER ACCOUNT"
-			startup_description.text = "Create an account or sign in. Use a server configured by the game team. External Google, Apple and Facebook sign-in are not enabled yet."
+			startup_description.text = "Create an account or sign in. Use your hosted HACKATHON server address; 127.0.0.1 only works when the server runs on this same device. Google, Apple and Facebook sign-in are not connected yet."
 			primary.text = "SIGN IN / CREATE ACCOUNT"
 			secondary.text = "BACK"
 		"profile":
