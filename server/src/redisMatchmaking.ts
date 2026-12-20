@@ -57,7 +57,7 @@ export class RedisMatchmakingCoordinator {
     let removed = false;
     for (const mode of ["solo", "duo", "squad"] as MatchGameMode[]) {
       const count = Number(await this.redis.eval(
-        "local n = redis.call('ZREM', KEYS[1], ARGV[1]); redis.call('HDEL', KEYS[2], ARGV[1]); redis.call('DEL', ARGV[2] .. ARGV[1]); return n",
+        "local n = redis.call('ZREM', KEYS[1], ARGV[1]); if n > 0 then redis.call('HDEL', KEYS[2], ARGV[1]); redis.call('DEL', ARGV[2] .. ARGV[1]); end; return n",
         { keys: [this.queueKey(mode), this.dataKey(mode)], arguments: [playerId, "hackathon:mm:player-queue:"] }
       ));
       if (count > 0) removed = true;
