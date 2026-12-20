@@ -99,17 +99,17 @@ test("AI gateway rejects a specialist with no configured provider", async () => 
 });
 
 
-test("Ollama provider calls local inference without an API key", async () => {
+test("llama.cpp provider calls local inference without an API key", async () => {
   let requestedUrl = "";
   let requestedHeaders: HeadersInit | undefined;
   let requestedBody: Record<string, unknown> | undefined;
   const gateway = new AiGateway({
     enabled: true,
     providers: [{
-      id: "local-qwen",
-      kind: "ollama",
-      baseUrl: "http://127.0.0.1:11434/v1",
-      model: "qwen3:8b",
+      id: "local-llama-cpp",
+      kind: "llama.cpp",
+      baseUrl: "http://127.0.0.1:8080/v1",
+      model: "Qwen3-4B-Instruct-2507",
       enabled: true,
       specialists: ["general", "code", "visual", "world"]
     }]
@@ -124,22 +124,22 @@ test("Ollama provider calls local inference without an API key", async () => {
   });
   const result = await gateway.chat("local-player", [{ role: "user", content: "Describe a peaceful island." }]);
   assert.equal(result.ok, true);
-  assert.equal(requestedUrl, "http://127.0.0.1:11434/v1/chat/completions");
+  assert.equal(requestedUrl, "http://127.0.0.1:8080/v1/chat/completions");
   assert.equal((requestedHeaders as Record<string, string>)["Authorization"], undefined);
-  assert.equal(requestedBody?.model, "qwen3:8b");
-  assert.equal(result.ok && result.provider, "local-qwen");
+  assert.equal(requestedBody?.model, "Qwen3-4B-Instruct-2507");
+  assert.equal(result.ok && result.provider, "local-llama-cpp");
   assert.equal(gateway.status().enabled, true);
 });
 
-test("Ollama endpoints must stay on loopback, even when HTTPS is used", async () => {
+test("llama.cpp endpoints must stay on loopback", async () => {
   for (const baseUrl of ["http://public.example.test/v1", "https://models.example.test/v1"]) {
     const gateway = new AiGateway({
       enabled: true,
       providers: [{
         id: "untrusted",
-        kind: "ollama",
+        kind: "llama.cpp",
         baseUrl,
-        model: "qwen3:8b",
+        model: "Qwen3-4B-Instruct-2507",
         enabled: true,
         specialists: ["general"]
       }]
