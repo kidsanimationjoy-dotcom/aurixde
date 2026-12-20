@@ -1093,6 +1093,7 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 		if network_status:
 			network_status.text = "PUBLIC MATCH FOUND — ROOM %s. HOST STARTS." % room_code
 	elif event_name == "matchmaking:cancelled":
+		pending_match_ticket_id = ""
 		if network_status:
 			network_status.text = "MATCHMAKING CANCELLED"
 	elif event_name == "match:countdown":
