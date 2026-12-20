@@ -33,6 +33,8 @@ interface Tournament {
   endsAt: number;
   maxParticipants: number;
   rewardCoins: number;
+  cupType: "open" | "duo" | null;
+  entryCardId: "tournament-entry-card" | "open-cup-entry-card" | "duo-cup-entry-card" | null;
   status: TournamentStatus;
   participants: Map<string, Participant>;
   submissions: Map<string, TournamentSubmission>;
@@ -47,6 +49,8 @@ export interface CreateTournamentInput {
   durationMinutes?: number;
   maxParticipants?: number;
   rewardCoins?: number;
+  cupType?: "open" | "duo";
+  entryCardId?: string;
 }
 
 export class TournamentManager {
@@ -57,6 +61,13 @@ export class TournamentManager {
     const brief = String(input.brief ?? "").trim().slice(0, 2000);
     const mode = input.mode;
     if (!title || !brief || (mode !== "creator" && mode !== "battle-royale" && mode !== "team-creator")) return null;
+    const cupType = input.cupType === "open" || input.cupType === "duo" ? input.cupType : null;
+    const validEntryCards = ["tournament-entry-card", "open-cup-entry-card", "duo-cup-entry-card"];
+    const entryCardId = input.entryCardId ? String(input.entryCardId) : null;
+    if (entryCardId && !validEntryCards.includes(entryCardId)) return null;
+    if (entryCardId === "open-cup-entry-card" && cupType !== "open") return null;
+    if (entryCardId === "duo-cup-entry-card" && (cupType !== "duo" || mode !== "battle-royale")) return null;
+    if (cupType === "duo" && mode !== "battle-royale") return null;
     const startsAt = Number.isFinite(input.startsAt) ? Number(input.startsAt) : now;
     const durationMinutes = Math.max(5, Math.min(240, Number(input.durationMinutes) || 30));
     const maxParticipants = Math.max(2, Math.min(5000, Math.floor(Number(input.maxParticipants) || 100)));
@@ -70,6 +81,8 @@ export class TournamentManager {
       endsAt: startsAt + durationMinutes * 60_000,
       maxParticipants,
       rewardCoins,
+      cupType,
+      entryCardId,
       status: startsAt <= now ? "live" : "scheduled",
       participants: new Map(),
       submissions: new Map(),
@@ -106,10 +119,21 @@ export class TournamentManager {
     tournament.participants.set(participantId, {
       id: participantId,
       displayName: String(displayName || "Player").trim().slice(0, 24) || "Player",
-      teamId: tournament.mode === "team-creator" ? String(teamId || "solo").slice(0, 48) : null,
+      teamId: (tournament.mode === "team-creator" || tournament.cupType === "duo") ? String(teamId || "solo").slice(0, 48) : null,
       joinedAt: now
     });
     return { ok: true as const, participantCount: tournament.participants.size };
+  }
+
+  hasParticipant(id: string, participantId: string): boolean {
+    return this.tournaments.get(id)?.participants.has(participantId) ?? false;
+  }
+
+  removeParticipant(id: string, participantId: string): boolean {
+    const tournament = this.tournaments.get(id);
+    if (!tournament) return false;
+    tournament.submissions.delete(participantId);
+    return tournament.participants.delete(participantId);
   }
 
   submit(id: string, participantId: string, content: unknown, now = Date.now()) {
@@ -175,6 +199,8 @@ export class TournamentManager {
       endsAt: tournament.endsAt,
       maxParticipants: tournament.maxParticipants,
       rewardCoins: tournament.rewardCoins,
+      cupType: tournament.cupType,
+      entryCardId: tournament.entryCardId,
       status: tournament.status,
       participantCount: tournament.participants.size,
       submissionCount: tournament.submissions.size,
