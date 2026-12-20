@@ -9,8 +9,13 @@ var peer := WebSocketPeer.new()
 var is_socket_connected := false
 var next_request_id := 1
 var pending_requests: Dictionary = {}
+var access_token := ""
+var last_server_url := ""
+var manual_disconnect := false
+var reconnect_elapsed := 0.0
+var reconnect_attempts := 0
 
-func connect_to_server(base_url: String) -> Error:
+func connect_to_server(base_url: String, token: String = "") -> Error:
 	var url := base_url.strip_edges()
 	if url.begins_with("https://"):
 		url = "wss://" + url.trim_prefix("https://")
@@ -20,6 +25,10 @@ func connect_to_server(base_url: String) -> Error:
 		return ERR_INVALID_PARAMETER
 	if url.ends_with("/"):
 		url = url.trim_suffix("/")
+	last_server_url = url
+	access_token = token
+	manual_disconnect = false
+	reconnect_attempts = 0
 	peer = WebSocketPeer.new()
 	is_socket_connected = false
 	return peer.connect_to_url(url + "/socket.io/?EIO=4&transport=websocket")
@@ -34,16 +43,26 @@ func _process(_delta: float) -> void:
 	elif state == WebSocketPeer.STATE_CLOSED and is_socket_connected:
 		is_socket_connected = false
 		disconnected.emit()
+	if not manual_disconnect and not last_server_url.is_empty() and peer.get_ready_state() == WebSocketPeer.STATE_CLOSED and not is_socket_connected:
+		reconnect_elapsed += _delta
+		var retry_delay := minf(10.0, 1.5 * pow(1.7, float(reconnect_attempts)))
+		if reconnect_elapsed >= retry_delay:
+			reconnect_elapsed = 0.0
+			reconnect_attempts += 1
+			peer = WebSocketPeer.new()
+			peer.connect_to_url(last_server_url + "/socket.io/?EIO=4&transport=websocket")
 
 func _handle_packet(packet: String) -> void:
 	if packet.begins_with("0"):
-		peer.send_text("40")
+		peer.send_text("40" + (JSON.stringify({"accessToken": access_token}) if not access_token.is_empty() else ""))
 		return
 	if packet == "2":
 		peer.send_text("3")
 		return
 	if packet.begins_with("40"):
 		is_socket_connected = true
+		reconnect_attempts = 0
+		reconnect_elapsed = 0.0
 		connected.emit()
 		return
 	if packet.begins_with("43"):
@@ -76,6 +95,9 @@ func emit_with_ack(event_name: String, payload: Variant) -> int:
 	return request_id
 
 func close_connection() -> void:
+	manual_disconnect = true
+	last_server_url = ""
+	access_token = ""
 	if peer.get_ready_state() != WebSocketPeer.STATE_CLOSED:
 		peer.close()
 	is_socket_connected = false
