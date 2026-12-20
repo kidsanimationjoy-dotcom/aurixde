@@ -84,6 +84,26 @@ Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX on
 - Players below Architect can enter practice challenges and events designed for their current rank, so the wider game remains accessible.
 - Organizers cannot change a tournament's published minimum rank after registration opens.
 
+## H-Coins match and tournament reward schedule
+
+The server reward calculator uses these Spark-rank base rewards. Completed matches only earn match rewards; an incomplete match earns zero.
+
+| Mode | Win | Loss |
+|---|---:|---:|
+| 1v1 | 30 | 12 |
+| 2v2 | 40 | 16 |
+| 4v4 | 50 | 20 |
+| Team Duel | 60 | 25 |
+| Solo Match | 50 | 20 |
+
+Battle Royale rewards are based on final placement: 1st 150; 2nd 100; 3rd 80; 4th–5th 60; 6th–10th 40; other completed placements 20. Invalid placements and unfinished matches earn zero.
+
+Tournament base rewards: champion 1,000; runner-up 600; third 400; top 8 200; qualified 75; other completed participants 30. Tournament administrators publish a fixed reward budget and individual results must stay within it.
+
+AURIX rank multipliers apply to calculated match/tournament rewards: Spark 1.00×, Builder 1.05×, Developer 1.10×, Architect 1.15×, Innovator 1.20×, Heroic 1.25×, Elite Heroic 1.30×, Legendary 1.35×, Supreme Legendary 1.40×. Rewards are rounded down to whole H-Coins. These are modest progression bonuses, not combat-stat advantages.
+
+The reward engine and idempotent ledger-credit method are implemented and unit-tested. The current live room-finish path maps its existing solo/duo/squad room variants to Battle Royale placement rewards at Spark multiplier. The 1v1, 2v2, 4v4 and Team Duel calculators are ready, but those distinct room types are not yet exposed by the current room-creation protocol. Tournament results continue to use the event's server-published reward amounts within its declared budget; duplicate ledger credits are rejected in-process.
+
 ## Global Website Innovation Championship
 
 This is a flagship creator-tournament format. It is a website-building competition inside HACKATHON, using the single AURIX chat.
