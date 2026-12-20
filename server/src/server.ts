@@ -717,7 +717,7 @@ io.on("connection", async socket => {
 
   socket.on("matchmaking:cancel", async (ack?: (value: unknown) => void) => {
     if (globalMatchmaking) {
-      const result = await globalMatchmaking.cancel(playerId).catch(() => ({ removed: false }));
+      const result = await globalMatchmaking.cancel(playerId).catch((): { removed: boolean; ticket?: GlobalMatchTicket } => ({ removed: false }));
       if (result.ticket) notifyGlobalTicketCancelled(result.ticket);
       else if (result.removed) socket.emit("matchmaking:cancelled", { ok: true });
       ack?.({ ok: result.removed });
