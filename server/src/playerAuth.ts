@@ -335,6 +335,39 @@ export class PlayerAuthService {
     return { ok: true as const, roomCode: result.rows[0].roomCode as string | null };
   }
 
+  async creditReward(playerId: string, eventId: string, amount: number, reason: "tournament-reward") {
+    if (!eventId || eventId.length > 128 || !Number.isSafeInteger(amount) || amount < 0) throw new Error("Invalid competitive reward");
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const player = await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [playerId]);
+      if (!player.rowCount) { await client.query("ROLLBACK"); return null; }
+      let credited = false;
+      if (amount > 0) {
+        const inserted = await client.query(
+          "INSERT INTO hcoin_transactions (player_id, amount, reason, event_id) VALUES ($1, $2, $3, $4) ON CONFLICT (player_id, reason, event_id) WHERE event_id IS NOT NULL DO NOTHING RETURNING id",
+          [playerId, amount, reason, eventId]
+        );
+        credited = Boolean(inserted.rowCount);
+        if (credited) await client.query("UPDATE players SET h_coins = h_coins + $2, updated_at = NOW() WHERE id = $1", [playerId, amount]);
+      }
+      const profile = await client.query(
+        "SELECT id, display_name AS \"displayName\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\", EXTRACT(EPOCH FROM created_at) * 1000 AS \"createdAt\", EXTRACT(EPOCH FROM updated_at) * 1000 AS \"updatedAt\" FROM players WHERE id = $1",
+        [playerId]
+      );
+      await client.query("COMMIT");
+      const row = profile.rows[0];
+      return { credited, profile: {
+        ...row, xp: Number(row.xp), rankPoints: Number(row.rankPoints), hCoins: Number(row.hCoins),
+        matchesPlayed: Number(row.matchesPlayed), wins: Number(row.wins),
+        createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt)
+      }};
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
   async leaderboard(limit = 100) {
     const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
     const result = await this.pool.query(
