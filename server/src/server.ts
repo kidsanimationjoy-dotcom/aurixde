@@ -15,7 +15,7 @@ const io = new Server(httpServer, {
 });
 
 const rooms = new Map<string, RoomState>();
-const MAX_ROOM_PLAYERS = 8;
+const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
 const REPAIR_COOLDOWN_MS = 15000;
 const REPAIR_AMOUNT = 20;
@@ -25,6 +25,8 @@ const activeAiTasks = new Map<string, { kind: "evolving" | "repairing"; startedA
 const lastEvolveAt = new Map<string, number>();
 const lastAiRepairAt = new Map<string, number>();
 const evolutionLevels = new Map<string, number>();
+const matchIntervals = new Map<string, ReturnType<typeof setInterval>>();
+const MOVE_SPEED_LIMIT = 10.0;
 
 const roomCode = () => {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -148,6 +150,23 @@ io.on("connection", (socket) => {
     }, 3000);
   });
 
+  socket.on("player:move", (input: { x?: number; z?: number }) => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    const player = room && playerFor(room, socket.id);
+    if (!room || room.status !== "active" || !player || player.health <= 0) return;
+    const x = Number(input?.x);
+    const z = Number(input?.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 140 || Math.abs(z) > 140) return;
+    const now = Date.now();
+    const elapsed = Math.max(0.05, Math.min(1.0, (now - player.lastMoveAt) / 1000));
+    const distance = Math.hypot(x - player.positionX, z - player.positionZ);
+    if (distance > MOVE_SPEED_LIMIT * elapsed + 2.5) return sendError(socket, "Movement update rejected by server speed validation.");
+    player.positionX = x;
+    player.positionZ = z;
+    player.lastMoveAt = now;
+    socket.to(room.code).emit("player:moved", { playerId: player.id, x, z, squad: player.squad });
+  });
+
   socket.on("combat:attack", (targetId: string) => {
     const room = [...rooms.values()].find(r => r.players.has(socket.id));
     const attacker = room && playerFor(room, socket.id);
@@ -231,7 +250,7 @@ io.on("connection", (socket) => {
     const room = [...rooms.values()].find(r => r.players.has(socket.id));
     if (!room) return;
     room.players.delete(socket.id);
-    if (room.players.size === 0) rooms.delete(room.code);
+    if (room.players.size === 0) {\n      const interval = matchIntervals.get(room.code);\n      if (interval) clearInterval(interval);\n      matchIntervals.delete(room.code);\n      rooms.delete(room.code);\n    }
     else {
       if (room.hostId === socket.id) room.hostId = room.players.keys().next().value as string;
       emitRoom(room);
