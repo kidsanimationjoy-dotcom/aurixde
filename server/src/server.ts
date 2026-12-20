@@ -51,13 +51,13 @@ function loadRegionEndpoints(): RegionEndpoint[] {
     const url = rawUrl.endsWith("/") ? rawUrl.slice(0, -1) : rawUrl;
     const instanceId = String(item.instanceId ?? "").trim();
     if (!/^[a-z0-9-]{2,48}$/.test(region) || !(url.startsWith("https://") || url.startsWith("http://")) || !instanceId || instanceId.length > 100) continue;
-    if (!endpoints.some(endpoint => endpoint.region === region && endpoint.instanceId === instanceId)) {
+    if (!endpoints.some(endpoint => endpoint.region === region)) {
       endpoints.push({ region, url, instanceId });
     }
   }
   const rawPublicUrl = (process.env.PUBLIC_SERVER_URL ?? "").trim();
   const publicUrl = rawPublicUrl.endsWith("/") ? rawPublicUrl.slice(0, -1) : rawPublicUrl;
-  if (publicUrl && !endpoints.some(endpoint => endpoint.region === serverRegion && endpoint.instanceId === serverInstanceId)) {
+  if ((publicUrl.startsWith("https://") || publicUrl.startsWith("http://")) && !endpoints.some(endpoint => endpoint.region === serverRegion)) {
     endpoints.push({ region: serverRegion, url: publicUrl, instanceId: serverInstanceId });
   }
   return endpoints;
