@@ -380,17 +380,26 @@ app.post("/tournaments", (req, res) => {
   if (!tournament) return res.status(400).json({ error: "Provide a title, brief and supported mode" });
   return res.status(201).json(tournaments.get(tournament.id));
 });
-app.post("/tournaments/:id/results", (req, res) => {
+app.post("/tournaments/:id/results", async (req, res) => {
   if (!process.env.TOURNAMENT_ADMIN_KEY) return res.status(503).json({ error: "Tournament administration is not configured" });
   if (!isTournamentAdmin(req)) return res.status(401).json({ error: "Admin authorization required" });
   const results = Array.isArray(req.body?.results) ? req.body.results as TournamentResult[] : [];
   const published = tournaments.publishResults(req.params.id, results);
   if (!published.ok) return res.status(400).json({ error: published.error });
   for (const result of published.results) {
-    const reward = progression.creditCompetitiveReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
-    if (reward?.credited) io.to(result.participantId).emit("profile:update", reward.profile);
+    const persistentId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(result.participantId);
+    if (authService && persistentId) {
+      const reward = await authService.creditReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
+      if (reward) {
+        progression.restoreProfile(reward.profile);
+        if (reward.credited) io.to(result.participantId).emit("profile:update", reward.profile);
+      }
+    } else {
+      const reward = progression.creditCompetitiveReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
+      if (reward?.credited) io.to(result.participantId).emit("profile:update", reward.profile);
+    }
   }
-  io.emit("leaderboard:update", progression.leaderboard(20));
+  io.emit("leaderboard:update", authService ? await authService.leaderboard(20) : progression.leaderboard(20));
   io.emit("tournament:results", { tournamentId: req.params.id, results: published.results });
   return res.json(published);
 });
