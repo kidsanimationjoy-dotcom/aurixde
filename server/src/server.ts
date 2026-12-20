@@ -8,6 +8,7 @@ import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway } from "./aiGateway.js";
 import { ProgressionService } from "./progression.js";
 import { calculateMatchReward } from "./hCoinRewards.js";
+import { PlayerAuthService, AuthError } from "./playerAuth.js";
 
 const app = express();
 app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
@@ -21,6 +22,16 @@ const io = new Server(httpServer, {
 const rooms = new Map<string, RoomState>();
 const tournaments = new TournamentManager();
 const progression = new ProgressionService();
+const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
+if (process.env.AUTH_REQUIRED === "true" && !authService) throw new Error("AUTH_REQUIRED=true needs DATABASE_URL");
+const connectedPlayers = new Map<string, number>();
+const authAttempts = new Map<string, { count: number; resetAt: number }>();
+function allowAuthAttempt(key: string): boolean {
+  const now = Date.now(), current = authAttempts.get(key);
+  if (!current || current.resetAt <= now) { authAttempts.set(key, { count: 1, resetAt: now + 60_000 }); return true; }
+  if (current.count >= 8) return false;
+  current.count++; return true;
+}
 const localRunnerBaseUrl = process.env.LOCAL_LLM_BASE_URL ?? "http://127.0.0.1:8080/v1";
 const localModel = process.env.LOCAL_LLM_MODEL ?? "Qwen3-4B-Instruct-2507";
 const aiGateway = new AiGateway({
@@ -180,7 +191,38 @@ function finishRoom(room: RoomState, reason: string): void {
   emitRoom(room);
 }
 
-app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size }));
+app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size, persistence: authService ? "postgres-configured" : "guest-memory-mode", authenticationRequired: process.env.AUTH_REQUIRED === "true" }));
+app.post("/auth/register", async (req, res) => {
+  if (!authService) return res.status(503).json({ error: "Persistent accounts are not configured" });
+  if (!allowAuthAttempt(req.ip || "unknown")) return res.status(429).json({ error: "Too many account attempts. Try again shortly." });
+  try { return res.status(201).json(await authService.register(req.body?.username, req.body?.password, req.body?.displayName)); }
+  catch (error) {
+    if (error instanceof AuthError) return res.status(error.code === "USERNAME_TAKEN" ? 409 : 400).json({ error: error.code });
+    return res.status(500).json({ error: "Account creation failed" });
+  }
+});
+app.post("/auth/login", async (req, res) => {
+  if (!authService) return res.status(503).json({ error: "Persistent accounts are not configured" });
+  if (!allowAuthAttempt(req.ip || "unknown")) return res.status(429).json({ error: "Too many account attempts. Try again shortly." });
+  try { return res.json(await authService.login(req.body?.username, req.body?.password)); }
+  catch (error) {
+    if (error instanceof AuthError) return res.status(401).json({ error: "INVALID_CREDENTIALS_OR_INPUT" });
+    return res.status(500).json({ error: "Login failed" });
+  }
+});
+app.post("/auth/logout", async (req, res) => {
+  if (!authService) return res.status(204).end();
+  const header = req.header("authorization") ?? "";
+  await authService.revoke(header.startsWith("Bearer ") ? header.slice(7) : "");
+  return res.status(204).end();
+});
+app.get("/auth/me", async (req, res) => {
+  if (!authService) return res.status(503).json({ error: "Persistent accounts are not configured" });
+  const header = req.header("authorization") ?? "";
+  const player = await authService.authenticate(header.startsWith("Bearer ") ? header.slice(7) : "");
+  if (!player) return res.status(401).json({ error: "Authentication required" });
+  return res.json({ player });
+});
 app.get("/ai/status", async (_req, res) => {
   let local = { reachable: false, models: [] as string[] };
   try {
@@ -233,33 +275,54 @@ app.get("/rooms/:code", (req, res) => {
   return res.json(publicRoom(room));
 });
 
+io.use(async (socket, next) => {
+  try {
+    const accessToken = socket.handshake.auth?.accessToken;
+    if (authService && typeof accessToken === "string") {
+      const player = await authService.authenticate(accessToken);
+      if (!player) return next(new Error("Invalid or expired session"));
+      socket.data.playerId = player.id;
+      socket.data.displayName = player.displayName;
+      return next();
+    }
+    if (process.env.AUTH_REQUIRED === "true") return next(new Error("Authentication required"));
+    socket.data.playerId = socket.id;
+    socket.data.displayName = "Guest";
+    return next();
+  } catch { return next(new Error("Authentication service unavailable")); }
+});
+
 io.on("connection", socket => {
-  const sessionProfile = progression.getOrCreate(socket.id, "Player");
-  socket.emit("session:welcome", { playerId: socket.id, profile: sessionProfile });
+  const playerId = String(socket.data.playerId ?? playerId);
+  const displayName = String(socket.data.displayName ?? "Player");
+  connectedPlayers.set(playerId, (connectedPlayers.get(playerId) ?? 0) + 1);
+  socket.join(playerId);
+  const sessionProfile = progression.getOrCreate(playerId, displayName);
+  socket.emit("session:welcome", { playerId, profile: sessionProfile, authenticated: Boolean(authService && playerId !== playerId) });
 
   socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "auto" | "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
-    const result = await aiGateway.chat(socket.id, payload?.messages, Date.now(), payload?.specialist ?? "auto");
+    const result = await aiGateway.chat(playerId, payload?.messages, Date.now(), payload?.specialist ?? "auto");
     ack?.(result);
   });
 
   socket.on("tournament:join", (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
     const displayName = payload?.displayName ?? "Player";
-    progression.getOrCreate(socket.id, displayName);
-    const result = tournaments.join(String(payload?.tournamentId ?? ""), socket.id, displayName, payload?.teamId ?? null);
+    progression.getOrCreate(playerId, displayName);
+    const result = tournaments.join(String(payload?.tournamentId ?? ""), playerId, displayName, payload?.teamId ?? null);
     ack?.(result);
   });
 
   socket.on("tournament:submit", (payload: { tournamentId?: string; content?: unknown }, ack?: (value: unknown) => void) => {
-    const result = tournaments.submit(String(payload?.tournamentId ?? ""), socket.id, payload?.content);
+    const result = tournaments.submit(String(payload?.tournamentId ?? ""), playerId, payload?.content);
     ack?.(result);
   });
 
   socket.on("room:create", (payload: { displayName?: string; gameMode?: string; maxPlayers?: number }, ack?: (value: unknown) => void) => {
     const gameMode = payload?.gameMode === "solo" || payload?.gameMode === "duo" ? payload.gameMode : "squad";
     const maxPlayers = Number.isInteger(payload?.maxPlayers) ? Number(payload?.maxPlayers) : MAX_ROOM_PLAYERS;
-    const room = createRoom(socket.id, payload?.displayName ?? "Host", gameMode, maxPlayers);
+    const room = createRoom(playerId, payload?.displayName ?? "Host", gameMode, maxPlayers);
     socket.join(room.code);
-    io.to(socket.id).emit("profile:update", progression.getProfile(socket.id));
+    io.to(playerId).emit("profile:update", progression.getProfile(playerId));
     emitRoom(room);
     ack?.({ ok: true, room: publicRoom(room) });
   });
@@ -270,25 +333,25 @@ io.on("connection", socket => {
     if (!room) return ack?.({ ok: false, error: "Room not found" });
     if (room.status !== "lobby") return ack?.({ ok: false, error: "This match has already started" });
     if (room.players.size >= room.maxPlayers) return ack?.({ ok: false, error: "Room is full" });
-    room.players.set(socket.id, newPlayer(socket.id, payload?.displayName ?? "Player"));
+    room.players.set(playerId, newPlayer(playerId, payload?.displayName ?? "Player"));
     socket.join(code);
-    io.to(socket.id).emit("profile:update", progression.getProfile(socket.id));
+    io.to(playerId).emit("profile:update", progression.getProfile(playerId));
     emitRoom(room);
     ack?.({ ok: true, room: publicRoom(room) });
   });
 
   socket.on("player:ready", (ready: boolean) => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "lobby") return;
-    const player = playerFor(room, socket.id);
+    const player = playerFor(room, playerId);
     if (!player) return;
     player.ready = Boolean(ready);
     emitRoom(room);
   });
 
   socket.on("fighter:update", (input: unknown) => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    const player = room && playerFor(room, socket.id);
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    const player = room && playerFor(room, playerId);
     if (!room || !player || room.status !== "lobby") return sendError(socket, "Fighters can only be edited in the lobby.");
     player.fighter = validateFighter(input);
     player.ready = false;
@@ -296,15 +359,15 @@ io.on("connection", socket => {
   });
 
   socket.on("arena:update", (input: unknown) => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    if (!room || room.hostId !== socket.id || room.status !== "lobby") return sendError(socket, "Only the host can edit the arena before a match.");
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.hostId !== playerId || room.status !== "lobby") return sendError(socket, "Only the host can edit the arena before a match.");
     room.arena = validateArena(input);
     emitRoom(room);
   });
 
   socket.on("room:settings", (input: { maxPlayers?: number; durationSeconds?: number; gameMode?: string }) => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    if (!room || room.hostId !== socket.id || room.status !== "lobby") return sendError(socket, "Only the host can change lobby settings.");
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.hostId !== playerId || room.status !== "lobby") return sendError(socket, "Only the host can change lobby settings.");
     if (Number.isInteger(input?.maxPlayers)) room.maxPlayers = Math.max(2, Math.min(MAX_ROOM_PLAYERS, input.maxPlayers!));
     if (Number.isInteger(input?.durationSeconds)) room.durationSeconds = Math.max(60, Math.min(1800, input.durationSeconds!));
     if (input?.gameMode === "solo" || input?.gameMode === "duo" || input?.gameMode === "squad") room.gameMode = input.gameMode;
@@ -312,8 +375,8 @@ io.on("connection", socket => {
   });
 
   socket.on("match:start", () => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    if (!room || room.hostId !== socket.id || room.status !== "lobby") return sendError(socket, "Only the host can start this lobby.");
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.hostId !== playerId || room.status !== "lobby") return sendError(socket, "Only the host can start this lobby.");
     if (room.players.size < 2) return sendError(socket, "At least two players are required.");
     if ([...room.players.values()].some(player => !player.ready && player.id !== room.hostId)) {
       return sendError(socket, "Every joining player must be ready.");
@@ -384,8 +447,8 @@ io.on("connection", socket => {
   });
 
   socket.on("player:move", (input: { x?: number; z?: number }) => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    const player = room && playerFor(room, socket.id);
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    const player = room && playerFor(room, playerId);
     if (!room || room.status !== "active" || !player || player.health <= 0) return;
     const x = Number(input?.x);
     const z = Number(input?.z);
@@ -401,8 +464,8 @@ io.on("connection", socket => {
   });
 
   socket.on("combat:attack", (targetId: string) => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    const attacker = room && playerFor(room, socket.id);
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    const attacker = room && playerFor(room, playerId);
     const target = room && playerFor(room, String(targetId));
     if (!room || room.status !== "active" || !attacker || !target || target.id === attacker.id || target.health <= 0) return;
     if (attacker.squad === target.squad) return sendError(socket, "Friendly fire is disabled.");
@@ -427,20 +490,20 @@ io.on("connection", socket => {
   });
 
   socket.on("ai:task:start", (payload: { kind?: string }) => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    const player = room && playerFor(room, socket.id);
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    const player = room && playerFor(room, playerId);
     if (!room || room.status !== "active" || !player) return sendError(socket, "AI tasks are available during an active match only.");
     if (player.health <= 0) return sendError(socket, "A defeated player cannot start an AI task.");
-    if (activeAiTasks.has(socket.id)) return sendError(socket, "Your AI is already working on a task.");
+    if (activeAiTasks.has(playerId)) return sendError(socket, "Your AI is already working on a task.");
     const kind = payload?.kind;
     if (kind !== "evolving" && kind !== "repairing") return sendError(socket, "Choose Evolving or Repairing.");
     const now = Date.now();
-    const lastStarted = kind === "evolving" ? (lastEvolveAt.get(socket.id) ?? 0) : (lastAiRepairAt.get(socket.id) ?? 0);
+    const lastStarted = kind === "evolving" ? (lastEvolveAt.get(playerId) ?? 0) : (lastAiRepairAt.get(playerId) ?? 0);
     const cooldown = kind === "evolving" ? EVOLVE_COOLDOWN_MS : AI_REPAIR_COOLDOWN_MS;
     if (now - lastStarted < cooldown) return sendError(socket, "That AI task is cooling down.");
     if (kind === "repairing" && player.health >= 100) return sendError(socket, "Your character does not need repairing.");
-    if (kind === "evolving") lastEvolveAt.set(socket.id, now);
-    else lastAiRepairAt.set(socket.id, now);
+    if (kind === "evolving") lastEvolveAt.set(playerId, now);
+    else lastAiRepairAt.set(playerId, now);
 
     const durationMs = kind === "evolving" ? 8000 : 6000;
     const task = {
@@ -456,26 +519,26 @@ io.on("connection", socket => {
     };
     clearInterval(task.timer);
     task.timer = setInterval(() => {
-      if (!activeAiTasks.has(socket.id) || room.status !== "active") {
+      if (!activeAiTasks.has(playerId) || room.status !== "active") {
         clearInterval(task.timer);
-        activeAiTasks.delete(socket.id);
+        activeAiTasks.delete(playerId);
         return;
       }
       const progress = Math.min(100, Math.floor(((Date.now() - task.startedAt) / task.durationMs) * 100));
       io.to(room.code).emit("ai:task:progress", {
-        playerId: socket.id,
+        playerId: playerId,
         kind,
         progress,
         gameplayPaused: false
       });
       if (progress < 100) return;
       clearInterval(task.timer);
-      activeAiTasks.delete(socket.id);
+      activeAiTasks.delete(playerId);
       if (kind === "repairing") {
         const restored = Math.min(REPAIR_AMOUNT, 100 - player.health);
         player.health = Math.min(100, player.health + restored);
         io.to(room.code).emit("ai:task:completed", {
-          playerId: socket.id,
+          playerId: playerId,
           kind,
           restoredHealth: restored,
           health: player.health,
@@ -483,10 +546,10 @@ io.on("connection", socket => {
         });
         emitRoom(room);
       } else {
-        const level = (evolutionLevels.get(socket.id) ?? 0) + 1;
-        evolutionLevels.set(socket.id, level);
+        const level = (evolutionLevels.get(playerId) ?? 0) + 1;
+        evolutionLevels.set(playerId, level);
         io.to(room.code).emit("ai:task:completed", {
-          playerId: socket.id,
+          playerId: playerId,
           kind,
           evolutionLevel: level,
           effect: "approved-cosmetic-or-preview-only",
@@ -494,9 +557,9 @@ io.on("connection", socket => {
         });
       }
     }, 500);
-    activeAiTasks.set(socket.id, task);
+    activeAiTasks.set(playerId, task);
     io.to(room.code).emit("ai:task:started", {
-      playerId: socket.id,
+      playerId: playerId,
       kind,
       durationMs,
       gameplayPaused: false
@@ -504,8 +567,8 @@ io.on("connection", socket => {
   });
 
   socket.on("combat:repair", () => {
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
-    const player = room && playerFor(room, socket.id);
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    const player = room && playerFor(room, playerId);
     if (!room || room.status !== "active" || !player) return;
     const now = Date.now();
     if (now - player.lastRepairAt < REPAIR_COOLDOWN_MS) return sendError(socket, "Repair ability is cooling down.");
@@ -521,14 +584,17 @@ io.on("connection", socket => {
   });
 
   socket.on("disconnect", () => {
-    aiGateway.clearPlayer(socket.id);
-    clearPlayerAiTask(socket.id);
-    lastEvolveAt.delete(socket.id);
-    lastAiRepairAt.delete(socket.id);
-    evolutionLevels.delete(socket.id);
-    const room = [...rooms.values()].find(candidate => candidate.players.has(socket.id));
+    const remaining = Math.max(0, (connectedPlayers.get(playerId) ?? 1) - 1);
+    if (remaining > 0) { connectedPlayers.set(playerId, remaining); return; }
+    connectedPlayers.delete(playerId);
+    aiGateway.clearPlayer(playerId);
+    clearPlayerAiTask(playerId);
+    lastEvolveAt.delete(playerId);
+    lastAiRepairAt.delete(playerId);
+    evolutionLevels.delete(playerId);
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room) return;
-    room.players.delete(socket.id);
+    room.players.delete(playerId);
     if (room.players.size === 0) {
       const ticker = matchIntervals.get(room.code);
       if (ticker) clearInterval(ticker);
@@ -539,7 +605,7 @@ io.on("connection", socket => {
       rooms.delete(room.code);
       return;
     }
-    if (room.hostId === socket.id) room.hostId = room.players.keys().next().value as string;
+    if (room.hostId === playerId) room.hostId = room.players.keys().next().value as string;
     emitRoom(room);
     if (room.status === "active") {
       const aliveSquads = new Set([...room.players.values()].filter(p => p.health > 0).map(p => p.squad));
