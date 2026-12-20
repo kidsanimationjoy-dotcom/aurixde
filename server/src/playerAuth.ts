@@ -234,11 +234,6 @@ export class PlayerAuthService {
       if (!request.rows[0]) { await client.query("ROLLBACK"); return { ok: false as const, error: "REQUEST_NOT_FOUND" }; }
       const { sender_id: senderId, receiver_id: receiverId } = request.rows[0];
       if (decision === "accept") {
-        const friendship = await client.query(
-          "SELECT 1 FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid) FOR UPDATE",
-          [invite.rows[0].sender_id, playerId]
-        );
-        if (!friendship.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
         const blocked = await client.query(
           "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
           [senderId, receiverId]
@@ -354,6 +349,11 @@ export class PlayerAuthService {
       );
       if (!invite.rows[0]) { await client.query("ROLLBACK"); return { ok: false as const, error: "INVITE_NOT_FOUND_OR_EXPIRED" }; }
       if (decision === "accept") {
+        const friendship = await client.query(
+          "SELECT 1 FROM friendships WHERE player_low_id = LEAST($1::uuid, $2::uuid) AND player_high_id = GREATEST($1::uuid, $2::uuid) FOR UPDATE",
+          [invite.rows[0].sender_id, playerId]
+        );
+        if (!friendship.rowCount) { await client.query("ROLLBACK"); return { ok: false as const, error: "UNAVAILABLE" }; }
         const blocked = await client.query(
           "SELECT 1 FROM player_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
           [invite.rows[0].sender_id, playerId]
