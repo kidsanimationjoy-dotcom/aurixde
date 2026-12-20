@@ -11,6 +11,25 @@ npm run dev
 
 Default port: 3001. Health endpoint: `GET /health`.
 
+## Docker deployment starter
+
+The repository includes a Dockerfile and Compose setup for one regional game server plus PostgreSQL.
+
+1. Copy `.env.docker.example` to `.env` and replace every placeholder. Use a long random PostgreSQL password and a separate tournament admin secret.
+2. Set `PUBLIC_SERVER_URL` to the public HTTPS URL that points to this exact regional server instance.
+3. Set `ALLOWED_ORIGIN` to the exact game client origin(s).
+4. Put an HTTPS reverse proxy/load balancer in front of port 3001 and configure DNS/TLS. Do not expose PostgreSQL publicly.
+5. From the `server` directory, run:
+
+```bash
+docker compose up --build -d
+docker compose logs -f game-server
+```
+
+The container applies the numbered migrations before starting the server. PostgreSQL data is stored in the `hackathon-postgres` Docker volume; configure scheduled backups before real player data is used. For multiple regions, deploy a separate server instance per region, use the same secured PostgreSQL database, and set a distinct `SERVER_REGION` and `PUBLIC_SERVER_URL` for each instance. This setup does not yet provide a distributed matchmaking queue or shared live room state across instances.
+
+AI chat is disabled by default. If enabling llama.cpp from inside Docker, the local runner URL must point to a reachable host service (not the container's own `127.0.0.1`).
+
 ## Persistent player accounts
 
 Use PostgreSQL 13+ for durable accounts and social features.
