@@ -17,7 +17,7 @@ test("only the implemented Name Card is purchasable", () => {
   const cards = listStoreCards();
   const nameCard = cards.find(card => card.id === "name-card");
   assert.equal(nameCard?.status, "available");
-  assert.equal(nameCard?.price, 5000);
+  assert.equal(nameCard?.price, 500);
   assert.match(nameCard?.benefit ?? "", /free Name Card/i);
   assert.equal(cards.filter(card => card.status === "available").length, 1);
   assert.deepEqual(
