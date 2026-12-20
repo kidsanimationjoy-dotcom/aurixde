@@ -26,6 +26,8 @@ func connect_to_server(base_url: String, token: String = "") -> Error:
 		return ERR_INVALID_PARAMETER
 	if url.ends_with("/"):
 		url = url.trim_suffix("/")
+	if peer.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+		peer.close()
 	last_server_url = url
 	access_token = token
 	manual_disconnect = false
