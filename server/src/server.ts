@@ -285,7 +285,20 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
   emitRoom(room);
 }
 
-app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size, persistence: authService ? "postgres-configured" : "guest-memory-mode", authenticationRequired: process.env.AUTH_REQUIRED === "true" }));
+app.get("/health", (_req, res) => res.json({
+  ok: true,
+  service: "hackathon-realtime",
+  rooms: rooms.size,
+  region: serverRegion,
+  instanceId: serverInstanceId,
+  persistence: authService ? "postgres-configured" : "guest-memory-mode",
+  redisAdapter: Boolean(redisPubClient?.isOpen && redisSubClient?.isOpen),
+  authenticationRequired: process.env.AUTH_REQUIRED === "true"
+}));
+app.get("/regions", (_req, res) => res.json({
+  currentRegion: serverRegion,
+  regions: regionEndpoints.map(endpoint => ({ region: endpoint.region, url: endpoint.url, instanceId: endpoint.instanceId }))
+}));
 app.post("/auth/register", async (req, res) => {
   if (!authService) return res.status(503).json({ error: "Persistent accounts are not configured" });
   if (!allowAuthAttempt(req.ip || "unknown")) return res.status(429).json({ error: "Too many account attempts. Try again shortly." });
