@@ -19,6 +19,12 @@ const MAX_ROOM_PLAYERS = 8;
 const ATTACK_COOLDOWN_MS = 900;
 const REPAIR_COOLDOWN_MS = 15000;
 const REPAIR_AMOUNT = 20;
+const EVOLVE_COOLDOWN_MS = 30000;
+const AI_REPAIR_COOLDOWN_MS = 20000;
+const activeAiTasks = new Map<string, { kind: "evolving" | "repairing"; startedAt: number; durationMs: number; timer: ReturnType<typeof setInterval> }>();
+const lastEvolveAt = new Map<string, number>();
+const lastAiRepairAt = new Map<string, number>();
+const evolutionLevels = new Map<string, number>();
 
 const roomCode = () => {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -157,6 +163,55 @@ io.on("connection", (socket) => {
     emitRoom(room);
     const alive = [...room.players.values()].filter(p => p.health > 0);
     if (alive.length <= 1) finishRoom(room, "last-player-standing");
+  });
+
+  // AI tasks are asynchronous: gameplay never pauses while the player is Evolving or Repairing.
+  socket.on("ai:task:start", (payload: { kind?: string }) => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    const player = room && playerFor(room, socket.id);
+    if (!room || room.status !== "active" || !player) return sendError(socket, "AI tasks are available during an active match only.");
+    if (player.health <= 0) return sendError(socket, "A defeated player cannot start an AI task.");
+    if (activeAiTasks.has(socket.id)) return sendError(socket, "Your AI is already working on a task.");
+    const kind = payload?.kind;
+    if (kind !== "evolving" && kind !== "repairing") return sendError(socket, "Choose Evolving or Repairing.");
+    const now = Date.now();
+    const lastStarted = kind === "evolving" ? (lastEvolveAt.get(socket.id) ?? 0) : (lastAiRepairAt.get(socket.id) ?? 0);
+    const cooldown = kind === "evolving" ? EVOLVE_COOLDOWN_MS : AI_REPAIR_COOLDOWN_MS;
+    if (now - lastStarted < cooldown) return sendError(socket, "That AI task is cooling down.");
+    if (kind === "repairing" && player.health >= 100) return sendError(socket, "Your character does not need repairing.");
+    if (kind === "evolving") lastEvolveAt.set(socket.id, now);
+    else lastAiRepairAt.set(socket.id, now);
+
+    const durationMs = kind === "evolving" ? 8000 : 6000;
+    const task = { kind, startedAt: now, durationMs, timer: setInterval(() => {}, 1000) } as {
+      kind: "evolving" | "repairing"; startedAt: number; durationMs: number; timer: ReturnType<typeof setInterval>
+    };
+    clearInterval(task.timer);
+    task.timer = setInterval(() => {
+      const current = activeAiTasks.get(socket.id);
+      if (!current || room.status !== "active") {
+        clearInterval(task.timer);
+        activeAiTasks.delete(socket.id);
+        return;
+      }
+      const progress = Math.min(100, Math.floor(((Date.now() - task.startedAt) / task.durationMs) * 100));
+      io.to(room.code).emit("ai:task:progress", { playerId: socket.id, kind, progress, gameplayPaused: false });
+      if (progress < 100) return;
+      clearInterval(task.timer);
+      activeAiTasks.delete(socket.id);
+      if (kind === "repairing") {
+        const restored = Math.min(REPAIR_AMOUNT, 100 - player.health);
+        player.health = Math.min(100, player.health + restored);
+        io.to(room.code).emit("ai:task:completed", { playerId: socket.id, kind, restoredHealth: restored, health: player.health, gameplayPaused: false });
+        emitRoom(room);
+      } else {
+        const level = (evolutionLevels.get(socket.id) ?? 0) + 1;
+        evolutionLevels.set(socket.id, level);
+        io.to(room.code).emit("ai:task:completed", { playerId: socket.id, kind, evolutionLevel: level, effect: "approved-cosmetic-or-preview-only", gameplayPaused: false });
+      }
+    }, 500);
+    activeAiTasks.set(socket.id, task);
+    io.to(room.code).emit("ai:task:started", { playerId: socket.id, kind, durationMs, gameplayPaused: false });
   });
 
   socket.on("combat:repair", () => {
