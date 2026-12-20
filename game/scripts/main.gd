@@ -193,14 +193,31 @@ func _build_hud() -> void:
 	chat_output.text = "Type what you want to create or code. Hide this chat while playing; your match keeps running."
 	chat_output.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chat_column.add_child(chat_output)
-	var prompt := TextEdit.new()
-	prompt.placeholder_text = "Create a neon shield ability..."
+	prompt_editor = TextEdit.new()
+	prompt_editor.placeholder_text = "Describe an original character, arena or ability..."
 	prompt_editor.custom_minimum_size = Vector2(300, 110)
 	chat_column.add_child(prompt_editor)
+	var code_toggle := Button.new()
+	code_toggle.text = "OPEN CODE EDITOR"
+	chat_column.add_child(code_toggle)
+	code_editor = CodeEdit.new()
+	code_editor.custom_minimum_size = Vector2(300, 110)
+	code_editor.gutters_draw_line_numbers = true
+	code_editor.auto_indent_enabled = true
+	code_editor.indent_size = 4
+	code_editor.visible = false
+	code_editor.placeholder_text = "# Code preview lives inside the same AI chat."
+	chat_column.add_child(code_editor)
 	var send := Button.new()
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
 	chat_column.add_child(send)
+	code_toggle.pressed.connect(func():
+		code_editor.visible = not code_editor.visible
+		prompt_editor.visible = not code_editor.visible
+		code_toggle.text = "BACK TO CHAT" if code_editor.visible else "OPEN CODE EDITOR"
+		send.text = "SEND CODE FOR REVIEW" if code_editor.visible else "SEND PROMPT"
+	)
 	var chat_visible := true
 	chat_button.pressed.connect(func():
 		chat_visible = not chat_visible
@@ -607,11 +624,13 @@ func _send_ai_prompt() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
 		chat_output.text = "Connect to the HACKATHON server before sending a prompt."
 		return
-	var prompt_text := prompt_editor.text.strip_edges()
+	var is_code_view := code_editor and code_editor.visible
+	var prompt_text := code_editor.text.strip_edges() if is_code_view else prompt_editor.text.strip_edges()
 	if prompt_text.is_empty():
 		chat_output.text = "Type a creation request first."
 		return
-	chat_history.append({"role": "user", "content": prompt_text})
+	var message_text := "Review this GDScript preview and suggest safe improvements:\n" + prompt_text if is_code_view else prompt_text
+	chat_history.append({"role": "user", "content": message_text})
 	while chat_history.size() > 12:
 		chat_history.pop_front()
 	var request_id: int = network_bridge.call("emit_with_ack", "ai:chat", {"messages": chat_history})
