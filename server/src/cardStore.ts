@@ -1,6 +1,6 @@
 export type StoreCardStatus = "available" | "coming_soon";
 export type StoreCardCategory =
-  | "gameplay" | "game_modes" | "tournaments" | "identity" | "customization"
+  | "gameplay" | "room_creation" | "tournaments" | "identity" | "customization"
   | "creation" | "worlds" | "social" | "convenience" | "events";
 
 export interface StoreCard {
@@ -35,16 +35,16 @@ const plannedCards: CardSeed[] = [
   ["match-notes-card","Match Notes Card",1200,"gameplay","Keep personal notes for another match."],
   ["highlight-export-card","Highlight Export Card",3200,"gameplay","Unlock an additional highlight export slot."],
 
-  ["football-mode-card","Football Mode Card",18000,"game_modes","Unlock a football room experience.","Heroic"],
-  ["racing-mode-card","Racing Mode Card",20000,"game_modes","Unlock a racing room experience.","Heroic"],
-  ["basketball-mode-card","Basketball Mode Card",18000,"game_modes","Unlock a basketball room experience.","Heroic"],
-  ["volleyball-mode-card","Volleyball Mode Card",16000,"game_modes","Unlock a volleyball room experience.","Heroic"],
-  ["tennis-mode-card","Tennis Mode Card",15000,"game_modes","Unlock a tennis room experience.","Heroic"],
-  ["obstacle-course-mode-card","Obstacle Course Mode Card",14000,"game_modes","Unlock an obstacle-course room experience.","Innovator"],
-  ["parkour-mode-card","Parkour Mode Card",14000,"game_modes","Unlock a parkour room experience.","Innovator"],
-  [" karting-mode-card","Karting Mode Card",17000,"game_modes","Unlock a karting room experience.","Heroic"],
-  ["party-games-mode-card","Party Games Mode Card",12000,"game_modes","Unlock a party-games room playlist.","Innovator"],
-  ["custom-game-mode-card","Custom Game Mode Card",30000,"game_modes","Create a room using an approved custom game template.","Elite Heroic"],
+  ["game-room-vibe-card","Game Room Vibe Card",18000,"room_creation","Unlock AURIX Vibe Coding for one custom HACKATHON room session. It does not create a separate game or change the whole game."],
+  ["advanced-room-vibe-card","Advanced Room Vibe Card",24000,"room_creation","Unlock expanded supported room settings and configuration choices for one custom room session."],
+  ["team-room-vibe-card","Team Room Vibe Card",16000,"room_creation","Unlock supported team-based objectives and team settings inside one custom room session."],
+  ["social-room-vibe-card","Social Room Vibe Card",12000,"room_creation","Unlock supported social, party and cooperative activities inside one custom room session."],
+  ["sports-room-vibe-card","Sports Room Vibe Card",18000,"room_creation","Unlock supported sports-style rules and objectives inside one custom room session."],
+  ["race-room-vibe-card","Race Room Vibe Card",18000,"room_creation","Unlock supported racing-style routes, checkpoints and session rules inside one custom room session."],
+  ["puzzle-room-vibe-card","Puzzle Room Vibe Card",14000,"room_creation","Unlock supported puzzle and logic objectives inside one custom room session."],
+  ["obstacle-room-vibe-card","Obstacle Room Vibe Card",15000,"room_creation","Unlock supported obstacle and movement challenges inside one custom room session."],
+  ["room-theme-expansion-card","Room Theme Expansion Card",9000,"room_creation","Unlock additional approved visual environment themes for one custom room session."],
+  ["room-session-extension-card","Room Session Extension Card",7000,"room_creation","Extend the allowed duration of one custom room session when supported by the room service."],
 
   ["tournament-entry-card","Tournament Entry Card",5000,"tournaments","Redeem one entry into an eligible tournament. Each event displays its entry requirements."],
   ["open-cup-entry-card","Open Cup Entry Card",3500,"tournaments","Enter one eligible open cup."],
