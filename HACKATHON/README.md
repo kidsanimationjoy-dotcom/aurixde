@@ -1,47 +1,52 @@
 # HACKATHON
 
-HACKATHON is an original mobile battle-royale game with one unified, in-game AI coding chat. It takes inspiration from the broad battle-royale format of games such as Free Fire without copying protected characters, maps, assets or branding.
+HACKATHON is an original cross-platform battle-royale game with one unified, in-game AI coding chat. Its broad match format is inspired by the battle-royale genre, while its characters, world, interface and assets will be original.
 
 ## Core experience
-- Battle royale: solo, duo and squad matches, large maps, loot, a shrinking safe zone and last-player/team-standing victory.
-- One AI chat: players type what they want to create or code. The same conversation can generate and revise fighters, abilities, equipment props, environments, arena elements and game logic.
-- Collapsible chat: the AI panel can be minimized to a floating edge tab during gameplay and reopened without leaving the match. AI work runs asynchronously.
-- Evolving: the player asks their AI to improve approved capabilities or creative features. This is called Evolving, never upgrading.
-- Repairing: AI-assisted repair runs in the background while the player continues moving and playing.
-- Tournaments: timed creation challenges, individual/team entries, frozen submissions, judging, rankings, creator credits and a reviewed publishing pipeline.
-- Progression: XP, ranks, tournament history and H-Coins. Purchases must not grant unfair competitive power.
+- Battle royale: solo, duo and squad room modes, large original maps, exploration, pickups, a shrinking safe zone and last-player/team-standing victory.
+- One AI chat: players describe what they want to create or code. The same conversation is used for characters, abilities, equipment props, environments, arenas and game logic. No separate creation studios.
+- Collapsible chat: the panel can be hidden to a floating edge tab and reopened during a match. Background AI jobs do not pause gameplay.
+- Evolving: the player asks their AI to improve approved creative features or capabilities. The product term is Evolving, not upgrading.
+- Repairing: a bounded repair task runs while the player continues playing.
+- Tournaments: timed creator challenges, team/individual entries, frozen submissions, testing, judging, rankings, rewards and creator credits.
+- Progression: XP, ranks, tournament history and H-Coins. Purchases must not grant competitive power.
 
-## Evolving and Repairing rules
-- Neither operation pauses, freezes or exits the match.
-- The client shows task status and progress in the unified AI chat.
-- The authoritative server controls cooldowns, duration, health and approved effects.
-- Evolving outputs are staged and validated; gameplay-affecting changes apply only at safe server-approved checkpoints. Tournament and ranked rules use standardized capability budgets.
-- Repairing restores health through a server-controlled effect, with limits and cooldowns. Players remain able to move and play during the task.
-- Player-generated code is never executed directly in a live match server.
+## Cross-platform client
+- Shared Godot 4 gameplay project: `game/`.
+- Android target: touch controls and mobile-friendly HUD.
+- Windows target: keyboard/mouse controls and resizable desktop UI.
+- Export presets: `game/export_presets.cfg`.
+- GitHub Actions validates the project and attempts Windows and Android exports.
+- The Kotlin Android lobby in `android/` is a temporary shell. The Godot project is the intended shared gameplay runtime.
+
+## Realtime server
+Node.js + TypeScript + Socket.IO in `server/`.
+- Rooms support up to 50 connected players in the prototype, with solo, duo and squad settings.
+- Server owns room membership, readiness, player positions, health, cooldowns, match timer, squad assignment and safe-zone state.
+- Client movement is speed-checked by the server; remote players receive position updates.
+- Evolving and Repairing run asynchronously without pausing the match.
+- Tournaments have create/list/join/submit/judging/result lifecycle APIs. Tournament data is currently in memory.
+
+## AI and generated content
+The unified chat UI is present in the Godot prototype, but a live model provider is not connected yet. The next implementation must use a server-side provider adapter with protected credentials, user authentication, rate limits and usage budgets. Generated code must run only in isolated preview sandboxes, never directly inside a live match server. Competitive content is validated and frozen at match/tournament checkpoints.
 
 ## Tournament flow
-1. Publish a challenge brief, rules, scoring rubric and deadline.
-2. Players create a solution using the one AI chat.
-3. Submission is frozen at the deadline and assigned a version/hash.
-4. Automated tests check functionality, compatibility and rule compliance.
-5. Human/transparent rubric judging evaluates originality, usefulness and execution.
-6. Results publish with score breakdowns, creator credit and appeal/review path.
-7. Winners' creations enter a permission-based review and publishing pipeline.
-
-## Current status
-This repository began as AURIXDE and is being converted to HACKATHON. The Android native lobby and Socket.IO room server are foundations only. A full 3D battle royale, AI provider integration, live chat overlay, tournament service, persistence, authentication and production deployment are not yet complete.
-
-## Architecture
-- Android client: Kotlin; 3D runtime selection/integration is a separate engineering milestone.
-- Realtime service: Node.js + TypeScript + Socket.IO in server/.
-- Match authority: server owns room membership, readiness, health, cooldowns, timer and results.
-- Generated content: constrained declarative specs and isolated preview sandboxes.
-- AI: server-side provider adapters; provider keys never ship in the APK.
-- Scale: regional matchmaking and room-sharded match servers. One million global concurrent users is a future load-tested target, not a current guarantee.
+1. Publish a challenge brief, allowed tools, time limit and scoring rubric.
+2. Players create through the one AI chat.
+3. Entry closes at the deadline; submissions are immutable and hashed.
+4. Automated tests run in isolated sandboxes.
+5. Judges score requirement completion, functionality, originality and presentation.
+6. Publish results, score breakdowns and creator credits.
+7. Winning creations enter a permission-based review and publishing pipeline.
 
 ## Local server
     cd server
     npm install
     npm run dev
 
-The current service is a prototype, not production-hardened. Add authentication, durable persistence, anti-cheat, spatial simulation, reconnect/resume, abuse controls, observability and load tests before public launch.
+Default port: 3001. Health: `GET /health`.
+
+## Current status and production gaps
+This is an active prototype, not a finished commercial game. The Godot scene is a simple procedural training map with basic third-person movement and UI. There is no finished battle royale art/animation, full combat interaction, matchmaking, AI provider connection, account system, durable database, H-Coins ledger, purchase integration, full tournament admin dashboard, or production hosting yet. Server rooms and tournament state are in memory. Authentication, reconnect, anti-cheat, moderation, persistence, load testing and regional scaling are required before public release.
+
+One million global concurrent users is a future scalability target, not a current capacity claim. Matches must be sharded into independent regional rooms.
