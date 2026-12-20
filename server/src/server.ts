@@ -57,7 +57,11 @@ function loadRegionEndpoints(): RegionEndpoint[] {
   }
   const rawPublicUrl = (process.env.PUBLIC_SERVER_URL ?? "").trim();
   const publicUrl = rawPublicUrl.endsWith("/") ? rawPublicUrl.slice(0, -1) : rawPublicUrl;
-  if ((publicUrl.startsWith("https://") || publicUrl.startsWith("http://")) && !endpoints.some(endpoint => endpoint.region === serverRegion)) {
+  const currentEndpoint = endpoints.find(endpoint => endpoint.region === serverRegion);
+  if (currentEndpoint && (currentEndpoint.instanceId !== serverInstanceId || (publicUrl && currentEndpoint.url !== publicUrl))) {
+    throw new Error("REGION_ENDPOINTS_JSON must contain this server's exact SERVER_INSTANCE_ID and PUBLIC_SERVER_URL");
+  }
+  if ((publicUrl.startsWith("https://") || publicUrl.startsWith("http://")) && !currentEndpoint) {
     endpoints.push({ region: serverRegion, url: publicUrl, instanceId: serverInstanceId });
   }
   return endpoints;
