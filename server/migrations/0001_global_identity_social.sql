@@ -1,7 +1,6 @@
 -- HACKATHON global multiplayer identity and social foundation.
--- PostgreSQL 13+. This migration defines durable storage; the current server
--- does not use it until a database adapter and authenticated socket middleware
--- are implemented and configured.
+-- PostgreSQL 13+. The realtime server uses this schema when DATABASE_URL is configured.
+-- Keep all migrations idempotent because the container startup runner reapplies them.
 
 CREATE TABLE IF NOT EXISTS players (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
