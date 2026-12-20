@@ -42,24 +42,38 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(settled.matchesPlayed, duplicate.matchesPlayed);
     assert.equal(settled.hCoins, duplicate.hCoins);
 
+    assert.equal(first.player.nameCardsRemaining, 1);
     const freeNameChange = await service.changeDisplayName(first.player.id, "First Hero");
     assert.equal(freeNameChange.ok, true);
     if (!freeNameChange.ok) throw new Error("Free name-card change failed");
     assert.equal(freeNameChange.nameCardsRemaining, 0);
     assert.equal(freeNameChange.charged, 0);
 
+    const noCard = await service.changeDisplayName(first.player.id, "First Legend");
+    assert.equal(noCard.ok, false);
+    if (noCard.ok) throw new Error("Name change should require a Name Card");
+    assert.equal(noCard.error, "NO_NAME_CARD");
+
     await service.creditReward(first.player.id, "integration-name-funds-" + suffix, 6000, "tournament-reward");
+    const purchasedCard = await service.purchaseNameCard(first.player.id);
+    assert.equal(purchasedCard.ok, true);
+    if (!purchasedCard.ok) throw new Error("Name Card purchase failed");
+    assert.equal(purchasedCard.charged, 5000);
+    assert.equal(purchasedCard.nameCardsRemaining, 1);
+    assert.equal(purchasedCard.hCoins, 1075);
+
     const paidNameChange = await service.changeDisplayName(first.player.id, "First Legend");
     assert.equal(paidNameChange.ok, true);
-    if (!paidNameChange.ok) throw new Error("Paid name-card change failed");
-    assert.equal(paidNameChange.charged, 5000);
+    if (!paidNameChange.ok) throw new Error("Name change using purchased card failed");
+    assert.equal(paidNameChange.charged, 0);
     assert.equal(paidNameChange.hCoins, 1075);
     assert.equal(paidNameChange.displayName, "First Legend");
-    const cannotAffordAnotherCard = await service.changeDisplayName(first.player.id, "Next Legend");
-    assert.equal(cannotAffordAnotherCard.ok, false);
-    if (cannotAffordAnotherCard.ok) throw new Error("Name change should require more Hackacoins");
-    assert.equal(cannotAffordAnotherCard.error, "INSUFFICIENT_HACACOINS");
+    assert.equal(paidNameChange.nameCardsRemaining, 0);
 
+    const cannotAffordAnotherCard = await service.purchaseNameCard(first.player.id);
+    assert.equal(cannotAffordAnotherCard.ok, false);
+    if (cannotAffordAnotherCard.ok) throw new Error("Name Card purchase should require more Hackacoins");
+    assert.equal(cannotAffordAnotherCard.error, "INSUFFICIENT_HACACOINS");
 
     const reward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
     const duplicateReward = await service.creditReward(first.player.id, "integration-tournament-" + suffix, 100, "tournament-reward");
