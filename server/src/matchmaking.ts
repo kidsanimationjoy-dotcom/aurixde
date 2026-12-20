@@ -51,12 +51,9 @@ export class MatchmakingQueue {
     if (!queue || queue.size < target) return null;
     const ordered = [...queue.values()].sort((a, b) => a.enqueuedAt - b.enqueuedAt);
     const anchor = ordered[0];
-    const compatible = ordered.filter(entry => {
-      const waitedSeconds = Math.max(0, (now - entry.enqueuedAt) / 1000);
-      const allowedSpread = Math.min(5000, 800 + waitedSeconds * 80);
-      return Math.abs(entry.skillRating - anchor.skillRating) <= allowedSpread;
-    }).slice(0, target);
-    if (compatible.length < target) return null;
+    const compatible = [anchor, ...ordered.slice(1)
+      .sort((a, b) => Math.abs(a.skillRating - anchor.skillRating) - Math.abs(b.skillRating - anchor.skillRating))
+      .slice(0, target - 1)];
     for (const entry of compatible) {
       queue.delete(entry.playerId);
       this.playerQueues.delete(entry.playerId);
