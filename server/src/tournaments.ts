@@ -122,7 +122,8 @@ export class TournamentManager {
     const serialized = JSON.stringify(content);
     if (!serialized || serialized.length > 12000) return { ok: false as const, error: "Submission must be valid JSON under 12 KB" };
     const contentHash = createHash("sha256").update(serialized).digest("hex");
-    tournament.submissions.set(participantId, { participantId, content, contentHash, submittedAt: now });
+    const frozenContent = JSON.parse(serialized) as unknown;
+    tournament.submissions.set(participantId, { participantId, content: frozenContent, contentHash, submittedAt: now });
     return { ok: true as const, contentHash, frozen: true as const };
   }
 
@@ -131,6 +132,9 @@ export class TournamentManager {
     if (!tournament) return { ok: false as const, error: "Tournament not found" };
     this.refresh(tournament, now);
     if (tournament.status !== "judging") return { ok: false as const, error: "Tournament must be in judging before results can be published" };
+    if (tournament.submissions.size === 0 || results.length === 0) {
+      return { ok: false as const, error: "At least one frozen submission must be judged before results can be published" };
+    }
     const seen = new Set<string>();
     const places = new Set<number>();
     let totalRewards = 0;
@@ -139,7 +143,7 @@ export class TournamentManager {
         return { ok: false as const, error: "Results must reference unique participants with frozen submissions" };
       }
       if (!Number.isInteger(result.place) || result.place < 1 || places.has(result.place) || !Number.isFinite(result.score) || result.score < 0 ||
-          !Number.isInteger(result.rewardCoins) || result.rewardCoins < 0) {
+          !Number.isInteger(result.rewardCoins) || result.rewardCoins < 0 || result.score > 100) {
         return { ok: false as const, error: "Invalid result values" };
       }
       seen.add(result.participantId);
@@ -167,7 +171,7 @@ export class TournamentManager {
       submissionCount: tournament.submissions.size,
       participants: [...tournament.participants.values()],
       submissions: [...tournament.submissions.values()].map(({ content, ...metadata }) => metadata),
-      results: tournament.results
+      results: tournament.results.map(result => ({ ...result }))
     };
   }
 }
