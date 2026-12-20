@@ -6,7 +6,8 @@ import { Pool } from "pg";
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationPaths = [
   resolve(here, "../migrations/0001_global_identity_social.sql"),
-  resolve(here, "../migrations/0002_durable_match_results.sql")
+  resolve(here, "../migrations/0002_durable_match_results.sql"),
+  resolve(here, "../migrations/0003_friend_request_pair_guard.sql")
 ];
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
