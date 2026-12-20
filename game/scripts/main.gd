@@ -25,6 +25,8 @@ var tournament_details: Label
 var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
 var pending_request_kind: Dictionary = {}
+var chat_output: Label
+var chat_history: Array[Dictionary] = []
 
 func _ready() -> void:
 	_build_world()
@@ -187,19 +189,17 @@ func _build_hud() -> void:
 	var chat_title := Label.new()
 	chat_title.text = "ONE HACKATHON AI CHAT"
 	chat_column.add_child(chat_title)
-	var chat_hint := Label.new()
-	chat_hint.text = "Type what you want to create or code. The chat stays in one panel and can be hidden during gameplay. AI model connection is not wired yet."
-	chat_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	chat_column.add_child(chat_hint)
+	chat_output = Label.new()
+	chat_output.text = "Type what you want to create or code. Hide this chat while playing; your match keeps running."
+	chat_output.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_column.add_child(chat_output)
 	var prompt := TextEdit.new()
 	prompt.placeholder_text = "Create a neon shield ability..."
 	prompt_editor.custom_minimum_size = Vector2(300, 110)
 	chat_column.add_child(prompt_editor)
 	var send := Button.new()
 	send.text = "SEND PROMPT"
-	send.pressed.connect(func():
-		chat_hint.text = "Prompt composer is ready. AI provider integration is the next milestone."
-	)
+	send.pressed.connect(_send_ai_prompt)
 	chat_column.add_child(send)
 	var chat_visible := true
 	chat_button.pressed.connect(func():
@@ -430,6 +430,14 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 	pending_request_kind.erase(request_id)
 	if result is Array and result.size() > 0 and result[0] is Dictionary:
 		var response: Dictionary = result[0]
+		if request_kind == "ai-chat":
+			if response.get("ok", false):
+				var answer := str(response.get("content", ""))
+				chat_history.append({"role": "assistant", "content": answer})
+				chat_output.text = answer
+			else:
+				chat_output.text = str(response.get("error", "AI chat could not complete this request."))
+			return
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
 			return
@@ -593,3 +601,20 @@ func _submit_tournament_draft() -> void:
 		"content": {"draft": draft, "source": "unified-chat"}
 	})
 	pending_request_kind[request_id] = "tournament-submit"
+
+
+func _send_ai_prompt() -> void:
+	if not bool(network_bridge.get("is_socket_connected")):
+		chat_output.text = "Connect to the HACKATHON server before sending a prompt."
+		return
+	var prompt_text := prompt_editor.text.strip_edges()
+	if prompt_text.is_empty():
+		chat_output.text = "Type a creation request first."
+		return
+	chat_history.append({"role": "user", "content": prompt_text})
+	while chat_history.size() > 12:
+		chat_history.pop_front()
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:chat", {"messages": chat_history})
+	pending_request_kind[request_id] = "ai-chat"
+	chat_output.text = "AI IS THINKING… Your match continues while the AI works."
+	prompt_editor.clear()
