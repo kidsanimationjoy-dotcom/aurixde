@@ -3,7 +3,7 @@ export interface AiChatMessage {
   content: string;
 }
 
-export type AiProviderKind = "openai-compatible" | "anthropic" | "ollama";
+export type AiProviderKind = "openai-compatible" | "anthropic" | "llama.cpp";
 export type AiSpecialist = "general" | "code" | "visual" | "world";
 
 export interface AiProviderConfig {
@@ -55,7 +55,7 @@ function validEndpoint(value: string): boolean {
   }
 }
 
-function validOllamaEndpoint(value: string): boolean {
+function validLocalRunnerEndpoint(value: string): boolean {
   try {
     const endpoint = new URL(value);
     return ["http:", "https:"].includes(endpoint.protocol) &&
@@ -88,7 +88,7 @@ export class AiGateway {
       specialists: ["general", "code", "visual", "world"]
     }] : [];
     this.providers = [...configured, ...legacy].filter(provider =>
-      provider.enabled && provider.id.trim() && (provider.kind === "ollama" ? validOllamaEndpoint(provider.baseUrl) : Boolean(provider.apiKey) && validEndpoint(provider.baseUrl)) && provider.model
+      provider.enabled && provider.id.trim() && (provider.kind === "llama.cpp" ? validLocalRunnerEndpoint(provider.baseUrl) : Boolean(provider.apiKey) && validEndpoint(provider.baseUrl)) && provider.model
     );
   }
 
@@ -107,7 +107,7 @@ export class AiGateway {
 
   async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiSpecialist = "general") {
     if (!this.enabled || this.providers.length === 0) {
-      return { ok: false as const, error: "The local HACKATHON model is unavailable. Start Ollama and confirm the selected model is installed." };
+      return { ok: false as const, error: "The local HACKATHON model is unavailable. Start the configured llama.cpp server and confirm the selected model is loaded." };
     }
     if (!playerId) return { ok: false as const, error: "A player session is required." };
     if (!["general", "code", "visual", "world"].includes(requestedSpecialist)) {
@@ -163,7 +163,7 @@ export class AiGateway {
         response = await this.fetcher(baseUrl + "/chat/completions", {
           method: "POST",
           headers: {
-            ...(provider.kind === "ollama" ? {} : { "Authorization": "Bearer " + provider.apiKey }),
+            ...(provider.kind === "llama.cpp" ? {} : { "Authorization": "Bearer " + provider.apiKey }),
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
