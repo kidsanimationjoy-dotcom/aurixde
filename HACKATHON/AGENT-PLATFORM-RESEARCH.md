@@ -782,3 +782,16 @@ HACKATHON should implement the underlying product properties without depending o
 
 These are architecture recommendations inferred from public product descriptions, not claims about Astra's private implementation.
 
+## 23. AI provider policy audit: local-only requirement versus gateway flexibility
+
+The current server bootstrap configures only the loopback llama.cpp provider, which matches the no-paid-inference deployment goal. However, the reusable AiGateway type also supports Anthropic and generic OpenAI-compatible providers with API keys. This is useful adapter flexibility, but it means the no-hosted-inference promise is not enforced by the gateway abstraction itself.
+
+Before production:
+- Add an explicit deployment policy such as allowedProviderKinds, defaulting to only llama.cpp for HACKATHON builds.
+- Reject remote provider kinds at startup when the local-only policy is enabled; do not rely only on the UI or README.
+- Keep credentials out of client payloads and status responses.
+- Add tests proving local-only mode rejects Anthropic and remote OpenAI-compatible providers, including accidental environment configuration.
+- Keep any future optional hosted provider behind a separately enabled, clearly disclosed deployment profile; never silently fall back from a missing local model to a hosted model.
+
+This is a configuration and policy gap, not evidence that the current server bootstrap is sending player prompts to a paid provider.
+
