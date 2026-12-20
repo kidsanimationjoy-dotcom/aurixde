@@ -536,11 +536,16 @@ func _on_tournaments_loaded(result: int, response_code: int, _headers: PackedStr
 		tournament_details.text = "Tournament response could not be read."
 		return
 	if parsed.has("id"):
-		tournament_details.text = "%s\n\n%s\n\nStatus: %s\nEntries: %d\nSubmissions: %d" % [
+		var line_break := String.chr(10)
+		tournament_details.text = "%s%s%s%sStatus: %s%sEntries: %d%sSubmissions: %d" % [
 			str(parsed.get("title", "Tournament")),
+			line_break,
+			line_break,
 			str(parsed.get("brief", "")),
 			str(parsed.get("status", "scheduled")).to_upper(),
+			line_break,
 			int(parsed.get("participantCount", 0)),
+			line_break,
 			int(parsed.get("submissionCount", 0))
 		]
 		return
