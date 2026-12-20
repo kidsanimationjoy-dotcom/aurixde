@@ -1,0 +1,189 @@
+import express from "express";
+import cors from "cors";
+import { createServer } from "node:http";
+import { randomInt } from "node:crypto";
+import { Server } from "socket.io";
+import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
+
+const app = express();
+app.use(cors({ origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*" }));
+app.use(express.json({ limit: "32kb" }));
+const httpServer = createServer(app);
+const io = new Server(httpServer, {
+  cors: { origin: process.env.ALLOWED_ORIGIN?.split(",") ?? "*", methods: ["GET", "POST"] },
+  transports: ["websocket", "polling"]
+});
+
+const rooms = new Map<string, RoomState>();
+const MAX_ROOM_PLAYERS = 8;
+const ATTACK_COOLDOWN_MS = 900;
+const REPAIR_COOLDOWN_MS = 15000;
+const REPAIR_AMOUNT = 20;
+
+const roomCode = () => {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join("");
+};
+const publicRoom = (room: RoomState) => ({
+  code: room.code, hostId: room.hostId, status: room.status,
+  maxPlayers: room.maxPlayers, durationSeconds: room.durationSeconds,
+  arena: room.arena, players: [...room.players.values()].map(({ lastAttackAt, lastRepairAt, ...p }) => p),
+  endsAt: room.endsAt
+});
+const emitRoom = (room: RoomState) => io.to(room.code).emit("room:state", publicRoom(room));
+const playerFor = (room: RoomState, id: string) => room.players.get(id);
+const sendError = (socket: any, message: string) => socket.emit("game:error", { message });
+
+function newPlayer(id: string, displayName: string): PlayerState {
+  return {
+    id, displayName: String(displayName || "Player").trim().slice(0, 20) || "Player",
+    ready: false, health: 100, fighter: DEFAULT_FIGHTER,
+    lastAttackAt: 0, lastRepairAt: 0, score: 0
+  };
+}
+function createRoom(hostId: string, displayName: string): RoomState {
+  let code = roomCode();
+  while (rooms.has(code)) code = roomCode();
+  const room: RoomState = {
+    code, hostId, status: "lobby", maxPlayers: 4, durationSeconds: 180,
+    createdAt: Date.now(), startedAt: null, endsAt: null,
+    arena: DEFAULT_ARENA, players: new Map()
+  };
+  room.players.set(hostId, newPlayer(hostId, displayName));
+  rooms.set(code, room);
+  return room;
+}
+function finishRoom(room: RoomState, reason: string) {
+  if (room.status === "finished") return;
+  room.status = "finished";
+  const standings = [...room.players.values()]
+    .sort((a, b) => b.health - a.health || b.score - a.score)
+    .map((p, index) => ({ playerId: p.id, displayName: p.displayName, place: index + 1, health: p.health, score: p.score }));
+  io.to(room.code).emit("match:finished", { reason, standings });
+  emitRoom(room);
+}
+
+app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realtime", rooms: rooms.size }));
+app.get("/rooms/:code", (req, res) => {
+  const room = rooms.get(req.params.code.toUpperCase());
+  if (!room) return res.status(404).json({ error: "Room not found" });
+  return res.json(publicRoom(room));
+});
+
+io.on("connection", (socket) => {
+  socket.on("room:create", (payload: { displayName?: string }, ack?: (value: unknown) => void) => {
+    const room = createRoom(socket.id, payload?.displayName ?? "Host");
+    socket.join(room.code);
+    emitRoom(room);
+    ack?.({ ok: true, room: publicRoom(room) });
+  });
+
+  socket.on("room:join", (payload: { code?: string; displayName?: string }, ack?: (value: unknown) => void) => {
+    const code = String(payload?.code ?? "").toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) return ack?.({ ok: false, error: "Room not found" });
+    if (room.status !== "lobby") return ack?.({ ok: false, error: "This match has already started" });
+    if (room.players.size >= room.maxPlayers) return ack?.({ ok: false, error: "Room is full" });
+    room.players.set(socket.id, newPlayer(socket.id, payload?.displayName ?? "Player"));
+    socket.join(code);
+    emitRoom(room);
+    ack?.({ ok: true, room: publicRoom(room) });
+  });
+
+  socket.on("player:ready", (ready: boolean) => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    if (!room || room.status !== "lobby") return;
+    const player = playerFor(room, socket.id);
+    if (!player) return;
+    player.ready = Boolean(ready);
+    emitRoom(room);
+  });
+
+  socket.on("fighter:update", (input: unknown) => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    const player = room && playerFor(room, socket.id);
+    if (!room || !player || room.status !== "lobby") return sendError(socket, "Fighters can only be edited in the lobby.");
+    player.fighter = validateFighter(input);
+    player.ready = false;
+    emitRoom(room);
+  });
+
+  socket.on("arena:update", (input: unknown) => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    if (!room || room.hostId !== socket.id || room.status !== "lobby") return sendError(socket, "Only the host can edit the arena before a match.");
+    room.arena = validateArena(input);
+    emitRoom(room);
+  });
+
+  socket.on("room:settings", (input: { maxPlayers?: number; durationSeconds?: number }) => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    if (!room || room.hostId !== socket.id || room.status !== "lobby") return sendError(socket, "Only the host can change lobby settings.");
+    if (Number.isInteger(input?.maxPlayers)) room.maxPlayers = Math.max(2, Math.min(MAX_ROOM_PLAYERS, input.maxPlayers!));
+    if (Number.isInteger(input?.durationSeconds)) room.durationSeconds = Math.max(60, Math.min(600, input.durationSeconds!));
+    emitRoom(room);
+  });
+
+  socket.on("match:start", () => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    if (!room || room.hostId !== socket.id || room.status !== "lobby") return sendError(socket, "Only the host can start this lobby.");
+    if (room.players.size < 2) return sendError(socket, "At least two players are required.");
+    if ([...room.players.values()].some(p => !p.ready && p.id !== room.hostId)) return sendError(socket, "Every joining player must be ready.");
+    room.status = "countdown";
+    emitRoom(room);
+    io.to(room.code).emit("match:countdown", { seconds: 3 });
+    setTimeout(() => {
+      if (room.status !== "countdown") return;
+      room.status = "active";
+      room.startedAt = Date.now();
+      room.endsAt = room.startedAt + room.durationSeconds * 1000;
+      emitRoom(room);
+      io.to(room.code).emit("match:started", { endsAt: room.endsAt });
+      setTimeout(() => finishRoom(room, "time"), room.durationSeconds * 1000);
+    }, 3000);
+  });
+
+  socket.on("combat:attack", (targetId: string) => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    const attacker = room && playerFor(room, socket.id);
+    const target = room && playerFor(room, String(targetId));
+    if (!room || room.status !== "active" || !attacker || !target || target.id === attacker.id || target.health <= 0) return;
+    const now = Date.now();
+    if (now - attacker.lastAttackAt < ATTACK_COOLDOWN_MS) return sendError(socket, "Attack is cooling down.");
+    attacker.lastAttackAt = now;
+    const damage = attacker.fighter.style === "power" ? 14 : attacker.fighter.style === "agile" ? 8 : 10;
+    target.health = Math.max(0, target.health - damage);
+    attacker.score += damage;
+    io.to(room.code).emit("combat:hit", { attackerId: attacker.id, targetId: target.id, damage, targetHealth: target.health });
+    emitRoom(room);
+    const alive = [...room.players.values()].filter(p => p.health > 0);
+    if (alive.length <= 1) finishRoom(room, "last-player-standing");
+  });
+
+  socket.on("combat:repair", () => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    const player = room && playerFor(room, socket.id);
+    if (!room || room.status !== "active" || !player) return;
+    const now = Date.now();
+    if (now - player.lastRepairAt < REPAIR_COOLDOWN_MS) return sendError(socket, "Repair ability is cooling down.");
+    if (player.health <= 0 || player.health >= 100) return sendError(socket, "Repair is unavailable at current health.");
+    player.lastRepairAt = now;
+    player.health = Math.min(100, player.health + REPAIR_AMOUNT);
+    io.to(room.code).emit("combat:repaired", { playerId: player.id, amount: REPAIR_AMOUNT, health: player.health });
+    emitRoom(room);
+  });
+
+  socket.on("disconnect", () => {
+    const room = [...rooms.values()].find(r => r.players.has(socket.id));
+    if (!room) return;
+    room.players.delete(socket.id);
+    if (room.players.size === 0) rooms.delete(room.code);
+    else {
+      if (room.hostId === socket.id) room.hostId = room.players.keys().next().value as string;
+      emitRoom(room);
+      if (room.status === "active" && [...room.players.values()].filter(p => p.health > 0).length <= 1) finishRoom(room, "opponent-left");
+    }
+  });
+});
+
+const port = Number(process.env.PORT ?? 3001);
+httpServer.listen(port, "0.0.0.0", () => console.log("HACKATHON realtime server listening on :" + port));
