@@ -412,22 +412,26 @@ app.post("/tournaments/:id/results", async (req, res) => {
   const results = Array.isArray(req.body?.results) ? req.body.results as TournamentResult[] : [];
   const published = tournaments.publishResults(req.params.id, results);
   if (!published.ok) return res.status(400).json({ error: published.error });
-  for (const result of published.results) {
-    const persistentId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(result.participantId);
-    if (authService && persistentId) {
-      const reward = await authService.creditReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
-      if (reward) {
-        progression.restoreProfile(reward.profile);
-        if (reward.credited) io.to(result.participantId).emit("profile:update", reward.profile);
+  try {
+    for (const result of published.results) {
+      const persistentId = isUuid(result.participantId);
+      if (authService && persistentId) {
+        const reward = await authService.creditReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
+        if (reward) {
+          progression.restoreProfile(reward.profile);
+          if (reward.credited) io.to(result.participantId).emit("profile:update", reward.profile);
+        }
+      } else {
+        const reward = progression.creditCompetitiveReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
+        if (reward?.credited) io.to(result.participantId).emit("profile:update", reward.profile);
       }
-    } else {
-      const reward = progression.creditCompetitiveReward(result.participantId, `${req.params.id}:published-results`, result.rewardCoins, "tournament-reward");
-      if (reward?.credited) io.to(result.participantId).emit("profile:update", reward.profile);
     }
+    io.emit("leaderboard:update", authService ? await authService.leaderboard(20) : progression.leaderboard(20));
+    io.emit("tournament:results", { tournamentId: req.params.id, results: published.results });
+    return res.json(published);
+  } catch {
+    return res.status(503).json({ error: "Results were published, but reward settlement is incomplete. Retry the identical results to safely finish settlement." });
   }
-  io.emit("leaderboard:update", authService ? await authService.leaderboard(20) : progression.leaderboard(20));
-  io.emit("tournament:results", { tournamentId: req.params.id, results: published.results });
-  return res.json(published);
 });
 app.get("/rooms/:code", (req, res) => {
   const room = rooms.get(req.params.code.toUpperCase());
