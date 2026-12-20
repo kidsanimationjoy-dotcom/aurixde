@@ -18,6 +18,11 @@ var auth_mode_button: Button
 var auth_request: HTTPRequest
 var auth_register_mode := false
 var access_token := ""
+var social_request: HTTPRequest
+var social_action := ""
+var social_status_label: Label
+var friend_username_field: LineEdit
+var pending_friend_requests: Array[Dictionary] = []
 var game_mode_select: OptionButton
 var room_code := ""
 var local_player_id := ""
@@ -357,7 +362,7 @@ func _build_hud() -> void:
 
 	var network_panel := PanelContainer.new()
 	network_panel.position = Vector2(390, 128)
-	network_panel.size = Vector2(310, 500)
+	network_panel.size = Vector2(310, 610)
 	root.add_child(network_panel)
 	var network_column := VBoxContainer.new()
 	network_panel.add_child(network_column)
@@ -413,6 +418,32 @@ func _build_hud() -> void:
 	join_room_button.text = "JOIN ROOM"
 	join_room_button.pressed.connect(_join_room)
 	network_column.add_child(join_room_button)
+	friend_username_field = LineEdit.new()
+	friend_username_field.placeholder_text = "Friend username"
+	network_column.add_child(friend_username_field)
+	var add_friend_button := Button.new()
+	add_friend_button.text = "SEND FRIEND REQUEST"
+	add_friend_button.pressed.connect(_send_friend_request)
+	network_column.add_child(add_friend_button)
+	var refresh_friends_button := Button.new()
+	refresh_friends_button.text = "REFRESH FRIENDS"
+	refresh_friends_button.pressed.connect(_refresh_friends)
+	network_column.add_child(refresh_friends_button)
+	var accept_request_button := Button.new()
+	accept_request_button.text = "ACCEPT FIRST FRIEND REQUEST"
+	accept_request_button.pressed.connect(_accept_first_friend_request)
+	network_column.add_child(accept_request_button)
+	var invite_friend_button := Button.new()
+	invite_friend_button.text = "INVITE FRIEND TO THIS ROOM"
+	invite_friend_button.pressed.connect(_invite_friend_to_room)
+	network_column.add_child(invite_friend_button)
+	social_status_label = Label.new()
+	social_status_label.text = "Friends and room invites require an account."
+	social_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	network_column.add_child(social_status_label)
+	social_request = HTTPRequest.new()
+	add_child(social_request)
+	social_request.request_completed.connect(_on_social_request_completed)
 	var ready_button := Button.new()
 	ready_button.text = "READY"
 	ready_button.pressed.connect(func():
@@ -503,7 +534,7 @@ func _build_hud() -> void:
 		chat_panel.visible = false
 		chat_button.text = "AI CHAT"
 		network_panel.position = Vector2(20, 142)
-		network_panel.size = Vector2(360, 430)
+		network_panel.size = Vector2(360, 510)
 		network_panel.visible = false
 		var network_toggle := Button.new()
 		network_toggle.text = "MULTIPLAYER"
@@ -609,6 +640,67 @@ func _on_network_disconnected() -> void:
 	match_live = false
 	if network_status:
 		network_status.text = "DISCONNECTED"
+
+func _social_request(path: String, method: int, body: Dictionary, action: String) -> void:
+	if access_token.is_empty():
+		social_status_label.text = "Sign in first to use friends and invitations."
+		return
+	var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + access_token])
+	social_action = action
+	var error := social_request.request(_server_http_base() + path, headers, method, JSON.stringify(body) if not body.is_empty() else "")
+	if error != OK:
+		social_status_label.text = "Could not start social request (%s)." % error
+
+func _send_friend_request() -> void:
+	_social_request("/friends/requests", HTTPClient.METHOD_POST, {"username": friend_username_field.text.strip_edges()}, "add-friend")
+
+func _refresh_friends() -> void:
+	_social_request("/friends", HTTPClient.METHOD_GET, {}, "friends")
+	_social_request("/friends/requests", HTTPClient.METHOD_GET, {}, "requests")
+
+func _accept_first_friend_request() -> void:
+	if pending_friend_requests.is_empty():
+		social_status_label.text = "No incoming friend requests loaded."
+		return
+	var request_id := str(pending_friend_requests[0].get("id", ""))
+	_social_request("/friends/requests/" + request_id + "/respond", HTTPClient.METHOD_POST, {"decision": "accept"}, "accept-friend")
+
+func _invite_friend_to_room() -> void:
+	if room_code.is_empty():
+		social_status_label.text = "Create or join a room before inviting a friend."
+		return
+	_social_request("/rooms/" + room_code + "/invites", HTTPClient.METHOD_POST, {"username": friend_username_field.text.strip_edges()}, "invite-friend")
+
+func _on_social_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		social_status_label.text = "Social request failed. Check your connection."
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if response_code < 200 or response_code >= 300 or not parsed is Dictionary:
+		social_status_label.text = str(parsed.get("error", "Social request failed.")) if parsed is Dictionary else "Social request failed."
+		return
+	if social_action == "friends":
+		var friends: Array = parsed.get("friends", [])
+		var names: PackedStringArray = []
+		for friend in friends:
+			if friend is Dictionary:
+				names.append(str(friend.get("username", "Player")) + (" • ONLINE" if friend.get("online", false) else " • OFFLINE"))
+		social_status_label.text = "FRIENDS: " + (", ".join(names) if not names.is_empty() else "No friends yet.")
+	elif social_action == "requests":
+		pending_friend_requests.clear()
+		for request in parsed.get("requests", []):
+			if request is Dictionary and str(request.get("direction", "")) == "incoming":
+				pending_friend_requests.append(request)
+		social_status_label.text += "  |  INCOMING REQUESTS: %d" % pending_friend_requests.size()
+	elif social_action == "add-friend":
+		social_status_label.text = "Friend request sent."
+		friend_username_field.clear()
+		_refresh_friends()
+	elif social_action == "accept-friend":
+		social_status_label.text = "Friend request accepted."
+		_refresh_friends()
+	elif social_action == "invite-friend":
+		social_status_label.text = "Room invitation sent. It expires in 10 minutes."
 
 func _server_http_base() -> String:
 	var base_url := server_url_field.text.strip_edges().trim_suffix("/")
@@ -734,6 +826,22 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 					_upsert_remote_player(id, float(player_state.get("positionX", 0.0)), float(player_state.get("positionZ", 0.0)))
 		if network_status:
 			network_status.text = "ROOM %s • %s • %d PLAYERS" % [str(payload.get("code", "")), room_status.to_upper(), players.size()]
+	elif event_name == "match:resume" and payload is Dictionary:
+		var resumed: Dictionary = payload.get("room", {})
+		room_code = str(resumed.get("code", ""))
+		room_code_field.text = room_code
+		match_live = str(resumed.get("status", "")) == "active"
+		local_training_mode = not match_live
+		if network_status:
+			network_status.text = "RECONNECTED — MATCH RESTORED" if match_live else "RECONNECTED — ROOM RESTORED"
+	elif event_name == "game:invite" and payload is Dictionary:
+		room_code = str(payload.get("roomCode", ""))
+		room_code_field.text = room_code
+		if network_status:
+			network_status.text = "FRIEND INVITED YOU — ROOM %s. PRESS JOIN ROOM." % room_code
+	elif event_name == "friends:presence":
+		if social_status_label:
+			social_status_label.text = "Friend presence updated. Refresh friends to see the list."
 	elif event_name == "match:countdown":
 		if network_status:
 			network_status.text = "MATCH STARTING…"
