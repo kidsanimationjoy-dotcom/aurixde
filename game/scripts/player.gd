@@ -49,7 +49,14 @@ func _build_body() -> void:
 	camera.look_at(Vector3.ZERO)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventScreenDrag and OS.has_feature("mobile"):
+		var screen_width := get_viewport().get_visible_rect().size.x
+		if event.position.x > screen_width * 0.35:
+			yaw -= event.relative.x * look_sensitivity * 1.35
+			pitch = clamp(pitch - event.relative.y * look_sensitivity * 1.35, -0.9, 0.45)
+			rotation.y = yaw
+			camera_pivot.rotation.x = pitch
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * look_sensitivity
 		pitch = clamp(pitch - event.relative.y * look_sensitivity, -0.9, 0.45)
 		rotation.y = yaw
