@@ -40,29 +40,41 @@ Rewards may include H-Coins, XP, rank points, profile titles, cosmetics and crea
 
 ## AURIX evolution eligibility for website tournaments
 
-Players qualify their AURIX through demonstrated creator skills. The rank ladder is a progression of unlocked workflows and verified achievements—not a purchase of intelligence or a claim that a small model has become a larger one.
+Players evolve AURIX by spending earned H-Coins. Each purchase advances AURIX one rank and unlocks the next tier of creator workflows. This is progression and feature unlocking; it does not magically change underlying model weights.
 
 ### AURIX creator evolution ladder
 
-| Level | Rank | Unlocked capability and qualification |
+| Level | Rank | Unlocked capability |
 |---|---|---|
-| 1 | Spark | Understand a brief, brainstorm and outline a simple page. Earned by completing AURIX onboarding. |
-| 2 | Builder | Create a multi-section responsive website draft. Earned through a guided landing-page project. |
-| 3 | Developer | Build a multi-page site with working navigation and forms. Earned by passing a practical build challenge. |
-| 4 | Architect | Plan and build a complete, tested website against a detailed brief. Requires a capstone covering responsive design, accessibility, validation, security basics and reliable build output. |
-| 5 | Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff. Requires an advanced capstone and reviewed portfolio. |
-| 6 | Heroic | Deliver excellent end-to-end solutions across different project types, meet demanding quality criteria and successfully revise work after expert feedback. Requires a higher-difficulty portfolio review. |
-| 7 | Elite Heroic | Consistently deliver several exceptionally complex projects, diagnose difficult build failures, improve quality from test results and explain important technical decisions. Requires multiple independently verified advanced project challenges. |
-| 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects. Requires a Legendary trial and verified portfolio. |
-| 9 | Supreme Legendary | The highest AURIX creator rank. Reserved for sustained exceptional work across multiple advanced challenges, outstanding quality and a final Supreme trial reviewed against a published rubric. |
+| 1 | Spark | Understand a brief, brainstorm and outline a simple page.. |
+| 2 | Builder | Create a multi-section responsive website draft.. |
+| 3 | Developer | Build a multi-page site with working navigation and forms.. |
+| 4 | Architect | Plan and build a complete, tested website against a detailed brief.. |
+| 5 | Innovator | Handle complex briefs, iterate from feedback and prepare a production-quality handoff.. |
+| 6 | Heroic | Deliver excellent end-to-end solutions across different project types, meet demanding quality criteria and successfully revise work after expert feedback.. |
+| 7 | Elite Heroic | Consistently deliver several exceptionally complex projects, diagnose difficult build failures, improve quality from test results and explain important technical decisions.. |
+| 8 | Legendary | Demonstrate exceptional consistency, originality, accessibility, reliability and maintainability across a series of advanced projects.. |
+| 9 | Supreme Legendary | The highest AURIX creator rank.. |
+
+### H-Coins evolution prices (initial balance proposal)
+| Upgrade | H-Coins |
+|---|---:|
+| Spark → Builder | 100 |
+| Builder → Developer | 250 |
+| Developer → Architect | 500 |
+| Architect → Innovator | 1,000 |
+| Innovator → Heroic | 2,000 |
+| Heroic → Elite Heroic | 4,000 |
+| Elite Heroic → Legendary | 8,000 |
+| Legendary → Supreme Legendary | 16,000 |
 
 ### How evolution works
-- AURIX gains rank only after the player completes the required practical challenges and the server records verified passing results.
-- Each rank unlocks progressively more advanced project workflows, planning depth, validation tools and project-management assistance as those features are actually implemented.
-- Higher rank does not secretly change the underlying model weights or guarantee better answers. Model/runtime upgrades are separate, measured engineering changes.
-- H-Coins cannot buy a rank, skip a challenge, change a result or improve a tournament score.
-- Players can practise, receive clear feedback and retake challenges. A failed attempt never permanently blocks progression.
-- Rank qualification is server-verified from authenticated player identity and challenge records. The client cannot submit its own rank as proof.
+- Players spend H-Coins to purchase the next AURIX evolution tier, one rank at a time.
+- The server checks the authenticated player's balance, debits the exact price and records the transaction before confirming the upgrade.
+- If the player cannot afford the upgrade, their balance and rank remain unchanged.
+- Evolution unlocks additional creation workflows and tools as those features are implemented; it does not magically alter model weights or guarantee better answers.
+- Tournament entry requirements are separate from the purchase process. Players buy evolution ranks; tournament divisions may still require the relevant rank.
+- H-Coins cannot directly buy tournament scores or victories.
 - Hardware and model differences must be disclosed and handled with fair brackets or standardized build resources.
 
 ### Tournament eligibility
@@ -101,4 +113,4 @@ This is a flagship creator-tournament format. It is a website-building competiti
 A tournament win is a path into production, not a promise that an unreviewed submission is immediately deployed. If an entry cannot pass review or the creator does not consent, the team works with the next eligible finalist or announces that no entry is ready.
 
 ### Implementation boundary
-The current `TournamentManager` supports creator events, joining, frozen JSON submissions, judging status and publishing results. It does **not** yet build websites, execute submissions in an isolated build service, host previews, score automated quality checks, manage creator rights, or deploy winners. The AURIX rank ladder now has an initial server-side code foundation in `server/src/aurixEvolution.ts`, with challenge definitions, verified-assessment recording, rank calculation and division eligibility helpers plus tests. This first version is in-memory only and is not yet wired to authenticated player identity, persistent storage, an automated website assessment pipeline or the live tournament join route. The assessment-recording method must remain server-only until a trusted evaluator and authorization layer are connected. Production still requires durable records, trusted assessment, and live tournament enforcement.
+The current `TournamentManager` supports creator events, joining, frozen JSON submissions, judging status and publishing results. It does **not** yet build websites, execute submissions in an isolated build service, host previews, score automated quality checks, manage creator rights, or deploy winners. The AURIX evolution foundation now supports one-rank-at-a-time H-Coins purchases through a server-side debit callback, with a debit ledger entry and tests. It remains in-memory and is not yet wired to authenticated player identity, persistent storage or a live purchase route. Rank-based tournament division helpers exist but are not yet enforced by the live tournament join route.
