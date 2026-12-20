@@ -701,6 +701,9 @@ func _accept_first_friend_request() -> void:
 	_social_request("/friends/requests/" + request_id + "/respond", HTTPClient.METHOD_POST, {"decision": "accept"}, "accept-friend")
 
 func _accept_first_room_invite() -> void:
+	if not pending_match_ticket_id.is_empty():
+		network_bridge.call("emit_event", "matchmaking:cancel")
+		pending_match_ticket_id = ""
 	if pending_room_invites.is_empty():
 		social_status_label.text = "No pending room invitations loaded."
 		return
