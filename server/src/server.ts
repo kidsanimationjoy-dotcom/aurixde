@@ -28,7 +28,7 @@ const aiGateway = new AiGateway({
   providers: [{
     id: "local-ollama",
     kind: "ollama",
-    baseUrl: ollamaBaseUrl.replace(/\\/$/, "") + "/v1",
+    baseUrl: (ollamaBaseUrl.endsWith("/") ? ollamaBaseUrl.slice(0, -1) : ollamaBaseUrl) + "/v1",
     model: ollamaModel,
     enabled: true,
     specialists: ["general", "code", "visual", "world"]
@@ -177,7 +177,7 @@ app.get("/health", (_req, res) => res.json({ ok: true, service: "hackathon-realt
 app.get("/ai/status", async (_req, res) => {
   let local = { reachable: false, models: [] as string[] };
   try {
-    const response = await fetch(ollamaBaseUrl.replace(/\\/$/, "") + "/api/tags");
+    const response = await fetch((ollamaBaseUrl.endsWith("/") ? ollamaBaseUrl.slice(0, -1) : ollamaBaseUrl) + "/api/tags");
     if (response.ok) {
       const data = await response.json() as { models?: Array<{ name?: string }> };
       local = { reachable: true, models: (data.models ?? []).map(model => String(model.name ?? "")).filter(Boolean) };
