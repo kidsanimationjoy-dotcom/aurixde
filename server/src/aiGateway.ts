@@ -123,10 +123,10 @@ export class AiGateway {
     if (!provider) return { ok: false as const, error: `No provider is configured for the ${requestedSpecialist} specialist.` };
 
     try {
-      const system = SYSTEM_PROMPT + "\\n\\n" + SPECIALIST_PROMPTS[requestedSpecialist];
+      const system = SYSTEM_PROMPT + " " + SPECIALIST_PROMPTS[requestedSpecialist];
       let response: Response;
       if (provider.kind === "anthropic") {
-        const baseUrl = provider.baseUrl.replace(/\\/$/, "");
+        const baseUrl = provider.baseUrl.endsWith("/") ? provider.baseUrl.slice(0, -1) : provider.baseUrl;
         response = await this.fetcher(baseUrl + "/v1/messages", {
           method: "POST",
           headers: {
@@ -142,7 +142,7 @@ export class AiGateway {
           })
         });
       } else {
-        const baseUrl = provider.baseUrl.replace(/\\/$/, "");
+        const baseUrl = provider.baseUrl.endsWith("/") ? provider.baseUrl.slice(0, -1) : provider.baseUrl;
         response = await this.fetcher(baseUrl + "/chat/completions", {
           method: "POST",
           headers: {
