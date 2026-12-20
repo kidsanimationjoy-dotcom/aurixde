@@ -4,7 +4,7 @@
 
 The current server can run one authoritative room process per regional endpoint. Authenticated friends and room invitations are stored in PostgreSQL. A friend accepting an invitation can reconnect to the inviter's configured region endpoint before joining the room.
 
-The Redis adapter distributes Socket.IO events, but it does not share room state or matchmaking queues. Public matchmaking queues are still local to each server process and region. A player in Africa and a player in Europe will not be placed in the same public queue automatically.
+The Redis adapter distributes Socket.IO events and TTL presence. The global queue also uses Redis to create cross-region match tickets, but it does not share authoritative room state between instances. With a shared Redis endpoint, authenticated players can enter a global queue from different regions. The ticket assigns one exact host instance and redirects the group there. This first version does not measure client latency, so it is not yet latency-optimized matchmaking.
 
 ## First public region
 
