@@ -496,7 +496,7 @@ export class PlayerAuthService {
 
 
 
-  async purchaseNameCard(playerId: string, price = 5000) {
+  async purchaseNameCard(playerId: string, price = 500) {
     if (!Number.isSafeInteger(price) || price <= 0) return { ok: false as const, error: "INVALID_PRICE" };
     const client = await this.pool.connect();
     try {
