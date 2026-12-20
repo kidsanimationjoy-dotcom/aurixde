@@ -58,19 +58,19 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     const purchasedCard = await service.purchaseNameCard(first.player.id);
     assert.equal(purchasedCard.ok, true);
     if (!purchasedCard.ok) throw new Error("Name Card purchase failed");
-    assert.equal(purchasedCard.charged, 5000);
+    assert.equal(purchasedCard.charged, 500);
     assert.equal(purchasedCard.nameCardsRemaining, 1);
-    assert.equal(purchasedCard.hCoins, 1075);
+    assert.equal(purchasedCard.hCoins, 5575);
 
     const paidNameChange = await service.changeDisplayName(first.player.id, "First Legend");
     assert.equal(paidNameChange.ok, true);
     if (!paidNameChange.ok) throw new Error("Name change using purchased card failed");
     assert.equal(paidNameChange.charged, 0);
-    assert.equal(paidNameChange.hCoins, 1075);
+    assert.equal(paidNameChange.hCoins, 5575);
     assert.equal(paidNameChange.displayName, "First Legend");
     assert.equal(paidNameChange.nameCardsRemaining, 0);
 
-    const cannotAffordAnotherCard = await service.purchaseNameCard(first.player.id);
+    const cannotAffordAnotherCard = await service.purchaseNameCard(first.player.id, 6000);
     assert.equal(cannotAffordAnotherCard.ok, false);
     if (cannotAffordAnotherCard.ok) throw new Error("Name Card purchase should require more Hackacoins");
     assert.equal(cannotAffordAnotherCard.error, "INSUFFICIENT_HACACOINS");
