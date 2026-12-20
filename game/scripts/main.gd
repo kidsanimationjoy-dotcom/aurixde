@@ -20,6 +20,7 @@ var auth_register_mode := false
 var access_token := ""
 var pending_join_room_code := ""
 var connected_server_url := ""
+var pending_match_ticket_id := ""
 var social_request: HTTPRequest
 var social_action := ""
 var social_status_label: Label
@@ -630,6 +631,8 @@ func _on_network_connected() -> void:
 		room_code_field.text = pending_join_room_code
 		pending_join_room_code = ""
 		_join_room()
+	elif not pending_match_ticket_id.is_empty():
+		_claim_global_match_ticket()
 
 func _check_local_ai_status() -> void:
 	if not ai_status_request or not server_url_field:
@@ -818,6 +821,14 @@ func _connect_game_server() -> void:
 	var result: int = network_bridge.call("connect_to_server", address)
 	network_status.text = "CONNECTING…" if result == OK else "Could not start connection (%s)." % result
 
+func _claim_global_match_ticket() -> void:
+	if pending_match_ticket_id.is_empty() or not bool(network_bridge.get("is_socket_connected")):
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "matchmaking:claim", {"ticketId": pending_match_ticket_id})
+	pending_request_kind[request_id] = "matchmaking-claim"
+	if network_status:
+		network_status.text = "CONNECTING YOU TO YOUR GLOBAL MATCH…"
+
 func _find_public_match() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
 		network_status.text = "Sign in or connect to the game server first."
@@ -874,8 +885,22 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
 			return
+		if request_kind == "matchmaking-claim":
+			if response.get("waiting", false):
+				network_status.text = "CONNECTED TO MATCH REGION — WAITING FOR PLAYERS…"
+			elif response.get("matched", false):
+				var claimed_room: Dictionary = response.get("room", {})
+				room_code = str(claimed_room.get("code", ""))
+				room_code_field.text = room_code
+				pending_match_ticket_id = ""
+				network_status.text = "GLOBAL MATCH READY — ROOM %s" % room_code
+			else:
+				network_status.text = str(response.get("error", "Could not claim the match ticket."))
+			return
 		if request_kind == "matchmaking-join":
-			if response.get("queued", false):
+			if response.get("assigned", false):
+				network_status.text = "GLOBAL MATCH ASSIGNED — CONNECTING…"
+			elif response.get("queued", false):
 				network_status.text = "QUEUED IN %s — %d/%d PLAYERS" % [str(response.get("region", "")), int(response.get("queueSize", 0)), int(response.get("targetSize", 0))]
 			elif response.get("matched", false):
 				var matched_room: Dictionary = response.get("room", {})
@@ -940,6 +965,19 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "friends:presence":
 		if social_status_label:
 			social_status_label.text = "Friend presence updated. Refresh friends to see the list."
+	elif event_name == "matchmaking:assigned" and payload is Dictionary:
+		pending_match_ticket_id = str(payload.get("ticketId", ""))
+		var host_url := str(payload.get("hostServerUrl", ""))
+		if host_url.is_empty():
+			network_status.text = "MATCH REGION DID NOT PROVIDE A PUBLIC ADDRESS."
+		elif host_url.trim_suffix("/") != connected_server_url:
+			server_url_field.text = host_url
+			var redirect_error: int = network_bridge.call("connect_to_server", host_url, access_token)
+			if redirect_error != OK:
+				pending_match_ticket_id = ""
+				network_status.text = "Could not connect to the assigned region (%s)." % redirect_error
+		else:
+			_claim_global_match_ticket()
 	elif event_name == "matchmaking:queued" and payload is Dictionary:
 		if network_status:
 			network_status.text = "SEARCHING %s — %d/%d PLAYERS" % [str(payload.get("region", "")), int(payload.get("queueSize", 0)), int(payload.get("targetSize", 0))]
