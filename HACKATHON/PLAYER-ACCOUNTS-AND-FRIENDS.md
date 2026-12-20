@@ -23,7 +23,7 @@ Local passwords are hashed with Node's scrypt; session tokens are generated from
 
 ## Player names and Name Cards
 
-- Every newly created account receives one free Name Card (`name_cards_remaining = 1`).
+- Every player receives one free Name Card (`name_cards_remaining = 1`).
 - A player can use the free card to change their display name once. The account username and stable player UUID do not change.
 - After the free card is used, another Name Card costs **5,000 Hackacoins**. The server locks the player row, checks the balance, records the debit in the durable currency ledger and updates the display name in one PostgreSQL transaction.
 - `GET /profile/me` returns the authenticated profile, Hackacoins balance and remaining Name Cards.
