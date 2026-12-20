@@ -57,7 +57,7 @@ export class ProgressionService {
     return { ...profile };
   }
 
-  awardMatch(id: string, displayName: string, placement: number, won: boolean, now = Date.now()): PlayerProfile {
+  awardMatch(id: string, displayName: string, placement: number, won: boolean, now = Date.now(), reward?: { eventId: string; hCoinReward: number }): PlayerProfile {
     let profile = this.profiles.get(id);
     if (!profile) {
       this.getOrCreate(id, displayName, now);
@@ -73,7 +73,8 @@ export class ProgressionService {
     if (won) profile.wins += 1;
     profile.rankTier = rankTier(profile.rankPoints);
     profile.updatedAt = now;
-    this.credit(id, coins, "match-placement", now);
+    if (reward) this.creditCompetitiveReward(id, reward.eventId, reward.hCoinReward, "match-reward", now);
+    else this.credit(id, coins, "match-placement", now);
     return { ...profile };
   }
 
