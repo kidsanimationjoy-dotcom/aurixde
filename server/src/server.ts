@@ -163,6 +163,11 @@ function notifyGlobalTicket(ticket: GlobalMatchTicket): void {
   };
   for (const entry of ticket.players) io.to(entry.playerId).emit("matchmaking:assigned", payload);
 }
+function notifyGlobalTicketCancelled(ticket: GlobalMatchTicket): void {
+  for (const entry of ticket.players) {
+    io.to(playerInstanceChannel(entry.playerId)).emit("matchmaking:cancelled", { ticketId: ticket.id, reason: "A player left the queue." });
+  }
+}
 const playerFor = (room: RoomState, id: string) => room.players.get(id);
 const sendError = (socket: Socket, message: string) => socket.emit("game:error", { message });
 
@@ -711,7 +716,14 @@ io.on("connection", async socket => {
   });
 
   socket.on("matchmaking:cancel", async (ack?: (value: unknown) => void) => {
-    const cancelled = globalMatchmaking ? await globalMatchmaking.cancel(playerId).catch(() => false) : matchmaking.cancel(playerId);
+    if (globalMatchmaking) {
+      const result = await globalMatchmaking.cancel(playerId).catch(() => ({ removed: false }));
+      if (result.ticket) notifyGlobalTicketCancelled(result.ticket);
+      else if (result.removed) socket.emit("matchmaking:cancelled", { ok: true });
+      ack?.({ ok: result.removed });
+      return;
+    }
+    const cancelled = matchmaking.cancel(playerId);
     if (cancelled) socket.emit("matchmaking:cancelled", { ok: true });
     ack?.({ ok: cancelled });
   });
@@ -1026,7 +1038,7 @@ io.on("connection", async socket => {
     else connectedPlayers.delete(playerId);
     if (localRemaining > 0) return;
     matchmaking.cancel(playerId);
-    if (globalMatchmaking) void globalMatchmaking.cancel(playerId).catch(() => false);
+    if (globalMatchmaking) void globalMatchmaking.leaveQueue(playerId).catch(() => false);
     if (socket.data.isAuthenticated && authService && disconnectedPresence.becameOffline) {
       void authService.listFriends(playerId).then(friends => {
         for (const friend of friends) io.to(friend.id).emit("friends:presence", { playerId, online: false });
