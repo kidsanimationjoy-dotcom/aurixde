@@ -100,7 +100,7 @@ Battle Royale rewards are based on final placement: 1st 150; 2nd 100; 3rd 80; 4t
 
 Tournament base rewards: champion 1,000; runner-up 600; third 400; top 8 200; qualified 75; other completed participants 30. Tournament administrators publish a fixed reward budget and individual results must stay within it.
 
-AURIX rank multipliers apply to calculated match/tournament rewards: Spark 1.00×, Builder 1.05×, Developer 1.10×, Architect 1.15×, Innovator 1.20×, Heroic 1.25×, Elite Heroic 1.30×, Legendary 1.35×, Supreme Legendary 1.40×. Rewards are rounded down to whole H-Coins. These are modest progression bonuses, not combat-stat advantages.
+The reward calculator supports AURIX rank multipliers: Spark 1.00×, Builder 1.05×, Developer 1.10×, Architect 1.15×, Innovator 1.20×, Heroic 1.25×, Elite Heroic 1.30×, Legendary 1.35×, Supreme Legendary 1.40×. Rewards are rounded down to whole H-Coins. The current live room-finish path uses the Spark multiplier because player AURIX evolution is not yet connected to stable identity. Tournament publishing currently pays its server-published event amounts without applying the rank multiplier. These are modest progression bonuses, not combat-stat advantages.
 
 The reward engine and idempotent ledger-credit method are implemented and unit-tested. The current live room-finish path maps its existing solo/duo/squad room variants to Battle Royale placement rewards at Spark multiplier. The 1v1, 2v2, 4v4 and Team Duel calculators are ready, but those distinct room types are not yet exposed by the current room-creation protocol. Tournament results continue to use the event's server-published reward amounts within its declared budget; duplicate ledger credits are rejected in-process.
 
