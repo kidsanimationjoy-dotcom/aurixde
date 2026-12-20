@@ -1,0 +1,300 @@
+# HACKATHON Agent Platform Research
+
+Last reviewed: 20 December 2026
+
+## Purpose and scope
+
+This document translates publicly documented patterns from Claude Code, ChatGPT/Codex, GitHub Copilot and llama.cpp into an architecture for HACKATHON's single in-game AI creation chat.
+
+The scope here is the AI creation platform: project understanding, original character appearance and environment concepts, UI, safe code previews, asset workflows, memory, background tasks, verification and release engineering. It does not specify combat or weapon mechanics.
+
+HACKATHON's non-negotiable product constraints remain:
+- One player-facing chat; no separate creation studios.
+- No paid proprietary inference APIs and no required third-party model API keys.
+- Prefer downloadable models running on hardware controlled by the project or user.
+- No silent fallback to hosted inference.
+- Model weights are installed separately with informed consent, licence checks and hardware checks.
+- Generated code is untrusted preview content; never execute it in the live game server.
+- AI output is a proposal until validated and explicitly approved by the player.
+
+## 1. What the reference systems teach us
+
+### Claude Code
+
+Public Claude Code documentation separates several mechanisms that are often incorrectly combined:
+
+- Project instructions (CLAUDE.md): durable project conventions and constraints.
+- Rules: scoped instructions that load for matching files or tasks.
+- Skills: reusable procedures and reference material loaded when relevant.
+- Subagents: focused workers with separate context; the parent receives their result.
+- Hooks: lifecycle-triggered automation. Command hooks can enforce deterministic checks; model-based hooks are judgment-based and should not replace hard validation.
+- Sessions and checkpoints: conversation history can be resumed, and file changes can be reviewed or rewound.
+- Context compaction: long sessions are summarised; critical rules must live outside transient chat history.
+
+Design implication: HACKATHON should store project rules, reusable skills, task history and tool permissions separately. Use deterministic server checks for permissions and schema validation; do not rely on a model instruction to enforce a security boundary.
+
+Official references:
+- https://code.claude.com/docs/en/how-claude-code-works
+- https://code.claude.com/docs/en/features-overview
+- https://code.claude.com/docs/en/hooks
+- https://claude.com/resources/articles/steering-claude-code-skills-hooks-rules-subagents-and-more
+
+### ChatGPT Work and Codex
+
+Public OpenAI documentation describes complementary customization layers:
+
+- AGENTS.md: repository-specific guidance that travels with a project.
+- Memories: useful context learned from prior work.
+- Skills: reusable workflows with optional scripts and reference files.
+- MCP: a standard connection layer for approved external tools.
+- Subagents: specialist workers that can investigate independent tasks in parallel.
+- Work: delegates substantial tasks, shows progress and returns reviewable outputs.
+- Codex: repository-oriented software work, including exploration, edits and checks.
+
+Permission note: Codex subagents inherit the parent session's sandbox and approval settings. A custom agent description alone does not create a separate security sandbox.
+
+Design implication: HACKATHON can have one orchestrator and multiple specialist workers, but all workers must inherit a centrally enforced permission envelope. Their outputs should be merged by the orchestrator only after independent validation.
+
+Official references:
+- https://learn.chatgpt.com/docs/customization/overview
+- https://learn.chatgpt.com/docs/agent-configuration/subagents
+- https://learn.chatgpt.com/docs/get-started-with-work
+- https://learn.chatgpt.com/docs/changelog
+
+### GitHub Copilot and GitHub Actions
+
+GitHub documents:
+- Custom agents with focused instructions and tool access.
+- Agent Skills stored as folders with SKILL.md and optional scripts/resources.
+- MCP connections to external systems.
+- Hooks for deterministic lifecycle automation.
+- Pull requests and reviews for human-inspectable changes.
+- GitHub Actions for repeatable CI jobs, tests, builds and artifacts.
+
+Design implication: use the same open skill-folder pattern where practical, but keep HACKATHON's runtime independent of Copilot. GitHub Actions is the repository's CI/CD system, not HACKATHON's in-game inference engine.
+
+Official references:
+- https://docs.github.com/en/copilot/reference/customization-cheat-sheet
+- https://docs.github.com/en/actions
+- https://docs.github.com/en/copilot
+
+### Astra Pro: public-information boundary
+
+The private architecture, weights, training details and internal orchestration of Astra Pro are not publicly available in the sources reviewed for this document. Do not claim that HACKATHON has inspected or reproduced Astra's internal reasoning. We can learn from publicly documented ChatGPT Work and Codex workflows, and benchmark our own local models against HACKATHON tasks. Product names and model names should not be treated as evidence that proprietary capabilities can be downloaded or run locally.
+
+## 2. Local inference runtime
+
+### Current candidate: llama.cpp
+
+The llama.cpp server documentation lists:
+- CPU and supported GPU backends.
+- GGUF quantized model inference.
+- OpenAI-compatible chat, responses and embeddings endpoints.
+- Parallel decoding and continuous batching.
+- Tool/function calling support, depending on model/template.
+- Constrained JSON response formats.
+- Multimodal input support when the selected model and build support it.
+- Monitoring endpoints.
+
+Official reference:
+- https://github.com/ggml-org/llama.cpp/tree/master/tools/server
+
+Decision: retain llama.cpp as the first local text-runtime candidate. It is not yet a proven production deployment. Test exact builds, model templates, concurrency and hardware before enabling it by default.
+
+Important distinction: a server endpoint advertising tool calling does not mean every model can reliably call tools. The model's training, chat template, tokenizer and runtime compatibility must all be evaluated together.
+
+## 3. Proposed HACKATHON agent architecture
+
+### Player experience
+
+The player always sees one conversation. The system may route internal work to specialists, but the player should not have to select a studio or understand model names.
+
+### Internal components
+
+1. Chat API: validates player session, message size and request limits.
+2. Orchestrator: classifies intent, asks clarifying questions, creates a bounded plan and selects skills/tools.
+3. Task manager: persists status, dependencies, progress, cancellation and retry limits.
+4. Context service: retrieves only relevant project memory, prior approved creations and recent conversation summaries.
+5. Skill registry: loads versioned task procedures on demand.
+6. Model router: chooses a locally available model based on measured capability and resource budget.
+7. Specialist workers: general planner, code-preview worker, visual brief/asset worker, world/environment worker and independent verifier.
+8. Tool gateway: exposes narrow, typed operations rather than arbitrary shell or filesystem access.
+9. Validation pipeline: schema, content, asset metadata, licence, size and performance checks.
+10. Preview and approval UI: shows proposed changes and waits for explicit player approval.
+11. Version service: stores approved revisions and supports rollback.
+12. Audit log: records task, model, tool, permission, validation and approval events.
+
+### Task state machine
+
+Use explicit server-owned states:
+
+- queued
+- planning
+- waiting_for_input
+- running
+- verifying
+- waiting_for_approval
+- completed
+- failed
+- cancelled
+
+Every transition should be validated by the server. A model response cannot directly set a task to completed or approved.
+
+### Task record (proposed)
+
+A durable task record should include:
+- taskId, playerId, projectId and conversationId
+- taskType and bounded user request
+- status, createdAt, updatedAt and deadline
+- plan summary and dependency IDs
+- selected skill versions and model identifier
+- progress events and retry count
+- output draft reference and validation report
+- approval actor/time and approved revision ID
+- cancellation reason and safe error details
+
+Do not store secrets or unnecessary personal information in model context or logs.
+
+## 4. Specialist boundaries
+
+Specialists are internal workers, not separate user-facing studios.
+
+- General/planner: understands the request, creates the plan and asks questions.
+- Code-preview: produces reviewable source proposals only; no execution or live mutation.
+- Visual: creates original character appearance, material, texture and UI briefs; later may call a separately validated asset service.
+- World: creates original peaceful environment and accessibility/performance briefs.
+- Verifier: independently checks output against schemas, policies, licences, asset budgets and acceptance criteria. It cannot approve on the player's behalf.
+
+Start with one loaded model and different specialist prompts/skills. Add separate models only after evaluation proves a meaningful gain and the host has enough RAM/VRAM and throughput.
+
+## 5. Memory and context design
+
+Do not resend the entire conversation and project on every model request.
+
+Use separate stores:
+- Conversation transcript: user-visible chat history.
+- Project facts: durable, explicitly approved facts about the current project.
+- Creation catalogue: approved assets and their metadata.
+- Task records: state and summaries of unfinished work.
+- Skills: versioned procedures, not user memory.
+- Retrieval index: searchable summaries and project files.
+
+At task start, retrieve a small relevant context package. After a task, store a concise decision/result summary. Keep provenance and timestamps so outdated facts can be replaced. Provide user controls for inspecting and deleting project history according to the product's privacy policy.
+
+## 6. Tool permissions and safety
+
+Follow the principle of least privilege:
+- Each worker receives only the typed tools it needs.
+- Read-only project inspection is the default.
+- Writes go to a draft workspace, never directly into live authoritative state.
+- No arbitrary model-generated shell commands.
+- No arbitrary code execution in the live game process.
+- No direct model access to secrets, payment credentials or unrestricted player data.
+- Network access is disabled by default for local workers; approved connectors are explicit.
+- Limit task duration, tokens, retries, file size, asset size and concurrent workers.
+- Require player approval for publishing or applying generated creations.
+- Keep a human-readable audit trail and support cancellation.
+
+A deterministic validator is a security boundary; an LLM verifier is an additional quality check, not a substitute.
+
+## 7. Asset-generation pipeline research requirements
+
+The current Visual and World specialists produce text briefs, not finished assets. Before claiming real image or 3D generation, research and test each exact model/service for:
+- Official model card and exact licence.
+- Weight provenance and redistribution rights.
+- Commercial-use restrictions and attribution requirements.
+- RAM, VRAM, disk and runtime requirements.
+- Supported image dimensions, formats and control inputs.
+- Output consistency and repeatability.
+- Safety and originality checks.
+- Export to supported formats and reliable Godot import.
+- Mesh topology, materials, rigging, animation and LOD quality for 3D assets.
+- Performance on representative Windows and Android hardware.
+
+ComfyUI remains a possible local image workflow host, not an integrated HACKATHON dependency. A separate 3D generation worker remains research-only until an exact model and complete import/validation path pass testing.
+
+## 8. Evaluation plan before choosing models
+
+Create a fixed, safe benchmark set from actual HACKATHON creation tasks:
+- Understand a multi-part request and ask a useful clarification.
+- Produce valid structured character-appearance drafts.
+- Produce original peaceful environment briefs.
+- Create bounded UI component proposals.
+- Produce code previews that pass static checks without execution.
+- Correct malformed JSON/schema output.
+- Summarise a long project history without losing approved constraints.
+- Use an allowed tool and refuse an unapproved tool.
+- Recover from a simulated tool timeout or failed validation.
+- Maintain task state across a server restart.
+
+Measure:
+- Task success rate and independent reviewer score.
+- Schema-valid output rate.
+- Unsupported-claim rate.
+- Tool selection accuracy.
+- First-token latency and total latency.
+- Tokens/second.
+- Cold start and model load time.
+- Peak RAM/VRAM and disk use.
+- Context growth and retrieval accuracy.
+- Concurrent request throughput and queue wait.
+- Recovery success after interruption.
+
+Do not select a model based only on parameter count or a vendor's benchmark score. Benchmark the exact quantized artifact, runtime build, prompt template and target hardware.
+
+## 9. Current repository baseline inspected
+
+Repository: kidsanimationjoy-dotcom/aurixde, branch main.
+
+Observed:
+- The server has an AI gateway with General, Code, Visual and World specialist prompts.
+- The gateway currently accepts a bounded recent message array and sends a single request to the configured provider.
+- The local provider is configured as llama.cpp, with loopback endpoint validation and no Authorization header.
+- A bounded creation draft validator exists, but the repository documentation says it is not yet connected to the live chat.
+- The local model setup script offers smoke-test, balanced and high-quality profiles, but the model artifacts and exact conversion provenance still require verification.
+- The current local AI architecture uses one model with specialist prompts; there is no evidence yet of a persistent multi-agent task engine, durable project memory, skill registry, parallel worker orchestration or independent verification service.
+- GitHub Actions currently has separate server typecheck/tests and Godot validation/export workflows.
+
+Latest observed server workflow run at review time:
+- Run ID: 50667596161
+- Result: success
+- Steps: npm install, npm run build, npm test all completed successfully.
+
+This CI result verifies the server checks in that workflow only. It does not prove that a local model is installed, that model output is good, or that Android/Windows exports and physical-device performance are production-ready.
+
+## 10. Recommended implementation sequence
+
+1. Add durable task records and an explicit state machine.
+2. Connect the existing creation validator to the live chat response path.
+3. Add draft preview, explicit approval, revision and rollback.
+4. Add project memory and context retrieval with provenance.
+5. Add a versioned skill registry and tool allowlists.
+6. Add bounded specialist workers, initially sequential; introduce parallel execution only for independent tasks.
+7. Add an independent deterministic verifier and optional model-based reviewer.
+8. Add local image generation only after exact model/licence/hardware validation.
+9. Add 3D asset worker only after end-to-end import and quality tests.
+10. Add model benchmark harness and hardware-aware routing.
+11. Add durable production storage, observability, privacy controls and load testing.
+
+## 11. Open questions — do not mark complete prematurely
+
+- Which exact Qwen GGUF artifact and quantization will be used in the first supported release?
+- Which local vision model can analyse reference images reliably within target hardware limits?
+- Which image-generation workflow has acceptable licence terms and output consistency?
+- Is there a genuinely usable local 3D generation model and export path for Godot?
+- What are minimum and recommended RAM/VRAM specifications?
+- What is the maximum safe number of concurrent workers per host?
+- Which persistent database and object storage are selected for production?
+- How are project memory retention, export and deletion handled?
+- What moderation, provenance and asset-licence checks are required before publishing?
+
+## Research conclusion
+
+The useful combined pattern is:
+
+- Claude: clear separation of instructions, on-demand skills, isolated workers, hooks, sessions and checkpoints.
+- ChatGPT/Codex: one conversational experience, project guidance, memory, skills, MCP and delegated specialist work.
+- GitHub: constrained agents, reviewable changes, deterministic CI and release artifacts.
+- llama.cpp: a candidate local runtime with structured output, tool calling, batching and multimodal support where compatible.
+
+HACKATHON should implement these patterns in its own local-first agent platform. It should not claim to clone proprietary model internals or use Astra Pro, Claude or Copilot as hidden inference dependencies.
