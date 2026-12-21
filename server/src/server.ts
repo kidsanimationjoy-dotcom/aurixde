@@ -8,6 +8,9 @@ import { createClient } from "redis";
 import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway } from "./aiGateway.js";
+import { buildAiCreationPrompt, describeCreationDraft, parseAiCreationDraft } from "./aiCreation.js";
+import { CREATION_KINDS, type CreationKind } from "./creationContract.js";
+import { authorizeAurixCreation, getAurixRankPolicy } from "./aurixRankPolicy.js";
 import { ProgressionService } from "./progression.js";
 import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
@@ -83,6 +86,16 @@ if (redisPubClient && redisSubClient) {
 }
 const globalMatchmaking = redisPubClient ? new RedisMatchmakingCoordinator(redisPubClient, 120, regionEndpoints) : null;
 
+interface RoomCreationDraftRecord {
+  id: string;
+  roomCode: string;
+  createdBy: string;
+  aurixRank: string;
+  draft: import('./creationContract.js').CreationDraft;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: number;
+}
+const roomCreationDrafts = new Map<string, RoomCreationDraftRecord[]>();
 const rooms = new Map<string, RoomState>();
 const globalTicketRooms = new Map<string, string>();
 const matchmaking = new MatchmakingQueue();
@@ -697,6 +710,56 @@ io.on("connection", async socket => {
   socket.on("ai:chat", async (payload: { messages?: unknown; specialist?: "auto" | "general" | "code" | "visual" | "world" }, ack?: (value: unknown) => void) => {
     const result = await aiGateway.chat(playerId, payload?.messages, Date.now(), payload?.specialist ?? "auto");
     ack?.(result);
+  });
+  socket.on("ai:create", async (payload: { kind?: string; prompt?: string }, ack?: (value: unknown) => void) => {
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status !== "active") return ack?.({ ok: false, error: "Start a match first. Vibe Coding creates drafts inside your active game room only." });
+    const kind = String(payload?.kind ?? "") as CreationKind;
+    if (!CREATION_KINDS.includes(kind)) return ack?.({ ok: false, error: "Choose a supported room creation type." });
+    const rank = "Spark" as const;
+    const policy = getAurixRankPolicy(rank);
+    const permission = authorizeAurixCreation(rank, kind, kind === "code_preview" ? 1 : 0, kind === "character_appearance" ? 1 : 0);
+    if (!permission.allowed) return ack?.({ ok: false, error: permission.error, rank });
+    let prompt: string;
+    try { prompt = buildAiCreationPrompt({ kind, prompt: String(payload?.prompt ?? "") }, policy.maxCharacterCosmeticTraits); }
+    catch (error) { return ack?.({ ok: false, error: error instanceof Error ? error.message : "Enter a creation request." }); }
+    const specialist = kind === "peaceful_environment" ? "world" : kind === "code_preview" ? "code" : "visual";
+    const result = await aiGateway.chat(playerId, [{ role: "user", content: prompt }], Date.now(), specialist);
+    if (!result.ok) return ack?.(result);
+    const parsed = parseAiCreationDraft(result.content, kind);
+    if (!parsed.ok) return ack?.(parsed);
+    const traits = kind === "character_appearance" ? parsed.draft.tags.length : 0;
+    const codeLength = kind === "code_preview" ? (parsed.draft.code?.length ?? 0) : 0;
+    const finalPermission = authorizeAurixCreation(rank, kind, codeLength, traits);
+    if (!finalPermission.allowed) return ack?.({ ok: false, error: finalPermission.error, rank });
+    const drafts = roomCreationDrafts.get(room.code) ?? [];
+    if (drafts.length >= 20) return ack?.({ ok: false, error: "This room has reached its 20-draft limit. Start a new room to create more." });
+    const record: RoomCreationDraftRecord = { id: randomUUID(), roomCode: room.code, createdBy: playerId, aurixRank: rank, draft: parsed.draft, status: "pending", createdAt: Date.now() };
+    drafts.push(record);
+    roomCreationDrafts.set(room.code, drafts);
+    const publicDraft = { ...record, summary: describeCreationDraft(record.draft) };
+    io.to(roomChannel(room)).emit("ai:draft:created", publicDraft);
+    return ack?.({ ok: true, draft: publicDraft, rank, roomScoped: true, gameplayPaused: false });
+  });
+
+  socket.on("ai:draft:list", (ack?: (value: unknown) => void) => {
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room) return ack?.({ ok: false, error: "Join a game room to view its AURIX drafts." });
+    const drafts = (roomCreationDrafts.get(room.code) ?? []).map(record => ({ ...record, summary: describeCreationDraft(record.draft) }));
+    ack?.({ ok: true, drafts, roomCode: room.code });
+  });
+
+  socket.on("ai:draft:approve", (payload: { draftId?: string }, ack?: (value: unknown) => void) => {
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status !== "active") return ack?.({ ok: false, error: "The active game room is required." });
+    const record = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === String(payload?.draftId ?? ""));
+    if (!record) return ack?.({ ok: false, error: "Draft not found in this room." });
+    if (record.createdBy !== playerId && room.hostId !== playerId) return ack?.({ ok: false, error: "Only the creator or room host can approve this draft." });
+    if (record.status !== "pending") return ack?.({ ok: false, error: "This draft has already been reviewed." });
+    record.status = "approved";
+    const approved = { ...record, summary: describeCreationDraft(record.draft), appliesToLiveMatch: false };
+    io.to(roomChannel(room)).emit("ai:draft:approved", approved);
+    ack?.({ ok: true, draft: approved, savedToRoomBoard: true, appliesToLiveMatch: false });
   });
 
   socket.on("tournament:join", async (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
