@@ -124,6 +124,10 @@ var training_targets_remaining := 0
 var local_training_mode := true
 var local_zone_damage_timer := 0.0
 var local_match_finished := false
+var health_bar: ProgressBar
+var safe_zone_alert: Label
+var pickup_nodes: Array[Area3D] = []
+var world_elapsed := 0.0
 
 func _ready() -> void:
 	_load_local_settings()
@@ -137,6 +141,12 @@ func _ready() -> void:
 	_update_status()
 
 func _process(delta: float) -> void:
+	world_elapsed += delta
+	for i in range(pickup_nodes.size()):
+		var pickup := pickup_nodes[i]
+		if is_instance_valid(pickup):
+			pickup.rotation.y += delta * 1.25
+			pickup.position.y = 0.65 + sin(world_elapsed * 2.1 + float(i)) * 0.12
 	if match_live and network_bridge and bool(network_bridge.get("is_socket_connected")) and player:
 		movement_sync_timer += delta
 		if movement_sync_timer >= 0.12:
@@ -302,6 +312,7 @@ func _add_energy_pickups() -> void:
 		pickup.position = Vector3(-35 + i * 13, 0.65, 18 if i % 2 == 0 else -18)
 		pickup.body_entered.connect(_on_pickup_body_entered.bind(pickup))
 		add_child(pickup)
+		pickup_nodes.append(pickup)
 
 func _on_pickup_body_entered(body: Node3D, pickup: Area3D) -> void:
 	if body != player or not is_instance_valid(pickup):
@@ -449,6 +460,44 @@ func _build_hud() -> void:
 	status_label.position = Vector2(24, 54)
 	status_label.add_theme_font_size_override("font_size", 15)
 	root.add_child(status_label)
+
+	health_bar = ProgressBar.new()
+	health_bar.min_value = 0
+	health_bar.max_value = 100
+	health_bar.value = 100
+	health_bar.show_percentage = false
+	health_bar.custom_minimum_size = Vector2(260, 18)
+	health_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	health_bar.offset_left = -130
+	health_bar.offset_right = 130
+	health_bar.offset_top = -42
+	health_bar.offset_bottom = -24
+	root.add_child(health_bar)
+
+	var health_caption := Label.new()
+	health_caption.text = "VITALITY"
+	health_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	health_caption.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	health_caption.offset_left = -130
+	health_caption.offset_right = 130
+	health_caption.offset_top = -66
+	health_caption.offset_bottom = -46
+	health_caption.add_theme_color_override("font_color", BRAND_CYAN)
+	root.add_child(health_caption)
+
+	safe_zone_alert = Label.new()
+	safe_zone_alert.text = "RETURN TO THE SAFE ZONE"
+	safe_zone_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	safe_zone_alert.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	safe_zone_alert.offset_left = -190
+	safe_zone_alert.offset_right = 190
+	safe_zone_alert.offset_top = 62
+	safe_zone_alert.offset_bottom = 94
+	safe_zone_alert.add_theme_font_size_override("font_size", 20)
+	safe_zone_alert.add_theme_color_override("font_color", Color("#FFB86B"))
+	safe_zone_alert.visible = false
+	root.add_child(safe_zone_alert)
+
 	profile_label = Label.new()
 	profile_label.position = Vector2(24, 78)
 	profile_label.add_theme_font_size_override("font_size", 13)
@@ -2161,7 +2210,22 @@ func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 
 func _update_status() -> void:
 	if status_label:
-		status_label.text = "HEALTH %d  |  TARGETS %d  |  PULSES %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d%s" % [local_health, training_targets_remaining, energy_bursts, safe_radius, int(match_time) / 60, int(match_time) % 60, "  •  PRACTICE OVER" if local_match_finished and local_training_mode else ""]
+		status_label.text = "TARGETS %d  |  PULSES %d  |  SAFE ZONE %.0fm  |  TIME %03d:%02d%s" % [training_targets_remaining, energy_bursts, safe_radius, int(match_time) / 60, int(match_time) % 60, "  •  PRACTICE OVER" if local_match_finished and local_training_mode else ""]
+	if health_bar:
+		health_bar.value = local_health
+		var fill_color := Color("#42E6A4") if local_health > 60 else Color("#E9BD62") if local_health > 30 else Color("#F06B78")
+		var fill_style := StyleBoxFlat.new()
+		fill_style.bg_color = fill_color
+		fill_style.set_corner_radius_all(6)
+		health_bar.add_theme_stylebox_override("fill", fill_style)
+	if safe_zone_alert:
+		var outside_zone := local_training_mode and player != null and Vector2(player.global_position.x, player.global_position.z).length() > safe_radius
+		safe_zone_alert.visible = outside_zone and not local_match_finished
+		if local_match_finished and local_training_mode:
+			safe_zone_alert.text = "PRACTICE COMPLETE"
+			safe_zone_alert.visible = true
+		else:
+			safe_zone_alert.text = "RETURN TO THE SAFE ZONE"
 
 
 func _refresh_tournaments() -> void:
