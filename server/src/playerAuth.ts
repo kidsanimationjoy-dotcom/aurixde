@@ -102,7 +102,7 @@ export class PlayerAuthService {
     try {
       await client.query("BEGIN");
       const inserted = await client.query<AuthenticatedPlayer>(
-        "INSERT INTO players (username, display_name, password_hash, auth_provider) VALUES ($1, $2, $3, 'local') RETURNING id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", h_coins AS \"hCoins\"",
+        "INSERT INTO players (username, display_name, password_hash, auth_provider) VALUES ($1, $2, $3, 'local') RETURNING id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", aurix_level AS \"aurixLevel\", aurix_total_coins_spent AS \"aurixTotalCoinsSpent\", h_coins AS \"hCoins\"",
         [username, displayName, passwordHash]
       );
       const result = await this.createSession(client, inserted.rows[0]);
@@ -121,7 +121,7 @@ export class PlayerAuthService {
     const username = normalizeUsername(usernameInput);
     const password = normalizePassword(passwordInput);
     const result = await this.pool.query<AuthenticatedPlayer & { passwordHash: string }>(
-      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", h_coins AS \"hCoins\", password_hash AS \"passwordHash\" FROM players WHERE LOWER(username) = LOWER($1) AND auth_provider = 'local'",
+      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", aurix_level AS \"aurixLevel\", aurix_total_coins_spent AS \"aurixTotalCoinsSpent\", h_coins AS \"hCoins\", password_hash AS \"passwordHash\" FROM players WHERE LOWER(username) = LOWER($1) AND auth_provider = 'local'",
       [username]
     );
     const row = result.rows[0];
@@ -154,7 +154,7 @@ export class PlayerAuthService {
   async authenticate(accessToken: unknown): Promise<AuthenticatedPlayer | null> {
     if (typeof accessToken !== "string" || accessToken.length < 40 || accessToken.length > 128) return null;
     const result = await this.pool.query<AuthenticatedPlayer>(
-      "SELECT p.id, p.username, p.display_name AS \"displayName\", p.name_cards_remaining AS \"nameCardsRemaining\", p.h_coins AS \"hCoins\" FROM player_sessions s JOIN players p ON p.id = s.player_id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()",
+      "SELECT p.id, p.username, p.display_name AS \"displayName\", p.name_cards_remaining AS \"nameCardsRemaining\", p.aurix_level AS \"aurixLevel\", p.aurix_total_coins_spent AS \"aurixTotalCoinsSpent\", p.h_coins AS \"hCoins\" FROM player_sessions s JOIN players p ON p.id = s.player_id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()",
       [tokenHash(accessToken)]
     );
     if (!result.rows[0]) return null;
@@ -516,7 +516,7 @@ export class PlayerAuthService {
         [playerId, -price]
       );
       const updated = await client.query(
-        "UPDATE players SET h_coins = h_coins - $2, name_cards_remaining = name_cards_remaining + 1, updated_at = NOW() WHERE id = $1 RETURNING name_cards_remaining AS \"nameCardsRemaining\", h_coins AS \"hCoins\"",
+        "UPDATE players SET h_coins = h_coins - $2, name_cards_remaining = name_cards_remaining + 1, updated_at = NOW() WHERE id = $1 RETURNING name_cards_remaining AS \"nameCardsRemaining\", aurix_level AS \"aurixLevel\", aurix_total_coins_spent AS \"aurixTotalCoinsSpent\", h_coins AS \"hCoins\"",
         [playerId, price]
       );
       await client.query("COMMIT");
@@ -656,7 +656,7 @@ export class PlayerAuthService {
         return { ok: false as const, error: "NO_NAME_CARD", nameCardsRemaining: 0, hCoins: Number(current.h_coins) };
       }
       const updated = await client.query(
-        "UPDATE players SET display_name = $2, name_cards_remaining = name_cards_remaining - 1, updated_at = NOW() WHERE id = $1 RETURNING id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", h_coins AS \"hCoins\"",
+        "UPDATE players SET display_name = $2, name_cards_remaining = name_cards_remaining - 1, updated_at = NOW() WHERE id = $1 RETURNING id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", aurix_level AS \"aurixLevel\", aurix_total_coins_spent AS \"aurixTotalCoinsSpent\", h_coins AS \"hCoins\"",
         [playerId, displayName]
       );
       await client.query("COMMIT");
