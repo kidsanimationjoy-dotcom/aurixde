@@ -6,9 +6,7 @@ This document separates implemented foundations from release blockers. A feature
 
 ## Verified CI baseline
 
-The latest reviewed runs completed successfully:
-- Server workflow run 50740993374: type-check, database migrations, build, test suite, npm audit at high severity, and Docker image build.
-- Client workflow run 50740937666: headless Godot validation, Windows export, and Android APK export.
+The latest completed client validation at this review point is workflow run 50807956788: headless Godot validation, Windows export, and Android APK export all passed. The newer version-comparison change is awaiting its own CI run. The latest server workflow run 50775106192 passed type-check, database migration, build, tests, npm audit at high severity, and Docker image build.
 
 These are automated build checks, not proof of a complete end-to-end playable release, production deployment, load capacity, or store approval.
 
@@ -49,6 +47,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Add restore controls that copy an owned saved version into a new active room as a new pending version; restore never overwrites the source or directly changes the live match.
 - [ ] Persist standalone task-run events, detailed reviewer feedback and preview/test history in the production database.
 - [x] Add deterministic, non-executable 2D Godot concept previews for character appearance, peaceful environments, UI components, graphics profiles, non-combat interactions and code-review drafts; preview current and saved versions in the single AURIX chat.
+- [x] Compare a saved version with its nearest earlier sibling version, show both read-only previews and changed top-level fields, and provide a safe undo that restores the earlier version as a new pending copy without overwriting history.
 - [ ] Upgrade concept previews into production 3D/in-engine assets and add a validate-preview-refine loop.
 - [ ] Add Git-backed game-content revision snapshots and rollback for approved room templates; never execute untrusted code in the live game.
 - [ ] Connect authorised GitHub repository/CI diagnostics as a developer-only capability, not unrestricted in-match source access.
