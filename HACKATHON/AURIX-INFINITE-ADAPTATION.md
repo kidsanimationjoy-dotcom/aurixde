@@ -11,13 +11,13 @@ The two products remain separate. HACKATHON's AURIX is a room-scoped creation as
 | AURIX INFINITE capability | HACKATHON adaptation | Status |
 | --- | --- | --- |
 | Prompt-to-project generation | Prompt-to-room creation drafts with a planning agent, specialist generator, independent reviewer and one bounded repair pass | Implemented in `aurixOrchestrator.ts`; end-to-end provider-backed tests running |
-| Conversational project context | Bounded recent context, task plan and private owner-specific room memory | PostgreSQL room memory implemented with authenticated CRUD, room-instance isolation, 30-note cap, unified-chat save/load controls and bounded context injection; task-run/draft history still outstanding |
+| Conversational project context | Bounded recent context, task plan and private owner-specific room memory | PostgreSQL room memory implemented with authenticated CRUD, room-instance isolation, 30-note cap, unified-chat save/load controls and bounded context injection. Immutable owner-scoped draft versions, cross-room history and revision controls are also implemented; standalone task-run/reviewer-event history remains outstanding |
 | JSON-only generation contract | Strict JSON object parsing and schema validation | Implemented in current creation path |
 | Multi-provider AI runtime | One AURIX chat routed through configured Claude and OpenAI-compatible providers, with optional local llama.cpp fallback | Server-side provider routing and ordered failover implemented; provider credentials/model IDs and billing require operator configuration |
 | Project file/path validation | Typed room creation schema; never accept arbitrary paths | Implemented for current draft kinds |
 | Build and preview pipeline | Declarative Godot preview renderer for approved room drafts | Not implemented yet |
 | Isolated framework build worker | Not copied into live game; any future code tooling must use a separate disposable sandbox | Not deployed in AURIX INFINITE; not enabled in HACKATHON |
-| Test-and-repair workflow | Plan → generate → schema validate → independent review → one bounded repair → explicit player approval | Server orchestration implemented; deterministic Godot preview renderer and revision UI remain outstanding |
+| Test-and-repair workflow | Plan → generate → schema validate → independent review → one bounded repair → explicit player approval | Server orchestration implemented; immutable draft revisions and history UI added; deterministic Godot preview renderer remains outstanding |
 | Git history, deploy and domains | Not relevant to a live match room | Excluded |
 
 ## Fast in-game generation path
@@ -46,9 +46,9 @@ AURIX never receives permission to execute generated code. Code previews remain 
 
 ## Remaining work before full Vibe Coding
 
-1. Persist task runs, immutable room-draft versions and review history in PostgreSQL.
+1. Persist standalone task runs, detailed reviewer feedback and preview/test history in PostgreSQL (immutable draft versions are implemented).
 2. Connect the player's real persistent AURIX rank to the creation policy.
-3. Add a compact room-scoped editor with recent prompt context and incremental change requests.
+3. Add a compact room-scoped editor with side-by-side version comparison, explicit restore/rollback and incremental change requests.
 4. Build deterministic Godot preview renderers for character appearance, peaceful environment, UI and graphics profiles.
 5. Add a validate → preview → refine loop with bounded retries and visible progress.
 6. Benchmark prompt-to-preview latency on the target server and Android devices; do not promise a fixed response time until measured.
@@ -56,4 +56,4 @@ AURIX never receives permission to execute generated code. Code previews remain 
 
 ## Current truth
 
-The game now adapts AURIX INFINITE's agent workflow: a planner creates bounded acceptance criteria, a specialist creates a typed room draft, a reviewer checks quality and scope, and one bounded repair pass is available. The server still validates rank permissions and the creation schema, and the player/host must approve. This is not a copy of AURIX INFINITE's full-stack website builder. Private PostgreSQL-backed room memory and in-chat save/load controls are implemented. Server migration/build/tests/Docker and Godot headless validation/Windows/Android prototype exports passed for the room-memory changes. Task-run/draft-version history, deterministic Godot preview/rendering and real-device performance validation remain open.
+The game now adapts AURIX INFINITE's agent workflow: a planner creates bounded acceptance criteria, a specialist creates a typed room draft, a reviewer checks quality and scope, and one bounded repair pass is available. The server still validates rank permissions and the creation schema, and the player/host must approve. This is not a copy of AURIX INFINITE's full-stack website builder. Private PostgreSQL-backed room memory, immutable owner-scoped draft versions, saved history across rooms/restarts, and revision prompts using the selected previous draft are implemented. The Godot history/revision UI passed headless validation and Windows/Android prototype exports. The latest server workflow passed migration, build and test steps; Docker build was still running at the time of this documentation update. Standalone task-run/reviewer-event history, comparison/restore UI, deterministic Godot preview/rendering and real-device performance validation remain open.
