@@ -48,7 +48,8 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Add revision prompts that load a validated prior draft as context and save a new version without overwriting the original; a saved version can seed a revision in a later room.
 - [x] Add restore controls that copy an owned saved version into a new active room as a new pending version; restore never overwrites the source or directly changes the live match.
 - [ ] Persist standalone task-run events, detailed reviewer feedback and preview/test history in the production database.
-- [ ] Add deterministic Godot preview rendering and a validate-preview-refine loop.
+- [x] Add deterministic, non-executable 2D Godot concept previews for character appearance, peaceful environments, UI components, graphics profiles, non-combat interactions and code-review drafts; preview current and saved versions in the single AURIX chat.
+- [ ] Upgrade concept previews into production 3D/in-engine assets and add a validate-preview-refine loop.
 - [ ] Add Git-backed game-content revision snapshots and rollback for approved room templates; never execute untrusted code in the live game.
 - [ ] Connect authorised GitHub repository/CI diagnostics as a developer-only capability, not unrestricted in-match source access.
 
@@ -97,7 +98,8 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 ### P1 — AURIX Vibe Coding completion
 - Connect the real persisted AURIX rank to creation permissions.
-- Turn approved declarative drafts into deterministic in-game previews for supported character cosmetics, peaceful environments, UI and noncombat interactions.
+- [x] Render safe deterministic 2D concept previews for supported character cosmetics, peaceful environments, UI and noncombat interactions; inspect saved versions from history.
+- [ ] Turn approved declarative drafts into production 3D/in-engine assets, with preview validation and refinement.
 - [x] Add immutable owner-scoped draft versions, history browsing across rooms/restarts, and revision prompts that preserve earlier versions.
 - [ ] Add side-by-side draft comparison, undo/redo controls, preview validation and a fuller rejection/review flow.
 - Add asset budgets, memory/performance limits and room-owner permission checks.
@@ -130,4 +132,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, immutable owner-scoped draft versions, cross-room saved history, revision context, and the local settings screen are implemented in the repository. The Godot history/revision interface passed headless validation plus Windows and Android prototype exports. Client workflow run 50775064507 passed headless Godot validation, Windows export and Android APK export including the restore control. Server workflow run 50774720035 passed migration, build, tests, audit and Docker build. Latest restore/revision server workflow 50775106192 also passed migration, build, tests, audit and Docker build. Standalone task-run/review-event history, side-by-side compare/restore UI and deterministic Godot previews remain outstanding. The game is still not release-ready.
+Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, immutable owner-scoped draft versions, cross-room saved history, revision context, and the local settings screen are implemented in the repository. The Godot history/revision interface passed headless validation plus Windows and Android prototype exports. Client workflow run 50775064507 passed headless Godot validation, Windows export and Android APK export including the restore control. Server workflow run 50774720035 passed migration, build, tests, audit and Docker build. Latest restore/revision server workflow 50775106192 also passed migration, build, tests, audit and Docker build. Standalone task-run/review-event history, side-by-side compare/undo UI, production 3D previews and a validate-preview-refine loop remain outstanding. Deterministic 2D concept previews are implemented; the latest cross-platform CI run is still verifying Android export. The game is still not release-ready.
