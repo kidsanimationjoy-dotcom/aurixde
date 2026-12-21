@@ -981,11 +981,9 @@ io.on("connection", async socket => {
 
   socket.on("ai:draft:history", async (ack?: (value: unknown) => void) => {
     if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "Sign in to access saved AURIX draft history." });
-    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId) && candidate.status !== "finished");
-    if (!room) return ack?.({ ok: false, error: "Join the room where you created the drafts." });
     try {
-      const versions = await authService.listAurixDraftVersions(playerId, room.code, room.createdAt);
-      return ack?.({ ok: true, versions, roomCode: room.code, limit: 50 });
+      const versions = await authService.listRecentAurixDraftVersions(playerId, 50);
+      return ack?.({ ok: true, versions, limit: 50 });
     } catch {
       return ack?.({ ok: false, error: "Could not load AURIX draft history." });
     }
