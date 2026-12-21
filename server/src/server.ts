@@ -989,6 +989,49 @@ io.on("connection", async socket => {
     ack?.({ ok: true, drafts, roomCode: room.code });
   });
 
+  socket.on("ai:draft:restore", async (payload: { draftId?: string }, ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "Sign in to restore a saved AURIX draft." });
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId) && candidate.status === "active");
+    if (!room) return ack?.({ ok: false, error: "Start a match before restoring a room draft." });
+    const savedVersion = await authService.getAurixDraftVersion(playerId, String(payload?.draftId ?? ""));
+    if (!savedVersion) return ack?.({ ok: false, error: "Saved draft version not found." });
+    const validated = validateCreationDraft(savedVersion.draft);
+    if (!validated.ok) return ack?.({ ok: false, error: "This saved draft is no longer valid for restoration." });
+    const account = await authService.loadPlayerProfile(playerId);
+    const rank = rankForLevel(Math.max(1, Math.min(9, Number(account?.aurixLevel ?? 1))) as AurixLevel);
+    const kind = validated.draft.kind;
+    const traits = kind === "character_appearance" ? validated.draft.tags.length : 0;
+    const codeLength = kind === "code_preview" ? (validated.draft.code?.length ?? 0) : 0;
+    const permission = authorizeAurixCreation(rank, kind, codeLength, traits);
+    if (!permission.allowed) return ack?.({ ok: false, error: permission.error, rank });
+    const drafts = roomCreationDrafts.get(room.code) ?? [];
+    if (drafts.length >= 20) return ack?.({ ok: false, error: "This room has reached its 20-draft limit." });
+    const saved = await authService.saveAurixDraftVersion(
+      playerId, room.code, room.createdAt, rank, kind, validated.draft,
+      savedVersion.plan, savedVersion.providers, Boolean(savedVersion.repaired), String(payload?.draftId ?? "")
+    );
+    if (!saved.ok) return ack?.({ ok: false, error: saved.error });
+    const record: RoomCreationDraftRecord = {
+      id: saved.version.id,
+      draftKey: saved.version.draftKey,
+      version: saved.version.version,
+      roomCode: room.code,
+      createdBy: playerId,
+      aurixRank: rank,
+      draft: validated.draft,
+      plan: savedVersion.plan as AurixTaskPlan | undefined,
+      providers: savedVersion.providers as string[] | undefined,
+      repaired: Boolean(savedVersion.repaired),
+      status: "pending",
+      createdAt: saved.version.createdAt
+    };
+    drafts.push(record);
+    roomCreationDrafts.set(room.code, drafts);
+    const publicDraft = { ...record, summary: describeCreationDraft(record.draft) };
+    io.to(roomChannel(room)).emit("ai:draft:created", publicDraft);
+    return ack?.({ ok: true, draft: publicDraft, rank, restored: true, savedToNewVersion: true, appliesToLiveMatch: false });
+  });
+
   socket.on("ai:draft:history", async (ack?: (value: unknown) => void) => {
     if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "Sign in to access saved AURIX draft history." });
     try {
