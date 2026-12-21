@@ -158,6 +158,22 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(await service.setAurixDraftVersionStatus(first.player.id, "R7XK2M", roomStartedAt, secondDraft.version.id, "approved"), true);
     const approvedHistory = await service.listAurixDraftVersions(first.player.id, "R7XK2M", roomStartedAt);
     assert.equal(approvedHistory.find(item => item.id === secondDraft.version.id)?.status, "approved");
+
+    const nextRoomStartedAt = roomStartedAt + 10;
+    const restoredDraft = await service.saveAurixDraftVersion(
+      first.player.id, "R7XK2N", nextRoomStartedAt, "Builder", "peaceful_environment",
+      { kind: "peaceful_environment", title: "Garden Plaza Restored", description: "Continue from saved history in a new room.", tags: ["restored"], requiresApproval: true },
+      { objective: "Continue saved work", steps: ["Load", "Revise", "Review"], acceptanceCriteria: ["New room"], riskChecks: ["Owner only"] },
+      ["test-provider"], false, secondDraft.version.id
+    );
+    assert.equal(restoredDraft.ok, true);
+    if (!restoredDraft.ok) throw new Error("AURIX could not branch a saved draft into a new room");
+    assert.equal(restoredDraft.version.version, 3);
+    assert.equal(restoredDraft.version.draftKey, firstDraft.version.draftKey);
+    const recentHistory = await service.listRecentAurixDraftVersions(first.player.id);
+    assert.equal(recentHistory.length, 3);
+    assert.equal(recentHistory.some(item => item.id === firstDraft.version.id), true);
+    assert.equal((await service.listRecentAurixDraftVersions(second.player.id)).length, 0);
   } finally {
     await service.close();
   }
