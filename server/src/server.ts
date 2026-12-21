@@ -470,6 +470,24 @@ app.get("/health", (_req, res) => res.json({
   redisAdapter: Boolean(redisPubClient?.isOpen && redisSubClient?.isOpen),
   authenticationRequired: process.env.AUTH_REQUIRED === "true"
 }));
+
+app.get("/ready", (_req, res) => {
+  const redisReady = !redisPubClient || Boolean(redisPubClient.isReady && redisSubClient?.isReady);
+  const databaseConfigured = Boolean(process.env.DATABASE_URL);
+  const authConfigurationValid = process.env.AUTH_REQUIRED !== "true" || Boolean(authService);
+  const ready = redisReady && authConfigurationValid;
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ready" : "not_ready",
+    service: "hackathon-realtime",
+    region: serverRegion,
+    instanceId: serverInstanceId,
+    dependencies: {
+      redis: redisPubClient ? (redisReady ? "ready" : "not_ready") : "not_configured",
+      database: databaseConfigured ? "configured" : "not_configured",
+      authentication: authService ? "configured" : "guest_mode"
+    }
+  });
+});
 app.get("/regions", (_req, res) => res.json({
   currentRegion: serverRegion,
   regions: regionEndpoints.map(endpoint => ({ region: endpoint.region, url: endpoint.url, instanceId: endpoint.instanceId }))
