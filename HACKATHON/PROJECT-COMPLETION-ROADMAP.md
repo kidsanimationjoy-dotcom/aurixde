@@ -18,7 +18,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - Account registration/login and authenticated sockets.
 - Player progression, match settlement, H-Coins, store inventory, name cards, tournament entry-card redemption.
 - Room creation/joining, room-scoped AURIX creation drafts, explicit approval, and safe declarative creation contracts.
-- Local-only AI gateway configuration; no paid AI provider is required. AI remains disabled unless the operator configures and enables a local model.
+- Multi-provider AI gateway with server-side Claude/OpenAI-compatible configuration and optional local llama.cpp fallback; hosted inference still requires operator credentials, model validation and billing approval.
 - AURIX Match Care: opt-in damage-triggered recovery, two automatic recoveries per match, scheduled match-relative messages, pending-message listing and cancellation.
 - Initial Redis-backed presence, matchmaking coordination and Socket.IO adapter support behind configuration.
 - Windows and Android export pipelines.
@@ -44,7 +44,9 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Add one bounded repair pass for malformed generation or review feedback.
 - [x] Return plan, provider attribution and repair status with the room draft; player/host approval remains required.
 - [x] Persist private authenticated room memory in PostgreSQL, scoped to player + room instance, with bounded CRUD and recent-note context for planning/generation/review.
-- [ ] Persist AURIX task runs, immutable draft versions and review history in the production database.
+- [x] Persist immutable, owner-scoped draft versions and plan/provider/repaired metadata in PostgreSQL; versions can be listed after room closure or server restart.
+- [x] Add revision prompts that load a validated prior draft as context and save a new version without overwriting the original; a saved version can seed a revision in a later room.
+- [ ] Persist standalone task-run events, detailed reviewer feedback and preview/test history in the production database.
 - [ ] Add deterministic Godot preview rendering and a validate-preview-refine loop.
 - [ ] Add Git-backed game-content revision snapshots and rollback for approved room templates; never execute untrusted code in the live game.
 - [ ] Connect authorised GitHub repository/CI diagnostics as a developer-only capability, not unrestricted in-match source access.
@@ -53,7 +55,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Splash and welcome flow exist in the Godot client.
 - [x] Username/password login and registration form are connected to the account API; social sign-in providers are not connected.
 - [x] Player profile/name-card flow and home navigation exist.
-- [x] AURIX unified chat, specialist selection, creation draft controls, evolution display and save/load room-memory controls exist; provider availability depends on server-side Claude/OpenAI configuration or an optional local fallback.
+- [x] AURIX unified chat, specialist selection, creation draft controls, evolution display, room-memory controls, saved draft history and revision controls exist; provider availability depends on server-side Claude/OpenAI configuration or an optional local fallback.
 - [x] Local settings screen now supports saved camera sensitivity, inverted vertical look and desktop fullscreen.
 - [ ] Character collection remains a descriptive placeholder; full cosmetics/wardrobe UI and asset pipeline are not complete.
 - [ ] Store screen is not yet connected to all card purchase/inventory endpoints.
@@ -95,12 +97,12 @@ These are automated build checks, not proof of a complete end-to-end playable re
 ### P1 — AURIX Vibe Coding completion
 - Connect the real persisted AURIX rank to creation permissions.
 - Turn approved declarative drafts into deterministic in-game previews for supported character cosmetics, peaceful environments, UI and noncombat interactions.
-- Add immutable draft versions, revision prompts, history browsing and owner/host-controlled rollback.
-- Add draft revision, undo/redo, preview validation, rejection and rollback.
+- [x] Add immutable owner-scoped draft versions, history browsing across rooms/restarts, and revision prompts that preserve earlier versions.
+- [ ] Add side-by-side draft comparison, undo/redo controls, preview validation, rejection flow and explicit restore/rollback UI.
 - Add asset budgets, memory/performance limits and room-owner permission checks.
 - Keep arbitrary generated code non-executable; do not allow model output to access files, shell, secrets, accounts, anti-cheat or global game rules.
-- Test local-model availability, timeout, malformed output, prompt injection and low-hardware performance.
-- Add a clear in-game local-model setup/health status. AI is not available until a compatible local inference endpoint is configured and enabled.
+- Test provider availability, timeout, malformed output, prompt injection and low-hardware performance.
+- Add clear in-game provider health and usage/cost status. AI is unavailable until at least one supported provider is configured and enabled.
 
 ### P1 — Multiplayer readiness
 - Deploy multiple regional authoritative game servers and configure stable public endpoints.
@@ -127,4 +129,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, and a local settings screen for camera sensitivity/inverted look/desktop fullscreen are implemented in the repository. Room memory has authenticated CRUD, room-instance isolation, a 30-note cap, in-chat save/load controls and bounded context injection. Godot headless validation plus Windows and Android prototype exports passed for the memory UI change. Task-run/draft-version history and the Godot preview renderer remain outstanding. Next recommended milestone: immutable draft versions and revision/rollback, followed by deterministic Godot previews and end-to-end room tests.
+Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, immutable owner-scoped draft versions, cross-room saved history, revision context, and the local settings screen are implemented in the repository. The Godot history/revision interface passed headless validation plus Windows and Android prototype exports. The latest server workflow has passed migration, build and test steps; Docker build is still running at the time of this review. Standalone task-run/review-event history, side-by-side compare/restore UI and deterministic Godot previews remain outstanding. The game is still not release-ready.
