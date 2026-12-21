@@ -41,7 +41,8 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Expose persisted AURIX level and spend in the authenticated player profile.
 - [x] Replace the hard-coded Spark rank in the `ai:create` server route with the persisted account rank.
 - [ ] Add automated database integration tests for concurrent evolution attempts, insufficient balance, retry after timeout, and duplicate requests.
-- [ ] Add a player-facing evolution screen with costs, current rank, next unlocks and confirmation.
+- [x] Add an in-game evolution control showing current rank, next rank and Hackacoin cost, with server-confirmed results.
+- [ ] Add automated database integration tests for concurrent evolution attempts, insufficient balance, retry after timeout, and duplicate requests.
 
 ### P1 — Match Care durability and correctness
 - Persist per-account Match Care preference and restore it after reconnect.
@@ -85,4 +86,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-Persistent AURIX rank and server-side evolution are now implemented in the repository. The player-facing evolution screen and automated database integration tests remain outstanding. Next recommended milestone: durable Match Care scheduling with multi-instance-safe dispatch, then complete the playable match loop and real-device testing.
+Persistent AURIX rank, server-side evolution and an in-game evolution control are implemented in the repository. Automated database integration tests remain outstanding; the game-client CI run for the new interface is being checked. Next recommended milestone: durable Match Care scheduling with multi-instance-safe dispatch, then complete the playable match loop and real-device testing.
