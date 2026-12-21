@@ -4,9 +4,9 @@ These are AURIX's nine AI evolution ranks, not the player's competitive rank. Ev
 
 | AURIX rank | Unlocks |
 |---|---|
-| Spark | Basic peaceful room/environment concepts and simple chat guidance |
-| Builder | Spark abilities plus original character appearance concepts |
-| Developer | Builder abilities plus UI components and non-combat interactions |
+| Spark | Create an original character from the start, with up to 3 cosmetic traits; basic peaceful room/environment concepts |
+| Builder | Spark abilities plus up to 5 character cosmetic traits and more detailed appearance choices |
+| Developer | Builder abilities plus up to 7 character cosmetic traits, UI components and non-combat interactions |
 | Architect | Developer abilities plus structured graphics profiles and code previews up to 2,000 characters |
 | Innovator | Architect abilities plus multi-step room-build planning and code previews up to 4,000 characters |
 | Heroic | Innovator abilities plus more complex room plans and code previews up to 6,000 characters |
@@ -35,3 +35,8 @@ All generated changes remain proposals. They require schema validation, content 
 - [ ] Add approval, revision, rollback and sandboxed execution infrastructure (generated code must remain non-executable until a separately audited sandbox exists).
 
 **Important:** the policy module is implemented and tested as a standalone permission layer. Until the pending integration steps are complete, the live chat must not be described as enforcing every rank restriction.
+
+
+## Character creation limits
+
+Spark can create an original character immediately, limited to three cosmetic traits in a draft. Builder allows five, Developer seven, Architect nine, Innovator ten, Heroic eleven, Elite Heroic twelve, Legendary fourteen and Supreme Legendary sixteen. These are proposal limits; the client and server still need to connect the count to the live creation workflow before they are enforced in-game.
