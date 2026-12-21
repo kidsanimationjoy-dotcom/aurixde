@@ -1752,7 +1752,7 @@ func _server_http_base() -> String:
 		base_url = "https://" + base_url.trim_prefix("wss://")
 	return base_url
 
-	func _submit_account_auth() -> void:
+func _submit_account_auth() -> void:
 	startup_section_status.visible = true
 	var base_url := _server_http_base()
 	if base_url.is_empty():
@@ -1769,7 +1769,7 @@ func _server_http_base() -> String:
 	if error != OK:
 		startup_section_status.text = "Could not start account request (%s)." % error
 
-	func _on_account_auth_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _on_account_auth_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	startup_section_status.visible = true
 	if result != HTTPRequest.RESULT_SUCCESS:
 		startup_section_status.text = "Account request failed. Check the server address and your connection."
