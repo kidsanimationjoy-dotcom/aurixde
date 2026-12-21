@@ -86,6 +86,10 @@ var ai_status_request: HTTPRequest
 var specialist_select: OptionButton
 var creation_kind_select: OptionButton
 var ai_creation_status: Label
+var aurix_care_status: Label
+var aurix_schedule_delay: SpinBox
+var aurix_schedule_message: LineEdit
+var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
@@ -501,6 +505,44 @@ func _build_hud() -> void:
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
 	chat_column.add_child(send)
+	var care_title := Label.new()
+	care_title.text = "AURIX MATCH CARE"
+	chat_column.add_child(care_title)
+	var auto_care_button := Button.new()
+	auto_care_button.text = "AUTO DAMAGE CARE: OFF"
+	auto_care_button.pressed.connect(func():
+		aurix_auto_care_enabled = not aurix_auto_care_enabled
+		if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+			aurix_auto_care_enabled = false
+			aurix_care_status.text = "Connect to an active match first."
+			auto_care_button.text = "AUTO DAMAGE CARE: OFF"
+			return
+		auto_care_button.text = "AUTO DAMAGE CARE: ON" if aurix_auto_care_enabled else "AUTO DAMAGE CARE: OFF"
+		var care_request: int = network_bridge.call("emit_with_ack", "aurix:care:configure", {"enabled": aurix_auto_care_enabled})
+		pending_request_kind[care_request] = "aurix-care"
+	)
+	chat_column.add_child(auto_care_button)
+	aurix_care_status = Label.new()
+	aurix_care_status.text = "Automatic care reacts to damage and uses the existing AURIX recovery cooldown."
+	aurix_care_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_column.add_child(aurix_care_status)
+	var schedule_title := Label.new()
+	schedule_title.text = "SCHEDULE A MESSAGE"
+	chat_column.add_child(schedule_title)
+	aurix_schedule_delay = SpinBox.new()
+	aurix_schedule_delay.min_value = 3
+	aurix_schedule_delay.max_value = 600
+	aurix_schedule_delay.step = 1
+	aurix_schedule_delay.value = 30
+	aurix_schedule_delay.suffix = " sec"
+	chat_column.add_child(aurix_schedule_delay)
+	aurix_schedule_message = LineEdit.new()
+	aurix_schedule_message.placeholder_text = "Message to send to AURIX later…"
+	chat_column.add_child(aurix_schedule_message)
+	var schedule_button := Button.new()
+	schedule_button.text = "SCHEDULE AURIX MESSAGE"
+	schedule_button.pressed.connect(_schedule_aurix_message)
+	chat_column.add_child(schedule_button)
 	code_toggle.pressed.connect(func():
 		code_editor.visible = not code_editor.visible
 		prompt_editor.visible = not code_editor.visible
@@ -1582,6 +1624,15 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not approve this draft."))
 			return
+		if request_kind == "aurix-care":
+			aurix_auto_care_enabled = bool(response.get("enabled", false))
+			aurix_care_status.text = str(response.get("message", response.get("error", "Could not update Match Care.")))
+			return
+		if request_kind == "aurix-schedule":
+			aurix_care_status.text = "MESSAGE SCHEDULED — AURIX WILL RECEIVE IT IN %d SECONDS." % int(response.get("delaySeconds", 0)) if response.get("ok", false) else str(response.get("error", "Could not schedule message."))
+			if response.get("ok", false):
+				aurix_schedule_message.clear()
+			return
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
 			return
@@ -1730,6 +1781,14 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "zone:damage" and payload is Dictionary:
 		if local_player_id in payload.get("playerIds", []):
 			local_health = max(0, local_health - int(payload.get("damage", 0)))
+	elif event_name == "aurix:care:damage" and payload is Dictionary:
+		aurix_care_status.text = "DAMAGE DETECTED • HEALTH %d/100%s" % [int(payload.get("health", 0)), " • AUTO CARE ON" if bool(payload.get("autoCareEnabled", false)) else ""]
+	elif event_name == "aurix:care:started" and payload is Dictionary:
+		aurix_care_status.text = "AURIX DETECTED DAMAGE AND STARTED RECOVERY. GAMEPLAY CONTINUES."
+	elif event_name == "aurix:scheduled:sent" and payload is Dictionary:
+		chat_output.text = "SCHEDULED MESSAGE SENT TO AURIX: " + str(payload.get("message", ""))
+	elif event_name == "aurix:scheduled:result" and payload is Dictionary:
+		chat_output.text = str(payload.get("content", "AURIX could not complete the scheduled message."))
 	elif event_name == "ai:task:progress" and payload is Dictionary:
 		if str(payload.get("playerId", "")) == local_player_id and network_status:
 			network_status.text = "AI %s • %d%% • GAME CONTINUES" % [str(payload.get("kind", "")).to_upper(), int(payload.get("progress", 0))]
@@ -1892,6 +1951,24 @@ func _approve_ai_draft() -> void:
 		return
 	pending_request_kind[request_id] = "ai-approve"
 	ai_creation_status.text = "SAVING YOUR APPROVAL TO THIS ROOM…"
+
+func _schedule_aurix_message() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		aurix_care_status.text = "Connect to an active match before scheduling."
+		return
+	var message := aurix_schedule_message.text.strip_edges()
+	if message.is_empty():
+		aurix_care_status.text = "Write a message for AURIX first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "aurix:schedule", {
+		"delaySeconds": int(aurix_schedule_delay.value),
+		"message": message
+	})
+	if request_id < 0:
+		aurix_care_status.text = "Could not schedule the message. Check your connection."
+		return
+	pending_request_kind[request_id] = "aurix-schedule"
+	aurix_care_status.text = "SENDING YOUR SCHEDULE TO AURIX…"
 
 func _send_ai_prompt() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
