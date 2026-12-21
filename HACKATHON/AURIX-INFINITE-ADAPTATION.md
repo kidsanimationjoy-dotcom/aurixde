@@ -11,7 +11,7 @@ The two products remain separate. HACKATHON's AURIX is a room-scoped creation as
 | AURIX INFINITE capability | HACKATHON adaptation | Status |
 | --- | --- | --- |
 | Prompt-to-project generation | Prompt-to-room creation drafts with a planning agent, specialist generator, independent reviewer and one bounded repair pass | Implemented in `aurixOrchestrator.ts`; end-to-end provider-backed tests running |
-| Conversational project context | Bounded recent context, task plan and private owner-specific room memory | PostgreSQL room memory implemented with CRUD, room-instance isolation, 30-note cap and context injection; task-run/draft history still outstanding |
+| Conversational project context | Bounded recent context, task plan and private owner-specific room memory | PostgreSQL room memory implemented with authenticated CRUD, room-instance isolation, 30-note cap, unified-chat save/load controls and bounded context injection; task-run/draft history still outstanding |
 | JSON-only generation contract | Strict JSON object parsing and schema validation | Implemented in current creation path |
 | Multi-provider AI runtime | One AURIX chat routed through configured Claude and OpenAI-compatible providers, with optional local llama.cpp fallback | Server-side provider routing and ordered failover implemented; provider credentials/model IDs and billing require operator configuration |
 | Project file/path validation | Typed room creation schema; never accept arbitrary paths | Implemented for current draft kinds |
@@ -56,4 +56,4 @@ AURIX never receives permission to execute generated code. Code previews remain 
 
 ## Current truth
 
-The game now adapts AURIX INFINITE's agent workflow: a planner creates bounded acceptance criteria, a specialist creates a typed room draft, a reviewer checks quality and scope, and one bounded repair pass is available. The server still validates rank permissions and the creation schema, and the player/host must approve. This is not a copy of AURIX INFINITE's full-stack website builder. Private PostgreSQL-backed room memory is implemented. Task-run/draft-version history, deterministic Godot preview/rendering and real-device performance validation remain open.
+The game now adapts AURIX INFINITE's agent workflow: a planner creates bounded acceptance criteria, a specialist creates a typed room draft, a reviewer checks quality and scope, and one bounded repair pass is available. The server still validates rank permissions and the creation schema, and the player/host must approve. This is not a copy of AURIX INFINITE's full-stack website builder. Private PostgreSQL-backed room memory and in-chat save/load controls are implemented. Server migration/build/tests/Docker and Godot headless validation/Windows/Android prototype exports passed for the room-memory changes. Task-run/draft-version history, deterministic Godot preview/rendering and real-device performance validation remain open.
