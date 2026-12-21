@@ -1997,7 +1997,9 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			if response.get("ok", false):
 				var answer := str(response.get("content", ""))
 				chat_history.append({"role": "assistant", "content": answer})
-				chat_output.text = answer
+				var provider_name := str(response.get("provider", "configured provider")).to_upper()
+				var model_name := str(response.get("model", ""))
+				chat_output.text = answer + String.chr(10) + String.chr(10) + "AURIX • " + provider_name + ((" / " + model_name) if not model_name.is_empty() else "")
 			else:
 				chat_output.text = str(response.get("error", "AI chat could not complete this request."))
 			return
