@@ -90,6 +90,8 @@ const globalMatchmaking = redisPubClient ? new RedisMatchmakingCoordinator(redis
 
 interface RoomCreationDraftRecord {
   id: string;
+  draftKey?: string;
+  version?: number;
   roomCode: string;
   createdBy: string;
   aurixRank: string;
@@ -898,7 +900,7 @@ io.on("connection", async socket => {
     }
   });
 
-  socket.on("ai:create", async (payload: { kind?: string; prompt?: string }, ack?: (value: unknown) => void) => {
+  socket.on("ai:create", async (payload: { kind?: string; prompt?: string; revisionOf?: string }, ack?: (value: unknown) => void) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "active") return ack?.({ ok: false, error: "Start a match first. Vibe Coding creates drafts inside your active game room only." });
     const kind = String(payload?.kind ?? "") as CreationKind;
@@ -927,8 +929,25 @@ io.on("connection", async socket => {
     if (!finalPermission.allowed) return ack?.({ ok: false, error: finalPermission.error, rank });
     const drafts = roomCreationDrafts.get(room.code) ?? [];
     if (drafts.length >= 20) return ack?.({ ok: false, error: "This room has reached its 20-draft limit. Start a new room to create more." });
+    let versionRecord: { id: string; draftKey: string; version: number; createdAt: number } | null = null;
+    if (socket.data.isAuthenticated && authService) {
+      const saved = await authService.saveAurixDraftVersion(
+        playerId, room.code, room.createdAt, rank, kind, result.draft, result.plan,
+        result.providers, result.repaired, payload?.revisionOf ? String(payload.revisionOf) : undefined
+      );
+      if (!saved.ok) return ack?.({ ok: false, error: saved.error });
+      versionRecord = {
+        id: saved.version.id,
+        draftKey: saved.version.draftKey,
+        version: saved.version.version,
+        createdAt: saved.version.createdAt
+      };
+    } else if (payload?.revisionOf) {
+      return ack?.({ ok: false, error: "Sign in to revise and save AURIX draft history." });
+    }
     const record: RoomCreationDraftRecord = {
-      id: randomUUID(),
+      id: versionRecord?.id ?? randomUUID(),
+      ...(versionRecord ? { draftKey: versionRecord.draftKey, version: versionRecord.version } : {}),
       roomCode: room.code,
       createdBy: playerId,
       aurixRank: rank,
@@ -937,7 +956,7 @@ io.on("connection", async socket => {
       providers: result.providers,
       repaired: result.repaired,
       status: "pending",
-      createdAt: Date.now()
+      createdAt: versionRecord?.createdAt ?? Date.now()
     };
     drafts.push(record);
     roomCreationDrafts.set(room.code, drafts);
@@ -960,6 +979,18 @@ io.on("connection", async socket => {
     ack?.({ ok: true, drafts, roomCode: room.code });
   });
 
+  socket.on("ai:draft:history", async (ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "Sign in to access saved AURIX draft history." });
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId) && candidate.status !== "finished");
+    if (!room) return ack?.({ ok: false, error: "Join the room where you created the drafts." });
+    try {
+      const versions = await authService.listAurixDraftVersions(playerId, room.code, room.createdAt);
+      return ack?.({ ok: true, versions, roomCode: room.code, limit: 50 });
+    } catch {
+      return ack?.({ ok: false, error: "Could not load AURIX draft history." });
+    }
+  });
+
   socket.on("ai:draft:approve", (payload: { draftId?: string }, ack?: (value: unknown) => void) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "active") return ack?.({ ok: false, error: "The active game room is required." });
@@ -967,6 +998,12 @@ io.on("connection", async socket => {
     if (!record) return ack?.({ ok: false, error: "Draft not found in this room." });
     if (record.createdBy !== playerId && room.hostId !== playerId) return ack?.({ ok: false, error: "Only the creator or room host can approve this draft." });
     if (record.status !== "pending") return ack?.({ ok: false, error: "This draft has already been reviewed." });
+    if (socket.data.isAuthenticated && authService) {
+      const savedStatus = await authService.setAurixDraftVersionStatus(
+        playerId, room.code, room.createdAt, record.id, "approved", room.hostId === playerId
+      );
+      if (!savedStatus) return ack?.({ ok: false, error: "Saved draft version was not found or is no longer pending." });
+    }
     record.status = "approved";
     const approved = { ...record, summary: describeCreationDraft(record.draft), appliesToLiveMatch: false };
     io.to(roomChannel(room)).emit("ai:draft:approved", approved);
