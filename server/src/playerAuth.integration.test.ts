@@ -129,6 +129,35 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(await service.deleteAurixRoomMemory(second.player.id, "R7XK2M", roomStartedAt, savedMemory.entry.id), false);
     assert.equal(await service.deleteAurixRoomMemory(first.player.id, "R7XK2M", roomStartedAt, savedMemory.entry.id), true);
     assert.equal((await service.listAurixRoomMemory(first.player.id, "R7XK2M", roomStartedAt)).length, 0);
+
+    const firstDraft = await service.saveAurixDraftVersion(
+      first.player.id, "R7XK2M", roomStartedAt, "Builder", "peaceful_environment",
+      { kind: "peaceful_environment", title: "Garden Plaza", description: "A calm social space.", tags: ["garden"], requiresApproval: true },
+      { objective: "Create a garden plaza", steps: ["Plan", "Build", "Review"], acceptanceCriteria: ["Readable paths"], riskChecks: ["Room-only"] },
+      ["test-provider"], false
+    );
+    assert.equal(firstDraft.ok, true);
+    if (!firstDraft.ok) throw new Error("Initial AURIX draft version was not saved");
+    assert.equal(firstDraft.version.version, 1);
+    const secondDraft = await service.saveAurixDraftVersion(
+      first.player.id, "R7XK2M", roomStartedAt, "Builder", "peaceful_environment",
+      { kind: "peaceful_environment", title: "Garden Plaza Rev 2", description: "A calm social space with wider paths.", tags: ["garden", "wide-paths"], requiresApproval: true },
+      { objective: "Improve the garden plaza", steps: ["Review", "Revise", "Check"], acceptanceCriteria: ["Wider paths"], riskChecks: ["Room-only"] },
+      ["test-provider"], true, firstDraft.version.id
+    );
+    assert.equal(secondDraft.ok, true);
+    if (!secondDraft.ok) throw new Error("AURIX draft revision was not saved");
+    assert.equal(secondDraft.version.version, 2);
+    assert.equal(secondDraft.version.draftKey, firstDraft.version.draftKey);
+    const history = await service.listAurixDraftVersions(first.player.id, "R7XK2M", roomStartedAt);
+    assert.equal(history.length, 2);
+    assert.equal(history.find(item => item.id === firstDraft.version.id)?.status, "superseded");
+    assert.equal(history.find(item => item.id === secondDraft.version.id)?.status, "pending");
+    assert.equal((await service.listAurixDraftVersions(second.player.id, "R7XK2M", roomStartedAt)).length, 0);
+    assert.equal(await service.setAurixDraftVersionStatus(second.player.id, "R7XK2M", roomStartedAt, secondDraft.version.id, "approved"), false);
+    assert.equal(await service.setAurixDraftVersionStatus(first.player.id, "R7XK2M", roomStartedAt, secondDraft.version.id, "approved"), true);
+    const approvedHistory = await service.listAurixDraftVersions(first.player.id, "R7XK2M", roomStartedAt);
+    assert.equal(approvedHistory.find(item => item.id === secondDraft.version.id)?.status, "approved");
   } finally {
     await service.close();
   }
