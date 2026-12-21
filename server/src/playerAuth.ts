@@ -667,6 +667,56 @@ export class PlayerAuthService {
     } finally { client.release(); }
   }
 
+
+  async evolveAurix(playerId: string, requestId: string) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return { ok: false as const, error: "INVALID_REQUEST_ID" };
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const locked = await client.query<{ aurix_level: number; aurix_total_coins_spent: string | number; h_coins: string | number }>(
+        "SELECT aurix_level, aurix_total_coins_spent, h_coins FROM players WHERE id = $1 FOR UPDATE", [playerId]
+      );
+      const current = locked.rows[0];
+      if (!current) { await client.query("ROLLBACK"); return { ok: false as const, error: "PLAYER_NOT_FOUND" }; }
+      const eventId = "aurix-evolution:" + requestId;
+      const previous = await client.query(
+        "SELECT id FROM hcoin_transactions WHERE player_id = $1 AND reason = 'aurix-evolution' AND event_id = $2",
+        [playerId, eventId]
+      );
+      if (previous.rowCount) {
+        await client.query("COMMIT");
+        const level = Math.max(1, Math.min(9, Number(current.aurix_level))) as 1|2|3|4|5|6|7|8|9;
+        const ranks = ["Spark","Builder","Developer","Architect","Innovator","Heroic","Elite Heroic","Legendary","Supreme Legendary"];
+        return { ok: true as const, alreadyProcessed: true, level, rank: ranks[level - 1], totalCoinsSpent: Number(current.aurix_total_coins_spent), hCoins: Number(current.h_coins), charged: 0 };
+      }
+      const level = Number(current.aurix_level);
+      if (level >= 9) { await client.query("ROLLBACK"); return { ok: false as const, error: "MAX_RANK_REACHED" }; }
+      const costs = [0, 1000, 2500, 6000, 15000, 35000, 80000, 180000, 400000];
+      const cost = costs[level + 1];
+      if (Number(current.h_coins) < cost) {
+        await client.query("ROLLBACK");
+        return { ok: false as const, error: "INSUFFICIENT_HACACOINS", required: cost, balance: Number(current.h_coins) };
+      }
+      await client.query(
+        "INSERT INTO hcoin_transactions (player_id, amount, reason, event_id) VALUES ($1, $2, 'aurix-evolution', $3)",
+        [playerId, -cost, eventId]
+      );
+      const updated = await client.query(
+        "UPDATE players SET h_coins = h_coins - $2, aurix_level = aurix_level + 1, aurix_total_coins_spent = aurix_total_coins_spent + $2, updated_at = NOW() WHERE id = $1 RETURNING aurix_level AS level, aurix_total_coins_spent AS \\"totalCoinsSpent\\", h_coins AS \\"hCoins\\"",
+        [playerId, cost]
+      );
+      await client.query("COMMIT");
+      const nextLevel = Number(updated.rows[0].level);
+      const ranks = ["Spark","Builder","Developer","Architect","Innovator","Heroic","Elite Heroic","Legendary","Supreme Legendary"];
+      return { ok: true as const, alreadyProcessed: false, level: nextLevel, rank: ranks[nextLevel - 1], totalCoinsSpent: Number(updated.rows[0].totalCoinsSpent), hCoins: Number(updated.rows[0].hCoins), charged: cost };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
   async loadPlayerProfile(playerId: string) {
     const result = await this.pool.query(
       "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\" FROM players WHERE id = $1",
@@ -674,7 +724,7 @@ export class PlayerAuthService {
     );
     const row = result.rows[0];
     if (!row) return null;
-    return { ...row, nameCardsRemaining: Number(row.nameCardsRemaining), xp: Number(row.xp), rankPoints: Number(row.rankPoints), hCoins: Number(row.hCoins), matchesPlayed: Number(row.matchesPlayed), wins: Number(row.wins) };
+    return { ...row, nameCardsRemaining: Number(row.nameCardsRemaining), aurixLevel: Number(row.aurixLevel), aurixTotalCoinsSpent: Number(row.aurixTotalCoinsSpent), xp: Number(row.xp), rankPoints: Number(row.rankPoints), hCoins: Number(row.hCoins), matchesPlayed: Number(row.matchesPlayed), wins: Number(row.wins) };
   }
 
   async close(): Promise<void> {
