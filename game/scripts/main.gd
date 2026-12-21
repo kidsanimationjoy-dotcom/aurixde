@@ -18,7 +18,9 @@ var startup_username: LineEdit
 var startup_password: LineEdit
 var startup_server: LineEdit
 var startup_auth_toggle: Button
-var startup_page := "welcome"
+var startup_page := "splash"
+var startup_nav_grid: GridContainer
+var startup_section_status: Label
 var startup_profile_name := ""
 var startup_name_cards := 1
 var startup_hacoins := 0
@@ -815,6 +817,11 @@ func _build_startup_flow() -> void:
 		startup_auth_toggle.text = "SWITCH TO LOGIN" if auth_register_mode else "SWITCH TO REGISTER"
 	)
 	column.add_child(startup_auth_toggle)
+	startup_section_status = Label.new()
+	startup_section_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	startup_section_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	startup_section_status.add_theme_color_override("font_color", Color("#A8B6D8"))
+	column.add_child(startup_section_status)
 	var primary := Button.new()
 	primary.name = "StartupPrimary"
 	primary.custom_minimum_size = Vector2(0, 48)
@@ -823,30 +830,68 @@ func _build_startup_flow() -> void:
 	var secondary := Button.new()
 	secondary.name = "StartupSecondary"
 	secondary.pressed.connect(_on_startup_secondary)
-	column.add_child(secondary)
-	_show_startup_page("welcome")
+	 column.add_child(secondary)
+	startup_nav_grid = GridContainer.new()
+	startup_nav_grid.columns = 2
+	startup_nav_grid.add_theme_constant_override("h_separation", 10)
+	startup_nav_grid.add_theme_constant_override("v_separation", 10)
+	startup_nav_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for entry in [
+		{"label": "PLAY", "section": "play"},
+		{"label": "AURIX AI", "section": "aurix"},
+		{"label": "CHARACTERS", "section": "characters"},
+		{"label": "STORE", "section": "store"},
+		{"label": "TOURNAMENTS", "section": "tournaments"},
+		{"label": "MISSIONS", "section": "missions"},
+		{"label": "PROFILE", "section": "profile"},
+		{"label": "SETTINGS", "section": "settings"}
+	]:
+		var nav_button := Button.new()
+		nav_button.text = str(entry.label)
+		nav_button.custom_minimum_size = Vector2(0, 46)
+		nav_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var section_name: String = str(entry.section)
+		nav_button.pressed.connect(func(): _open_home_section(section_name))
+		startup_nav_grid.add_child(nav_button)
+	column.add_child(startup_nav_grid)
+	_show_startup_page("splash")
 
 func _show_startup_page(page: String) -> void:
 	startup_page = page
 	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
 	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
-	startup_username.visible = page == "account"
+	startup_username.visible = page == "account" or page == "profile"
 	startup_password.visible = page == "account"
 	startup_server.visible = page == "account"
 	startup_auth_toggle.visible = page == "account"
+	startup_nav_grid.visible = page == "home"
+	startup_section_status.visible = page == "home" or page == "section"
+	primary.visible = page != "home"
+	secondary.visible = page != "home"
+	primary.disabled = false
 	match page:
+		"splash":
+			startup_heading.text = "HACKATHON"
+			startup_description.text = "CREATE YOUR WORLD. BUILD YOUR LEGACY.\nA new generation of competitive play powered by AURIX."
+			primary.text = "TAP TO CONTINUE"
+			secondary.text = "SKIP INTRO — GUEST PREVIEW"
+		"welcome":
+			startup_heading.text = "WELCOME TO THE ARENA"
+			startup_description.text = "Meet your squad, customise your identity and enter a world built for creators. Your journey starts here."
+			primary.text = "SIGN IN / CREATE ACCOUNT"
+			secondary.text = "CONTINUE AS GUEST — LOCAL PREVIEW"
 		"welcome":
 			startup_heading.text = "ENTER A NEW WORLD"
 			startup_description.text = "Create, connect and evolve with AURIX. Your journey starts here."
 			primary.text = "GET STARTED"
 			secondary.text = "CONTINUE AS GUEST — LOCAL PREVIEW"
 		"account":
-			startup_heading.text = "YOUR PLAYER ACCOUNT"
+			startup_heading.text = "PLAYER ACCESS"
 			startup_description.text = "Create an account or sign in. Use your hosted HACKATHON server address; 127.0.0.1 only works when the server runs on this same device. Google, Apple and Facebook sign-in are not connected yet."
 			primary.text = "SIGN IN / CREATE ACCOUNT"
 			secondary.text = "BACK"
 		"profile":
-			startup_heading.text = "CHOOSE YOUR PLAYER NAME"
+			startup_heading.text = "CREATE YOUR IDENTITY"
 			startup_description.text = "Your player name can change; your login username and progress stay the same. You have %d Name Card(s) and %d Hackacoins. A new Name Card costs 500 Hackacoins." % [startup_name_cards, startup_hacoins]
 			startup_username.visible = true
 			startup_password.visible = false
@@ -870,16 +915,68 @@ func _show_startup_page(page: String) -> void:
 			secondary.text = "RETURN TO PROFILE"
 			primary.text = "ENTER HOME"
 		"home":
-			startup_heading.text = "YOUR HACKATHON HOME"
-			startup_description.text = "PLAYER: %s\nHACKACOINS: %d\nNAME CARDS: %d\nAURIX • FRIENDS • EVENTS • WORLD DISCOVERY" % [startup_profile_name, startup_hacoins, startup_name_cards]
-			primary.text = "CHANGE PLAYER NAME" if not access_token.is_empty() else "ACCOUNT REQUIRED TO CHANGE NAME"
-			secondary.text = "SIGN OUT"
-			primary.disabled = access_token.is_empty()
+			startup_heading.text = "WELCOME BACK, %s" % startup_profile_name.to_upper()
+			startup_description.text = "HACKACOINS  %d     •     NAME CARDS  %d\nYOUR NEXT MATCH STARTS HERE." % [startup_hacoins, startup_name_cards]
+			startup_username.visible = false
+			startup_password.visible = false
+			startup_server.visible = false
+			primary.visible = false
+			secondary.visible = false
+			startup_section_status.text = "SELECT A DESTINATION  •  PLAY  •  AURIX  •  COLLECTION  •  EVENTS"
 	primary.visible = true
 	secondary.visible = true
 
+
+func _open_home_section(section: String) -> void:
+	match section:
+		"play":
+			startup_heading.text = "CHOOSE YOUR PLAY EXPERIENCE"
+			startup_description.text = "Solo, Duo, Squad and private-room experiences are part of HACKATHON. Connect to a configured game server to use online matchmaking."
+			startup_section_status.text = "ONLINE PLAY REQUIRES A CONNECTED SERVER."
+		"aurix":
+			startup_heading.text = "MEET AURIX"
+			startup_description.text = "One AI conversation for original characters, peaceful environments, room experiences and code drafts within your permissions."
+			startup_section_status.text = "Generated drafts never execute automatically."
+		"characters":
+			startup_heading.text = "CHARACTER COLLECTION"
+			startup_description.text = "Build an original character identity with cosmetic traits, outfits and visual customisation."
+			startup_section_status.text = "Collection UI is the next screen to complete."
+		"store":
+			startup_heading.text = "HACKATHON STORE"
+			startup_description.text = "Browse identity cards and tournament entry cards using Hackacoins."
+			startup_section_status.text = "Store UI still needs connection to the existing server endpoints."
+		"tournaments":
+			startup_heading.text = "TOURNAMENT CENTRAL"
+			startup_description.text = "Find creator challenges, tournaments, rankings and event submissions."
+			startup_section_status.text = "Tournament services require a connected HACKATHON server."
+		"missions":
+			startup_heading.text = "MISSIONS & REWARDS"
+			startup_description.text = "Track objectives, milestones and Hackacoins progress."
+			startup_section_status.text = "Mission tracking is not connected yet."
+		"profile":
+			profile_return_to_home = true
+			startup_username.text = startup_profile_name
+			_show_startup_page("profile")
+			return
+		"settings":
+			startup_heading.text = "GAME SETTINGS"
+			startup_description.text = "Controls, sound, display and accessibility preferences."
+			startup_section_status.text = "Settings controls will be added with the gameplay options screen."
+	startup_page = "section"
+	startup_nav_grid.visible = false
+	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
+	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
+	primary.visible = true
+	secondary.visible = true
+	primary.text = "OPEN SECTION"
+	secondary.text = "BACK TO HOME"
+
 func _on_startup_primary() -> void:
 	match startup_page:
+		"splash":
+			_show_startup_page("welcome")
+		"section":
+			_show_startup_page("home")
 		"welcome":
 			_show_startup_page("account")
 		"account":
@@ -909,6 +1006,11 @@ func _on_startup_primary() -> void:
 
 func _on_startup_secondary() -> void:
 	match startup_page:
+		"section":
+			_show_startup_page("home")
+		"splash":
+			startup_profile_name = "Guest"
+			_show_startup_page("lobby")
 		"welcome":
 			startup_profile_name = "Guest"
 			_show_startup_page("lobby")
