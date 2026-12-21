@@ -17,12 +17,12 @@ const draft = JSON.stringify({
 });
 const review = JSON.stringify({ approved: true, issues: [] });
 
-function fakeGateway(responses: string[]): AurixOrchestratorGateway & { calls: Array<{ specialist?: string; fast?: boolean }> } {
-  const calls: Array<{ specialist?: string; fast?: boolean }> = [];
+function fakeGateway(responses: string[]): AurixOrchestratorGateway & { calls: Array<{ specialist?: string; fast?: boolean; messages?: unknown }> } {
+  const calls: Array<{ specialist?: string; fast?: boolean; messages?: unknown }> = [];
   return {
     calls,
-    async chat(_playerId, _messages, _now, specialist, fast) {
-      calls.push({ specialist, fast });
+    async chat(_playerId, messages, _now, specialist, fast) {
+      calls.push({ specialist, fast, messages });
       const next = responses.shift();
       if (!next) return { ok: false, error: "Unexpected provider call." };
       return { ok: true, content: next, provider: "test-provider", model: "test-model", specialist: specialist ?? "general" };
@@ -91,4 +91,17 @@ test("AURIX task plan parser rejects extra-long and malformed plans", () => {
     acceptanceCriteria: ["1", "2"],
     riskChecks: ["1"]
   })), null);
+});
+
+test("AURIX includes bounded room memory as reference data in planning, generation and review", async () => {
+  const gateway = fakeGateway([plan, draft, review]);
+  const memory = [
+    { category: "decision", content: "Keep paths wide and readable." },
+    { category: "todo", content: "Add a central social deck." }
+  ];
+  const result = await orchestrateRoomCreation(gateway, "player-5", "peaceful_environment", "Make a floating garden.", 3, 5000, memory);
+  assert.equal(result.ok, true);
+  const captured = gateway.calls.map(call => JSON.stringify(call.messages));
+  assert.ok(captured.every(message => message.includes("ROOM MEMORY REFERENCE DATA") || message.includes("Room memory reference data")));
+  assert.ok(captured.every(message => message.includes("Keep paths wide and readable.")));
 });
