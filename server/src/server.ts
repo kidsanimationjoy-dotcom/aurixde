@@ -326,7 +326,11 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
   const timeout = matchTimeouts.get(room.code);
   if (timeout) clearTimeout(timeout);
   matchTimeouts.delete(room.code);
-  for (const player of room.players.values()) clearPlayerAiTask(player.id);
+  for (const player of room.players.values()) {
+    clearPlayerAiTask(player.id);
+    clearScheduledAurixMessages(player.id);
+    autoCareEnabled.delete(player.id);
+  }
 
   const squadTotals = new Map<number, number>();
   for (const player of room.players.values()) {
