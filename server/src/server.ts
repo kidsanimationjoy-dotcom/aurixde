@@ -254,6 +254,68 @@ function clearPlayerAiTask(playerId: string): void {
   activeAiTasks.delete(playerId);
 }
 
+const autoCareEnabled = new Map<string, boolean>();
+const scheduledAurixMessages = new Map<string, Set<ReturnType<typeof setTimeout>>>();
+
+function clearScheduledAurixMessages(playerId: string): void {
+  const timers = scheduledAurixMessages.get(playerId);
+  if (timers) for (const timer of timers) clearTimeout(timer);
+  scheduledAurixMessages.delete(playerId);
+}
+
+function startAurixTask(room: RoomState, player: PlayerState, kind: "evolving" | "repairing"): { ok: boolean; error?: string } {
+  const playerId = player.id;
+  if (room.status !== "active" || player.health <= 0) return { ok: false, error: "AURIX tasks require an active match and a player who is still in the match." };
+  if (activeAiTasks.has(playerId)) return { ok: false, error: "AURIX is already working on a task." };
+  const now = Date.now();
+  const lastStarted = kind === "evolving" ? (lastEvolveAt.get(playerId) ?? 0) : (lastAiRepairAt.get(playerId) ?? 0);
+  const cooldown = kind === "evolving" ? EVOLVE_COOLDOWN_MS : AI_REPAIR_COOLDOWN_MS;
+  if (now - lastStarted < cooldown) return { ok: false, error: "That AURIX task is cooling down." };
+  if (kind === "repairing" && player.health >= 100) return { ok: false, error: "No health recovery is needed right now." };
+  if (kind === "evolving") lastEvolveAt.set(playerId, now);
+  else lastAiRepairAt.set(playerId, now);
+  const durationMs = kind === "evolving" ? 8000 : 6000;
+  const task = {
+    kind, startedAt: now, durationMs,
+    timer: setInterval(() => {}, 1000)
+  } as { kind: "evolving" | "repairing"; startedAt: number; durationMs: number; timer: ReturnType<typeof setInterval> };
+  clearInterval(task.timer);
+  task.timer = setInterval(() => {
+    if (activeAiTasks.get(playerId) !== task || room.status !== "active" || player.health <= 0) {
+      clearInterval(task.timer);
+      if (activeAiTasks.get(playerId) === task) activeAiTasks.delete(playerId);
+      return;
+    }
+    const progress = Math.min(100, Math.floor(((Date.now() - task.startedAt) / task.durationMs) * 100));
+    io.to(roomChannel(room)).emit("ai:task:progress", { playerId, kind, progress, gameplayPaused: false });
+    if (progress < 100) return;
+    clearInterval(task.timer);
+    activeAiTasks.delete(playerId);
+    if (kind === "repairing") {
+      const restored = Math.min(REPAIR_AMOUNT, 100 - player.health);
+      player.health = Math.min(100, player.health + restored);
+      io.to(roomChannel(room)).emit("ai:task:completed", { playerId, kind, restoredHealth: restored, health: player.health, gameplayPaused: false });
+      emitRoom(room);
+    } else {
+      const level = (evolutionLevels.get(playerId) ?? 0) + 1;
+      evolutionLevels.set(playerId, level);
+      io.to(roomChannel(room)).emit("ai:task:completed", { playerId, kind, evolutionLevel: level, effect: "approved-cosmetic-or-preview-only", gameplayPaused: false });
+    }
+  }, 500);
+  activeAiTasks.set(playerId, task);
+  io.to(roomChannel(room)).emit("ai:task:started", { playerId, kind, durationMs, gameplayPaused: false });
+  return { ok: true };
+}
+
+function onPlayerDamaged(room: RoomState, player: PlayerState, source: "combat" | "zone"): void {
+  io.to(playerInstanceChannel(player.id)).emit("aurix:care:damage", {
+    source, health: player.health, maxHealth: 100, autoCareEnabled: autoCareEnabled.get(player.id) === true
+  });
+  if (autoCareEnabled.get(player.id) !== true || player.health <= 0 || player.health >= 100) return;
+  const started = startAurixTask(room, player, "repairing");
+  if (started.ok) io.to(playerInstanceChannel(player.id)).emit("aurix:care:started", { source, health: player.health, durationMs: 6000 });
+}
+
 async function finishRoom(room: RoomState, reason: string): Promise<void> {
   if (room.status === "finished") return;
   const matchId = room.code + ":" + room.createdAt;
