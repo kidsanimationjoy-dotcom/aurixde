@@ -8,7 +8,8 @@ import { createClient } from "redis";
 import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway, type AiProviderConfig, type AiSpecialist } from "./aiGateway.js";
-import { buildAiCreationPrompt, describeCreationDraft, parseAiCreationDraft } from "./aiCreation.js";
+import { describeCreationDraft } from "./aiCreation.js";
+import { orchestrateRoomCreation, type AurixTaskPlan } from "./aurixOrchestrator.js";
 import { CREATION_KINDS, type CreationKind } from "./creationContract.js";
 import { authorizeAurixCreation, getAurixRankPolicy } from "./aurixRankPolicy.js";
 import { rankForLevel, type AurixLevel } from "./aurixEvolution.js";
@@ -93,6 +94,9 @@ interface RoomCreationDraftRecord {
   createdBy: string;
   aurixRank: string;
   draft: import('./creationContract.js').CreationDraft;
+  plan?: AurixTaskPlan;
+  providers?: string[];
+  repaired?: boolean;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: number;
 }
@@ -857,26 +861,44 @@ io.on("connection", async socket => {
     const policy = getAurixRankPolicy(rank);
     const permission = authorizeAurixCreation(rank, kind, kind === "code_preview" ? 1 : 0, kind === "character_appearance" ? 1 : 0);
     if (!permission.allowed) return ack?.({ ok: false, error: permission.error, rank });
-    let prompt: string;
-    try { prompt = buildAiCreationPrompt({ kind, prompt: String(payload?.prompt ?? "") }, policy.maxCharacterCosmeticTraits); }
-    catch (error) { return ack?.({ ok: false, error: error instanceof Error ? error.message : "Enter a creation request." }); }
-    const specialist = kind === "peaceful_environment" ? "world" : kind === "code_preview" ? "code" : "visual";
-    const result = await aiGateway.chat(playerId, [{ role: "user", content: prompt }], Date.now(), specialist, true);
+    const result = await orchestrateRoomCreation(
+      aiGateway,
+      playerId,
+      kind,
+      String(payload?.prompt ?? ""),
+      policy.maxCharacterCosmeticTraits
+    );
     if (!result.ok) return ack?.(result);
-    const parsed = parseAiCreationDraft(result.content, kind);
-    if (!parsed.ok) return ack?.(parsed);
-    const traits = kind === "character_appearance" ? parsed.draft.tags.length : 0;
-    const codeLength = kind === "code_preview" ? (parsed.draft.code?.length ?? 0) : 0;
+    const traits = kind === "character_appearance" ? result.draft.tags.length : 0;
+    const codeLength = kind === "code_preview" ? (result.draft.code?.length ?? 0) : 0;
     const finalPermission = authorizeAurixCreation(rank, kind, codeLength, traits);
     if (!finalPermission.allowed) return ack?.({ ok: false, error: finalPermission.error, rank });
     const drafts = roomCreationDrafts.get(room.code) ?? [];
     if (drafts.length >= 20) return ack?.({ ok: false, error: "This room has reached its 20-draft limit. Start a new room to create more." });
-    const record: RoomCreationDraftRecord = { id: randomUUID(), roomCode: room.code, createdBy: playerId, aurixRank: rank, draft: parsed.draft, status: "pending", createdAt: Date.now() };
+    const record: RoomCreationDraftRecord = {
+      id: randomUUID(),
+      roomCode: room.code,
+      createdBy: playerId,
+      aurixRank: rank,
+      draft: result.draft,
+      plan: result.plan,
+      providers: result.providers,
+      repaired: result.repaired,
+      status: "pending",
+      createdAt: Date.now()
+    };
     drafts.push(record);
     roomCreationDrafts.set(room.code, drafts);
     const publicDraft = { ...record, summary: describeCreationDraft(record.draft) };
     io.to(roomChannel(room)).emit("ai:draft:created", publicDraft);
-    return ack?.({ ok: true, draft: publicDraft, rank, roomScoped: true, gameplayPaused: false });
+    return ack?.({
+      ok: true,
+      draft: publicDraft,
+      rank,
+      roomScoped: true,
+      gameplayPaused: false,
+      workflow: { stages: ["plan", "generate", "review"], plan: result.plan, providers: result.providers, repaired: result.repaired }
+    });
   });
 
   socket.on("ai:draft:list", (ack?: (value: unknown) => void) => {
