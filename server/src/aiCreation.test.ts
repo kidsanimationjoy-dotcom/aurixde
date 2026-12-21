@@ -27,8 +27,9 @@ test("parses and validates a structured original character proposal", () => {
 
 test("rejects wrong kinds, malformed JSON, trailing commentary and unsupported data", () => {
   assert.equal(parseAiCreationDraft("{bad", "peaceful_environment").ok, false);
-  assert.equal(parseAiCreationDraft("{\\"kind\\":\\"peaceful_environment\\"} trailing text", "peaceful_environment").ok, false);
-  assert.equal(parseAiCreationDraft("```json\\n{\\"kind\\":\\"peaceful_environment\\",\\"title\\":\\"Quiet Grove\\",\\"description\\":\\"A calm room garden.\\",\\"tags\\":[\\"trees\\"],\\"requiresApproval\\":true}\\n```", "peaceful_environment").ok, true);
+  const validDraft = JSON.stringify({ kind: "peaceful_environment", title: "Quiet Grove", description: "A calm room garden.", tags: ["trees"], requiresApproval: true });
+  assert.equal(parseAiCreationDraft(validDraft + " trailing text", "peaceful_environment").ok, false);
+  assert.equal(parseAiCreationDraft("```json\n" + validDraft + "\n```", "peaceful_environment").ok, true);
   assert.equal(parseAiCreationDraft(JSON.stringify({ kind: "code_preview" }), "peaceful_environment").ok, false);
   assert.equal(parseAiCreationDraft(JSON.stringify({ kind: "weapon_design", title: "x" }), "peaceful_environment").ok, false);
 });
