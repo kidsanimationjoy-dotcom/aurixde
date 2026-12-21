@@ -31,6 +31,7 @@ var saved_look_sensitivity := 0.0025
 var saved_invert_look := false
 var saved_fullscreen := false
 var startup_profile_name := ""
+var account_player_id := ""
 var startup_name_cards := 1
 var startup_hacoins := 0
 var profile_return_to_home := false
@@ -111,6 +112,11 @@ var missions_status: Label
 var missions_request: HTTPRequest
 var mission_action := ""
 var missions_data: Array[Dictionary] = []
+var profile_stats_controls: VBoxContainer
+var profile_stats_label: Label
+var profile_stats_status: Label
+var profile_stats_request: HTTPRequest
+var profile_stats_action := ""
 var selected_mission_id := ""
 var network_panel: PanelContainer
 var chat_panel: PanelContainer
@@ -1312,6 +1318,36 @@ func _build_startup_flow() -> void:
 	missions_request = HTTPRequest.new()
 	add_child(missions_request)
 	missions_request.request_completed.connect(_on_missions_request_completed)
+	profile_stats_controls = VBoxContainer.new()
+	profile_stats_controls.add_theme_constant_override("separation", 10)
+	profile_stats_controls.visible = false
+	profile_stats_label = Label.new()
+	profile_stats_label.text = "Your account statistics will appear here."
+	profile_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	profile_stats_controls.add_child(profile_stats_label)
+	profile_stats_status = Label.new()
+	profile_stats_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	profile_stats_controls.add_child(profile_stats_status)
+	var profile_refresh_button := Button.new()
+	profile_refresh_button.text = "REFRESH PLAYER STATS"
+	profile_refresh_button.pressed.connect(_refresh_player_profile)
+	profile_stats_controls.add_child(profile_refresh_button)
+	var profile_edit_button := Button.new()
+	profile_edit_button.text = "EDIT PLAYER NAME"
+	profile_edit_button.pressed.connect(func():
+		profile_return_to_home = true
+		startup_username.text = startup_profile_name
+		_show_startup_page("profile")
+	)
+	profile_stats_controls.add_child(profile_edit_button)
+	var profile_back_button := Button.new()
+	profile_back_button.text = "BACK TO HOME"
+	profile_back_button.pressed.connect(func(): _show_startup_page("home"))
+	profile_stats_controls.add_child(profile_back_button)
+	column.add_child(profile_stats_controls)
+	profile_stats_request = HTTPRequest.new()
+	add_child(profile_stats_request)
+	profile_stats_request.request_completed.connect(_on_profile_stats_completed)
 	_show_startup_page("splash")
 
 func _show_startup_page(page: String) -> void:
@@ -1326,6 +1362,7 @@ func _show_startup_page(page: String) -> void:
 	startup_nav_grid.visible = page == "home"
 	settings_controls.visible = false
 	missions_controls.visible = false
+	profile_stats_controls.visible = page == "stats"
 	startup_section_status.visible = page == "home" or page == "section"
 	primary.visible = page != "home"
 	secondary.visible = page != "home"
@@ -1371,6 +1408,14 @@ func _show_startup_page(page: String) -> void:
 			primary.text = "OPEN GAME SYSTEMS PREVIEW"
 			secondary.text = "RETURN TO PROFILE"
 			primary.text = "ENTER HOME"
+		"stats":
+			startup_heading.text = "PLAYER PROFILE"
+			startup_description.text = "Your account-backed progression, match record and competitive rank."
+			startup_username.visible = false
+			startup_password.visible = false
+			startup_server.visible = false
+			primary.text = "REFRESH PLAYER STATS"
+			secondary.text = "BACK TO HOME"
 		"home":
 			startup_heading.text = "WELCOME BACK, %s" % startup_profile_name.to_upper()
 			startup_heading.add_theme_font_size_override("font_size", 30)
@@ -1412,9 +1457,8 @@ func _open_home_section(section: String) -> void:
 			startup_description.text = "Track objectives, milestones and Hackacoins progress."
 			startup_section_status.text = "Loading your account-backed daily challenges…"
 		"profile":
-			profile_return_to_home = true
-			startup_username.text = startup_profile_name
-			_show_startup_page("profile")
+			_show_startup_page("stats")
+			_refresh_player_profile()
 			return
 		"settings":
 			startup_heading.text = "GAME SETTINGS"
@@ -1424,6 +1468,7 @@ func _open_home_section(section: String) -> void:
 	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
 	settings_controls.visible = section == "settings"
+	profile_stats_controls.visible = section == "profile"
 	missions_controls.visible = section == "missions"
 	if section == "missions":
 		_refresh_missions()
@@ -1486,6 +1531,47 @@ func _open_home_section(section: String) -> void:
 	primary.text = "ENTER TRAINING ARENA"
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
+
+
+func _refresh_player_profile() -> void:
+	if access_token.is_empty() or account_player_id.is_empty():
+		profile_stats_status.text = "Sign in to load your private player statistics."
+		profile_stats_label.text = "PROFILE NOT CONNECTED"
+		return
+	profile_stats_action = "load"
+	profile_stats_status.text = "SYNCING ACCOUNT PROGRESSION…"
+	var headers := PackedStringArray(["Authorization: Bearer " + access_token])
+	var error := profile_stats_request.request(_server_http_base() + "/profiles/" + account_player_id, headers)
+	if error != OK:
+		profile_stats_status.text = "Could not start profile request (%s)." % error
+		profile_stats_action = ""
+
+func _on_profile_stats_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	profile_stats_action = ""
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if result != HTTPRequest.RESULT_SUCCESS or not parsed is Dictionary:
+		profile_stats_status.text = "Profile service unavailable. Check your server connection."
+		return
+	if response_code < 200 or response_code >= 300:
+		profile_stats_status.text = str(parsed.get("error", "Could not load profile."))
+		return
+	var profile: Variant = parsed.get("profile", {})
+	if not profile is Dictionary:
+		profile_stats_status.text = "The server returned an invalid profile."
+		return
+	var matches := int(profile.get("matchesPlayed", 0))
+	var wins := int(profile.get("wins", 0))
+	var win_rate := 0.0 if matches <= 0 else (float(wins) * 100.0 / float(matches))
+	startup_profile_name = str(profile.get("displayName", startup_profile_name))
+	startup_hacoins = int(profile.get("hCoins", startup_hacoins))
+	profile_stats_label.text = "PLAYER: %s\\nRANK: %s\\nRANK POINTS: %d\\nEXPERIENCE: %d XP\\nMATCHES PLAYED: %d\\nVICTORIES: %d\\nWIN RATE: %.1f%%\\nHACKACOINS: %d" % [
+		startup_profile_name,
+		str(profile.get("rankTier", "Bronze")),
+		int(profile.get("rankPoints", 0)),
+		int(profile.get("xp", 0)),
+		matches, wins, win_rate, startup_hacoins
+	]
+	profile_stats_status.text = "PROFILE SYNCED • ACCOUNT DATA"
 
 
 func _refresh_missions() -> void:
@@ -1765,6 +1851,8 @@ func _on_startup_primary() -> void:
 			password_field.text = startup_password.text
 			server_url_field.text = startup_server.text.strip_edges()
 			_submit_account_auth()
+		"stats":
+			_refresh_player_profile()
 		"profile":
 			if startup_username.text.strip_edges() == startup_profile_name:
 				if profile_return_to_home:
@@ -1780,10 +1868,10 @@ func _on_startup_primary() -> void:
 			_show_startup_page("lobby")
 		"lobby":
 			_show_startup_page("home")
+		"stats":
+			_refresh_player_profile()
 		"home":
-			profile_return_to_home = true
-			startup_username.text = startup_profile_name
-			_show_startup_page("profile")
+			_show_startup_page("home")
 
 func _on_startup_secondary() -> void:
 	match startup_page:
@@ -1797,6 +1885,8 @@ func _on_startup_secondary() -> void:
 			_show_startup_page("lobby")
 		"account":
 			_show_startup_page("welcome")
+		"stats":
+			_show_startup_page("home")
 		"profile":
 			if profile_return_to_home:
 				profile_return_to_home = false
@@ -2108,6 +2198,7 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 	startup_server.text = server_url_field.text
 	var account_player: Variant = parsed.get("player", {})
 	if account_player is Dictionary:
+		account_player_id = str(account_player.get("id", ""))
 		startup_profile_name = str(account_player.get("displayName", username_field.text.strip_edges()))
 		startup_name_cards = int(account_player.get("nameCardsRemaining", 1))
 		startup_hacoins = int(account_player.get("hCoins", 0))
