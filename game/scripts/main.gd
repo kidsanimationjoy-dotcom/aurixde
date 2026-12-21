@@ -1320,12 +1320,6 @@ func _open_home_section(section: String) -> void:
 			startup_username.text = startup_profile_name
 			_show_startup_page("profile")
 			return
-		"tournaments":
-			if tournament_panel:
-				startup_panel.visible = false
-				tournament_panel.visible = true
-				_refresh_tournaments()
-			return
 		"settings":
 			startup_heading.text = "GAME SETTINGS"
 			startup_description.text = "Adjust camera feel and display preferences. Changes are saved locally on this device."
