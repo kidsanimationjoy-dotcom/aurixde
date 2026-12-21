@@ -93,3 +93,34 @@ test("tournament entry cards are bound to matching cup types and can be rolled b
   assert.equal(manager.removeParticipant(duoCup.id, "p1"), true);
   assert.equal(manager.hasParticipant(duoCup.id, "p1"), false);
 });
+
+test("tournament state survives export and restore with participants, frozen submissions and results", () => {
+  const manager = new TournamentManager();
+  const start = 2_000_000;
+  const event = manager.create({
+    title: "Persistence Cup",
+    brief: "Build a new arena mechanic.",
+    mode: "creator",
+    startsAt: start,
+    durationMinutes: 5,
+    rewardCoins: 250
+  }, start - 1);
+  assert.ok(event);
+  assert.equal(manager.join(event.id, "player-1", "Player One", null, start).ok, true);
+  assert.equal(manager.submit(event.id, "player-1", { mechanic: "shield-dash" }, start + 1).ok, true);
+  const restored = new TournamentManager();
+  restored.restoreState(JSON.parse(JSON.stringify(manager.exportState())));
+  const recovered = restored.get(event.id, start + 2);
+  assert.ok(recovered);
+  assert.equal(recovered.participantCount, 1);
+  assert.equal(recovered.submissionCount, 1);
+  assert.equal(recovered.submissions[0].contentHash, manager.get(event.id, start + 2)?.submissions[0].contentHash);
+  assert.equal(restored.get(event.id, start + 300_001)?.status, "judging");
+  assert.equal(restored.publishResults(event.id, [
+    { participantId: "player-1", place: 1, score: 92, rewardCoins: 250 }
+  ], start + 300_002).ok, true);
+  const afterResults = new TournamentManager();
+  afterResults.restoreState(JSON.parse(JSON.stringify(restored.exportState())));
+  assert.equal(afterResults.get(event.id, start + 300_003)?.status, "completed");
+  assert.equal(afterResults.get(event.id, start + 300_003)?.results[0].score, 92);
+});
