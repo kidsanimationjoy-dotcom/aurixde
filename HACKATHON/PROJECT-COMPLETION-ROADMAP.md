@@ -1,0 +1,87 @@
+# HACKATHON — Production Completion Roadmap
+
+Last reviewed: 2026-12-21
+
+This document separates implemented foundations from release blockers. A feature is not considered complete merely because its interface or server event exists; it must be persisted where required, tested across reconnects and failures, and verified in a playable build.
+
+## Verified CI baseline
+
+The latest reviewed runs completed successfully:
+- Server workflow run 50740993374: type-check, database migrations, build, test suite, npm audit at high severity, and Docker image build.
+- Client workflow run 50740937666: headless Godot validation, Windows export, and Android APK export.
+
+These are automated build checks, not proof of a complete end-to-end playable release, production deployment, load capacity, or store approval.
+
+## Implemented foundations
+
+- Godot client project and TypeScript realtime server.
+- Account registration/login and authenticated sockets.
+- Player progression, match settlement, H-Coins, store inventory, name cards, tournament entry-card redemption.
+- Room creation/joining, room-scoped AURIX creation drafts, explicit approval, and safe declarative creation contracts.
+- Local-only AI gateway configuration; no paid AI provider is required. AI remains disabled unless the operator configures and enables a local model.
+- AURIX Match Care: opt-in damage-triggered recovery, two automatic recoveries per match, scheduled match-relative messages, pending-message listing and cancellation.
+- Initial Redis-backed presence, matchmaking coordination and Socket.IO adapter support behind configuration.
+- Windows and Android export pipelines.
+
+## Remaining work before a public release
+
+### P0 — Core playable game and release quality
+- Complete and verify the actual playable match loop on Android and Windows: movement, camera, controls, character animation, collision, match start/end, safe-zone progression, spectator/defeat flow, and reconnect.
+- Replace or finish placeholder arena/character presentation with original, production-ready assets. Do not use copied third-party game assets or branding.
+- Add end-to-end tests for room creation, join, leave, match start, combat state authority, match completion, reconnect and duplicate event delivery.
+- Run real-device Android tests and Windows smoke tests; test low-memory and low-bandwidth behavior.
+- Add crash reporting, structured server logs, health/readiness endpoints, metrics and operational alerts.
+- Complete privacy, account safety, moderation/report/block flows, age-appropriate chat controls, terms and privacy notices.
+- Complete security review: auth/session handling, rate limits, socket payload validation, abuse cases, dependency review and deployment secrets.
+- Create signed release builds, versioning, update strategy and store submission materials. Current CI Android export uses debug signing and is not a store-ready signed release.
+
+### P0 — Persistent AURIX account state
+- Persist AURIX rank/level and evolution purchases in PostgreSQL.
+- Make rank evolution a single atomic transaction with H-Coins debit and an idempotency key.
+- Load the player's AURIX rank at authenticated session start and reconnect.
+- Replace the hard-coded Spark rank in the `ai:create` server route with the persisted account rank.
+- Test concurrent evolution attempts, insufficient balance, retry after timeout, and duplicate requests.
+
+### P1 — Match Care durability and correctness
+- Persist per-account Match Care preference and restore it after reconnect.
+- Persist scheduled messages with ownership, room/match ID, due time and status; restore only messages valid for an active match after process restart.
+- Define restart behavior for matches themselves. Do not dispatch a stale message into a different or finished match.
+- Add a scheduler worker/claim mechanism safe across multiple server instances; avoid duplicate dispatch.
+- Add integration tests for create/list/cancel/dispatch, reconnect, server restart, room migration, match finish and duplicate timers.
+- Clarify whether automatic recovery is a free match ability or consumes an explicitly defined resource. If it is consumable, enforce inventory deduction atomically on the server.
+
+### P1 — AURIX Vibe Coding completion
+- Connect the real persisted AURIX rank to creation permissions.
+- Turn approved declarative drafts into deterministic in-game previews for supported character cosmetics, peaceful environments, UI and noncombat interactions.
+- Add draft revision, undo/redo, preview validation, rejection and rollback.
+- Add asset budgets, memory/performance limits and room-owner permission checks.
+- Keep arbitrary generated code non-executable; do not allow model output to access files, shell, secrets, accounts, anti-cheat or global game rules.
+- Test local-model availability, timeout, malformed output, prompt injection and low-hardware performance.
+- Add a clear in-game local-model setup/health status. AI is not available until a compatible local inference endpoint is configured and enabled.
+
+### P1 — Multiplayer readiness
+- Deploy multiple regional authoritative game servers and configure stable public endpoints.
+- Implement capacity-aware region selection and matchmaking, not only latency-based selection.
+- Validate cross-instance room ownership, reconnect, invite routing, match tickets and failure recovery.
+- Add load, soak, packet-loss, jitter and regional failover tests.
+- Add voice only after moderation, consent, reporting and operational controls are designed and tested.
+
+### P2 — Economy, tournaments and social
+- Finish store UI and verify all purchase/consumption flows against persistent inventory and H-Coins.
+- Add player-facing transaction history and clear purchase confirmations.
+- Complete tournament creation, registration, bracket lifecycle, result verification, disputes and prize settlement.
+- Finish friend, invite, block, report and notification UX.
+- Audit all reward and card redemption paths for idempotency and concurrent requests.
+
+### P2 — Product polish and launch
+- Finish settings, accessibility, localization, onboarding and tutorial.
+- Optimize asset loading, network traffic, battery, thermal use and frame pacing.
+- Create original sound, music, visual effects and store screenshots.
+- Publish support, community guidelines, status page and incident response process.
+- Conduct closed playtests, fix findings, then staged rollout.
+
+## Current release assessment
+
+**Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
+
+The next recommended engineering milestone is persistent AURIX account rank and atomic evolution, followed by durable Match Care scheduling. Both should be completed with migrations, server-side enforcement and tests before treating AURIX progression as production-ready.
