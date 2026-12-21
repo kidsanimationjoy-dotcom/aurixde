@@ -65,14 +65,15 @@ test("AURIX applies one reviewer-requested repair and still validates the typed 
     plan,
     draft,
     JSON.stringify({ approved: false, issues: ["Clarify accessible paths and mobile scene complexity."] }),
-    improvedDraft
+    improvedDraft,
+    review
   ]);
   const result = await orchestrateRoomCreation(gateway, "player-3", "peaceful_environment", "Make a floating garden.", 3, 3000);
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.equal(result.repaired, true);
   assert.match(result.draft.description, /accessible paths/i);
-  assert.equal(gateway.calls.length, 4);
+  assert.equal(gateway.calls.length, 5);
 });
 
 test("AURIX rejects invalid plans before asking the creation agent", async () => {
