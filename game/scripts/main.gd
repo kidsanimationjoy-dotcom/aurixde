@@ -1490,24 +1490,36 @@ func _check_local_ai_status() -> void:
 
 func _on_ai_status_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		ai_status_label.text = "LOCAL AI: server status unavailable."
+		ai_status_label.text = "AURIX STATUS UNAVAILABLE — check the game server connection."
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary:
-		ai_status_label.text = "LOCAL AI: server returned an invalid status."
+		ai_status_label.text = "AURIX STATUS ERROR — the server returned an invalid response."
 		return
+	var chat_info: Dictionary = parsed.get("chat", {})
+	var providers: Array = chat_info.get("providers", [])
+	if providers.is_empty() or not chat_info.get("enabled", false):
+		ai_status_label.text = "AURIX OFFLINE — no AI provider is enabled. Configure local inference or an authorised provider on the server."
+		return
+	var provider_labels: PackedStringArray = []
+	for provider in providers:
+		if provider is Dictionary:
+			var provider_id := str(provider.get("id", "AI provider"))
+			var model_name := str(provider.get("model", "model"))
+			provider_labels.append(provider_id.to_upper() + " • " + model_name)
+	var provider_summary := ", ".join(provider_labels)
 	var local_info: Dictionary = parsed.get("local", {})
-	var selected_model := str(parsed.get("selectedModel", "local model"))
-	if not local_info.get("reachable", false):
-		ai_status_label.text = "LOCAL AI: llama.cpp is not running on the server PC."
-		return
-	var installed_models: Array = local_info.get("models", [])
-	var model_found := false
-	for installed_model in installed_models:
-		if str(installed_model) == selected_model or str(installed_model).begins_with(selected_model + ":"):
-			model_found = true
-			break
-	ai_status_label.text = "LOCAL AI READY — " + selected_model if model_found else "LLAMA.CPP READY — load " + selected_model + " on the server PC."
+	if local_info.get("reachable", false):
+		var selected_model := str(parsed.get("selectedModel", ""))
+		var installed_models: Array = local_info.get("models", [])
+		var model_found := selected_model.is_empty()
+		for installed_model in installed_models:
+			if str(installed_model) == selected_model or str(installed_model).begins_with(selected_model + ":"):
+				model_found = true
+				break
+		if not selected_model.is_empty():
+			provider_summary += " • LOCAL RUNNER " + ("READY" if model_found else "RUNNING; MODEL NOT LOADED")
+	ai_status_label.text = "AURIX READY — " + provider_summary
 
 func _on_network_disconnected() -> void:
 	connected_server_url = ""
@@ -1985,7 +1997,9 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			if response.get("ok", false):
 				var answer := str(response.get("content", ""))
 				chat_history.append({"role": "assistant", "content": answer})
-				chat_output.text = answer
+				var provider_name := str(response.get("provider", "configured provider")).to_upper()
+				var model_name := str(response.get("model", ""))
+				chat_output.text = answer + String.chr(10) + String.chr(10) + "AURIX • " + provider_name + ((" / " + model_name) if not model_name.is_empty() else "")
 			else:
 				chat_output.text = str(response.get("error", "AI chat could not complete this request."))
 			return
