@@ -109,6 +109,20 @@ const matchmaking = new MatchmakingQueue();
 const roomChannel = (room: RoomState) => `hackathon:room:${serverInstanceId}:${room.code}`;
 const playerInstanceChannel = (playerId: string) => `hackathon:player:${serverInstanceId}:${playerId}`;
 const tournaments = new TournamentManager();
+let tournamentSaveQueue: Promise<void> = Promise.resolve();
+async function persistTournamentState(): Promise<void> {
+  if (!authService) return;
+  const snapshot = tournaments.exportState();
+  const save = async () => {
+    await authService!.pool.query(
+      "INSERT INTO tournament_state (singleton_id, state, updated_at) VALUES (1, $1::jsonb, NOW()) ON CONFLICT (singleton_id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()",
+      [JSON.stringify(snapshot)]
+    );
+  };
+  tournamentSaveQueue = tournamentSaveQueue.then(save, save);
+  await tournamentSaveQueue;
+}
+
 const progression = new ProgressionService();
 const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
 if (process.env.AUTH_REQUIRED === "true" && !authService) throw new Error("AUTH_REQUIRED=true needs DATABASE_URL");
@@ -761,12 +775,18 @@ app.get("/tournaments/:id", (req, res) => {
   return res.json(tournament);
 });
 const isTournamentAdmin = (req: express.Request) => Boolean(process.env.TOURNAMENT_ADMIN_KEY) && req.header("x-admin-key") === process.env.TOURNAMENT_ADMIN_KEY;
-app.post("/tournaments", (req, res) => {
+app.post("/tournaments", async (req, res) => {
   if (!process.env.TOURNAMENT_ADMIN_KEY) return res.status(503).json({ error: "Tournament administration is not configured" });
   if (!isTournamentAdmin(req)) return res.status(401).json({ error: "Admin authorization required" });
+  if (!authService) return res.status(503).json({ error: "Durable tournament storage requires DATABASE_URL" });
   const tournament = tournaments.create(req.body);
   if (!tournament) return res.status(400).json({ error: "Provide a title, brief and supported mode" });
-  return res.status(201).json(tournaments.get(tournament.id));
+  try {
+    await persistTournamentState();
+    return res.status(201).json(tournaments.get(tournament.id));
+  } catch {
+    return res.status(503).json({ error: "Tournament could not be saved. Please retry." });
+  }
 });
 app.post("/tournaments/:id/results", async (req, res) => {
   if (!process.env.TOURNAMENT_ADMIN_KEY) return res.status(503).json({ error: "Tournament administration is not configured" });
@@ -775,6 +795,7 @@ app.post("/tournaments/:id/results", async (req, res) => {
   const published = tournaments.publishResults(req.params.id, results);
   if (!published.ok) return res.status(400).json({ error: published.error });
   try {
+    await persistTournamentState();
     for (const result of published.results) {
       const persistentId = isUuid(result.participantId);
       if (authService && persistentId) {
@@ -1091,8 +1112,13 @@ io.on("connection", async socket => {
     if (tournaments.hasParticipant(tournamentId, playerId)) {
       return ack?.(tournaments.join(tournamentId, playerId, tournamentDisplayName, payload?.teamId ?? null));
     }
+    if (!authService || !socket.data.isAuthenticated) return ack?.({ ok: false, error: "A registered account and durable tournament storage are required." });
     const joined = tournaments.join(tournamentId, playerId, tournamentDisplayName, payload?.teamId ?? null);
     if (!joined.ok) return ack?.(joined);
+    try { await persistTournamentState(); } catch {
+      tournaments.removeParticipant(tournamentId, playerId);
+      return ack?.({ ok: false, error: "Entry could not be saved. Please retry." });
+    }
     if (tournament.entryCardId) {
       if (!authService) {
         tournaments.removeParticipant(tournamentId, playerId);
@@ -1113,9 +1139,18 @@ io.on("connection", async socket => {
     ack?.(joined);
   });
 
-  socket.on("tournament:submit", (payload: { tournamentId?: string; content?: unknown }, ack?: (value: unknown) => void) => {
-    const result = tournaments.submit(String(payload?.tournamentId ?? ""), playerId, payload?.content);
-    ack?.(result);
+  socket.on("tournament:submit", async (payload: { tournamentId?: string; content?: unknown }, ack?: (value: unknown) => void) => {
+    const tournamentId = String(payload?.tournamentId ?? "");
+    if (!authService || !socket.data.isAuthenticated) return ack?.({ ok: false, error: "A registered account and durable tournament storage are required." });
+    const result = tournaments.submit(tournamentId, playerId, payload?.content);
+    if (!result.ok) return ack?.(result);
+    try {
+      await persistTournamentState();
+      ack?.(result);
+    } catch {
+      tournaments.removeSubmission(tournamentId, playerId);
+      ack?.({ ok: false, error: "Submission could not be saved. Please retry." });
+    }
   });
 
   socket.on("room:create", (payload: { displayName?: string; gameMode?: string; maxPlayers?: number }, ack?: (value: unknown) => void) => {
@@ -1583,7 +1618,17 @@ io.on("connection", async socket => {
 });
 
 const port = Number(process.env.PORT ?? 3001);
-httpServer.listen(port, "0.0.0.0", () => console.log("HACKATHON realtime server listening on :" + port));
+async function startServer(): Promise<void> {
+  if (authService) {
+    const stored = await authService.pool.query<{ state: unknown }>("SELECT state FROM tournament_state WHERE singleton_id = 1");
+    if (stored.rows[0]) tournaments.restoreState(stored.rows[0].state);
+  }
+  httpServer.listen(port, "0.0.0.0", () => console.log("HACKATHON realtime server listening on :" + port));
+}
+void startServer().catch(error => {
+  console.error("HACKATHON server startup failed:", error);
+  process.exitCode = 1;
+});
 
 let shuttingDown = false;
 async function shutdown(): Promise<void> {

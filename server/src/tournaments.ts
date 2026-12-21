@@ -193,6 +193,87 @@ export class TournamentManager {
     return { ok: true as const, results: tournament.results };
   }
 
+  exportState(): unknown {
+    return [...this.tournaments.values()].map(tournament => ({
+      ...tournament,
+      participants: [...tournament.participants.values()],
+      submissions: [...tournament.submissions.values()]
+    }));
+  }
+
+  restoreState(value: unknown): void {
+    if (!Array.isArray(value)) throw new Error("Invalid persisted tournament state");
+    const restored = new Map<string, Tournament>();
+    for (const raw of value) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      const id = String(item.id ?? "");
+      const mode = item.mode;
+      const statusText = String(item.status ?? "");
+      if (!id || (mode !== "creator" && mode !== "battle-royale" && mode !== "team-creator") ||
+          !["scheduled", "live", "judging", "completed"].includes(statusText)) continue;
+      const status = statusText as TournamentStatus;
+      const participants = new Map<string, Participant>();
+      if (Array.isArray(item.participants)) {
+        for (const entry of item.participants) {
+          if (!entry || typeof entry !== "object") continue;
+          const p = entry as Record<string, unknown>;
+          const participantId = String(p.id ?? "");
+          if (!participantId) continue;
+          participants.set(participantId, {
+            id: participantId,
+            displayName: String(p.displayName ?? "Player").slice(0, 24),
+            teamId: p.teamId == null ? null : String(p.teamId).slice(0, 48),
+            joinedAt: Number(p.joinedAt) || 0
+          });
+        }
+      }
+      const submissions = new Map<string, TournamentSubmission>();
+      if (Array.isArray(item.submissions)) {
+        for (const entry of item.submissions) {
+          if (!entry || typeof entry !== "object") continue;
+          const submission = entry as Record<string, unknown>;
+          const participantId = String(submission.participantId ?? "");
+          if (!participantId || !participants.has(participantId) || typeof submission.contentHash !== "string") continue;
+          submissions.set(participantId, {
+            participantId,
+            content: submission.content,
+            contentHash: submission.contentHash,
+            submittedAt: Number(submission.submittedAt) || 0
+          });
+        }
+      }
+      const results = Array.isArray(item.results) ? item.results.filter((entry): entry is TournamentResult =>
+        Boolean(entry && typeof entry === "object" &&
+          typeof (entry as TournamentResult).participantId === "string" &&
+          Number.isInteger((entry as TournamentResult).place) &&
+          Number.isFinite((entry as TournamentResult).score) &&
+          Number.isInteger((entry as TournamentResult).rewardCoins))
+      ).map(result => ({ ...result })) : [];
+      restored.set(id, {
+        id,
+        title: String(item.title ?? "Tournament").slice(0, 80),
+        brief: String(item.brief ?? "").slice(0, 2000),
+        mode,
+        startsAt: Number(item.startsAt) || 0,
+        endsAt: Number(item.endsAt) || 0,
+        maxParticipants: Math.max(2, Math.min(5000, Number(item.maxParticipants) || 100)),
+        rewardCoins: Math.max(0, Math.min(100000, Number(item.rewardCoins) || 0)),
+        cupType: item.cupType === "open" || item.cupType === "duo" ? item.cupType : null,
+        entryCardId: item.entryCardId === "tournament-entry-card" || item.entryCardId === "open-cup-entry-card" || item.entryCardId === "duo-cup-entry-card" ? item.entryCardId : null,
+        status,
+        participants,
+        submissions,
+        results
+      });
+    }
+    this.tournaments = restored;
+  }
+
+  removeSubmission(id: string, participantId: string): boolean {
+    return this.tournaments.get(id)?.submissions.delete(participantId) ?? false;
+  }
+
   private snapshot(tournament: Tournament) {
     return {
       id: tournament.id,
