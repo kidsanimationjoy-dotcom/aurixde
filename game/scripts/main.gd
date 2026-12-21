@@ -1439,7 +1439,7 @@ func _open_home_section(section: String) -> void:
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
 
-	func _close_store_panel() -> void:
+func _close_store_panel() -> void:
 	if store_panel:
 		store_panel.visible = false
 	if startup_layer and not startup_layer.visible and startup_page == "store" and startup_overlay_mode:
@@ -1492,6 +1492,8 @@ func _on_store_request_completed(result: int, response_code: int, _headers: Pack
 		store_status.text = "CATALOG LOADED • %d ITEMS" % store_cards_data.size()
 	elif store_request_action == "inventory":
 		store_list.clear()
+		store_cards_data.clear()
+		selected_store_card_id = ""
 		var inventory: Array = parsed.get("inventory", [])
 		for item in inventory:
 			if item is Dictionary:
