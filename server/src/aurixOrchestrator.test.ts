@@ -49,7 +49,7 @@ test("AURIX repairs one malformed generated draft before quality review", async 
   const result = await orchestrateRoomCreation(gateway, "player-2", "peaceful_environment", "Make a floating garden.", 3, 2000);
   assert.equal(result.ok, true);
   if (!result.ok) return;
-  assert.equal(result.repaired, false);
+  assert.equal(result.repaired, true);
   assert.equal(gateway.calls.length, 4);
 });
 
