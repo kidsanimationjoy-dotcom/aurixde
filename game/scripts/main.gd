@@ -1216,6 +1216,7 @@ func _build_startup_flow() -> void:
 
 func _show_startup_page(page: String) -> void:
 	startup_page = page
+	startup_heading.add_theme_font_size_override("font_size", 24)
 	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
 	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
 	startup_username.visible = page == "account" or page == "profile"
@@ -1751,7 +1752,8 @@ func _server_http_base() -> String:
 		base_url = "https://" + base_url.trim_prefix("wss://")
 	return base_url
 
-func _submit_account_auth() -> void:
+	func _submit_account_auth() -> void:
+	startup_section_status.visible = true
 	var base_url := _server_http_base()
 	if base_url.is_empty():
 		startup_section_status.text = "Enter your game server address first."
@@ -1767,7 +1769,8 @@ func _submit_account_auth() -> void:
 	if error != OK:
 		startup_section_status.text = "Could not start account request (%s)." % error
 
-func _on_account_auth_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	func _on_account_auth_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	startup_section_status.visible = true
 	if result != HTTPRequest.RESULT_SUCCESS:
 		startup_section_status.text = "Account request failed. Check the server address and your connection."
 		return
@@ -2305,6 +2308,7 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 			network_status.text = "MATCH STARTING…"
 	elif event_name == "match:started":
 		match_live = true
+		startup_overlay_mode = false
 		local_training_mode = false
 		local_health = 100
 		if player:
