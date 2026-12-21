@@ -1212,32 +1212,6 @@ func _build_startup_flow() -> void:
 	settings_controls.add_child(settings_save_hint)
 	column.add_child(settings_controls)
 	_show_startup_page("splash")
-	if network_panel:
-		if network_panel.get_parent():
-			network_panel.get_parent().remove_child(network_panel)
-		startup_layer.add_child(network_panel)
-		network_panel.anchor_left = 0.055
-		network_panel.anchor_top = 0.045
-		network_panel.anchor_right = 0.945
-		network_panel.anchor_bottom = 0.955
-		network_panel.offset_left = 0
-		network_panel.offset_top = 0
-		network_panel.offset_right = 0
-		network_panel.offset_bottom = 0
-		network_panel.visible = false
-	if tournament_panel:
-		if tournament_panel.get_parent():
-			tournament_panel.get_parent().remove_child(tournament_panel)
-		startup_layer.add_child(tournament_panel)
-		tournament_panel.anchor_left = 0.055
-		tournament_panel.anchor_top = 0.045
-		tournament_panel.anchor_right = 0.945
-		tournament_panel.anchor_bottom = 0.955
-		tournament_panel.offset_left = 0
-		tournament_panel.offset_top = 0
-		tournament_panel.offset_right = 0
-		tournament_panel.offset_bottom = 0
-		tournament_panel.visible = false
 
 func _show_startup_page(page: String) -> void:
 	startup_page = page
@@ -1354,13 +1328,15 @@ func _open_home_section(section: String) -> void:
 	startup_nav_grid.visible = false
 	if section == "play":
 		startup_page = "play"
-		startup_panel.visible = false
+		startup_layer.visible = false
+		gameplay_root.visible = true
 		if network_panel:
 			network_panel.visible = true
 		return
 	if section == "tournaments":
 		startup_page = "tournaments"
-		startup_panel.visible = false
+		startup_layer.visible = false
+		gameplay_root.visible = true
 		if tournament_panel:
 			tournament_panel.visible = true
 			_refresh_tournaments()
@@ -1375,14 +1351,18 @@ func _open_home_section(section: String) -> void:
 func _close_network_panel() -> void:
 	if network_panel:
 		network_panel.visible = false
-	if startup_layer and startup_layer.visible and startup_page == "play":
+	if startup_layer and startup_layer.visible == false and startup_page == "play" and not local_training_mode:
+		gameplay_root.visible = false
+		startup_layer.visible = true
 		startup_panel.visible = true
 		_show_startup_page("home")
 
 func _close_tournament_panel() -> void:
 	if tournament_panel:
 		tournament_panel.visible = false
-	if startup_layer and startup_layer.visible and startup_page == "tournaments":
+	if startup_layer and startup_layer.visible == false and startup_page == "tournaments" and not local_training_mode:
+		gameplay_root.visible = false
+		startup_layer.visible = true
 		startup_panel.visible = true
 		_show_startup_page("home")
 
