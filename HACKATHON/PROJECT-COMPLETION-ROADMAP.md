@@ -46,6 +46,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Persist private authenticated room memory in PostgreSQL, scoped to player + room instance, with bounded CRUD and recent-note context for planning/generation/review.
 - [x] Persist immutable, owner-scoped draft versions and plan/provider/repaired metadata in PostgreSQL; versions can be listed after room closure or server restart.
 - [x] Add revision prompts that load a validated prior draft as context and save a new version without overwriting the original; a saved version can seed a revision in a later room.
+- [x] Add restore controls that copy an owned saved version into a new active room as a new pending version; restore never overwrites the source or directly changes the live match.
 - [ ] Persist standalone task-run events, detailed reviewer feedback and preview/test history in the production database.
 - [ ] Add deterministic Godot preview rendering and a validate-preview-refine loop.
 - [ ] Add Git-backed game-content revision snapshots and rollback for approved room templates; never execute untrusted code in the live game.
@@ -55,7 +56,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Splash and welcome flow exist in the Godot client.
 - [x] Username/password login and registration form are connected to the account API; social sign-in providers are not connected.
 - [x] Player profile/name-card flow and home navigation exist.
-- [x] AURIX unified chat, specialist selection, creation draft controls, evolution display, room-memory controls, saved draft history and revision controls exist; provider availability depends on server-side Claude/OpenAI configuration or an optional local fallback.
+- [x] AURIX unified chat, specialist selection, creation draft controls, evolution display, room-memory controls, saved draft history, revision and restore controls exist; provider availability depends on server-side Claude/OpenAI configuration or an optional local fallback.
 - [x] Local settings screen now supports saved camera sensitivity, inverted vertical look and desktop fullscreen.
 - [ ] Character collection remains a descriptive placeholder; full cosmetics/wardrobe UI and asset pipeline are not complete.
 - [ ] Store screen is not yet connected to all card purchase/inventory endpoints.
@@ -98,7 +99,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - Connect the real persisted AURIX rank to creation permissions.
 - Turn approved declarative drafts into deterministic in-game previews for supported character cosmetics, peaceful environments, UI and noncombat interactions.
 - [x] Add immutable owner-scoped draft versions, history browsing across rooms/restarts, and revision prompts that preserve earlier versions.
-- [ ] Add side-by-side draft comparison, undo/redo controls, preview validation, rejection flow and explicit restore/rollback UI.
+- [ ] Add side-by-side draft comparison, undo/redo controls, preview validation and a fuller rejection/review flow.
 - Add asset budgets, memory/performance limits and room-owner permission checks.
 - Keep arbitrary generated code non-executable; do not allow model output to access files, shell, secrets, accounts, anti-cheat or global game rules.
 - Test provider availability, timeout, malformed output, prompt injection and low-hardware performance.
@@ -129,4 +130,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, immutable owner-scoped draft versions, cross-room saved history, revision context, and the local settings screen are implemented in the repository. The Godot history/revision interface passed headless validation plus Windows and Android prototype exports. Server workflow run 50774720035 passed migration, build, tests, audit and Docker build. Standalone task-run/review-event history, side-by-side compare/restore UI and deterministic Godot previews remain outstanding. The game is still not release-ready.
+Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, immutable owner-scoped draft versions, cross-room saved history, revision context, and the local settings screen are implemented in the repository. The Godot history/revision interface passed headless validation plus Windows and Android prototype exports. The restore control is in the next client validation run. Server workflow run 50774720035 passed migration, build, tests, audit and Docker build. Standalone task-run/review-event history, side-by-side compare/restore UI and deterministic Godot previews remain outstanding. The game is still not release-ready.
