@@ -16,6 +16,7 @@ var touch_move := Vector2.ZERO
 var move_acceleration := 28.0
 var move_deceleration := 34.0
 var turn_speed := 12.0
+var spectator_target: Node3D
 
 func _ready() -> void:
 	_build_body()
@@ -83,7 +84,21 @@ func _unhandled_input(event: InputEvent) -> void:
 func set_touch_move(value: Vector2) -> void:
 	touch_move = value
 
+func set_spectator_target(target: Node3D) -> void:
+	spectator_target = target
+	if target == null:
+		camera.position = Vector3.ZERO
+		camera.rotation = Vector3.ZERO
+		camera.current = true
 func _physics_process(delta: float) -> void:
+	if is_instance_valid(spectator_target):
+		velocity = Vector3.ZERO
+		var focus := spectator_target.global_position + Vector3(0.0, 1.0, 0.0)
+		camera.global_position = spectator_target.global_position + Vector3(0.0, 3.0, 6.5)
+		camera.look_at(focus, Vector3.UP)
+		return
+	elif spectator_target != null:
+		spectator_target = null
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
