@@ -255,6 +255,8 @@ function clearPlayerAiTask(playerId: string): void {
 }
 
 const autoCareEnabled = new Map<string, boolean>();
+const autoCareUses = new Map<string, number>();
+const AUTO_CARE_USES_PER_MATCH = 2;
 const scheduledAurixMessages = new Map<string, Set<ReturnType<typeof setTimeout>>>();
 
 function clearScheduledAurixMessages(playerId: string): void {
@@ -311,9 +313,16 @@ function onPlayerDamaged(room: RoomState, player: PlayerState, source: "combat" 
   io.to(playerInstanceChannel(player.id)).emit("aurix:care:damage", {
     source, health: player.health, maxHealth: 100, autoCareEnabled: autoCareEnabled.get(player.id) === true
   });
-  if (autoCareEnabled.get(player.id) !== true || player.health <= 0 || player.health >= 100) return;
+  const used = autoCareUses.get(player.id) ?? 0;
+  if (autoCareEnabled.get(player.id) !== true || player.health <= 0 || player.health >= 100 || used >= AUTO_CARE_USES_PER_MATCH) return;
   const started = startAurixTask(room, player, "repairing");
-  if (started.ok) io.to(playerInstanceChannel(player.id)).emit("aurix:care:started", { source, health: player.health, durationMs: 6000 });
+  if (started.ok) {
+    autoCareUses.set(player.id, used + 1);
+    io.to(playerInstanceChannel(player.id)).emit("aurix:care:started", {
+      source, health: player.health, durationMs: 6000,
+      recoveryAmount: REPAIR_AMOUNT, usesRemaining: AUTO_CARE_USES_PER_MATCH - used - 1
+    });
+  }
 }
 
 async function finishRoom(room: RoomState, reason: string): Promise<void> {
@@ -330,6 +339,7 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
     clearPlayerAiTask(player.id);
     clearScheduledAurixMessages(player.id);
     autoCareEnabled.delete(player.id);
+    autoCareUses.delete(player.id);
   }
 
   const squadTotals = new Map<number, number>();
