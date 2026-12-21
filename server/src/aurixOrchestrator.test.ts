@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { orchestrateRoomCreation, parseAurixTaskPlan, type AurixOrchestratorGateway } from "./aurixOrchestrator.js";
+
+const plan = JSON.stringify({
+  objective: "Create a peaceful floating garden room concept.",
+  steps: ["Choose a clear layout", "Define accessible paths", "Set a calm visual palette"],
+  acceptanceCriteria: ["The room has a readable layout", "The proposal stays within the active room"],
+  riskChecks: ["Keep mobile scene complexity bounded"]
+});
+const draft = JSON.stringify({
+  kind: "peaceful_environment",
+  title: "Sky Garden",
+  description: "A calm floating garden with broad paths, soft lighting and clear gathering spaces.",
+  tags: ["floating garden", "soft lighting"],
+  requiresApproval: true
+});
+const review = JSON.stringify({ approved: true, issues: [] });
+
+function fakeGateway(responses: string[]): AurixOrchestratorGateway & { calls: Array<{ specialist?: string; fast?: boolean }> } {
+  const calls: Array<{ specialist?: string; fast?: boolean }> = [];
+  return {
+    calls,
+    async chat(_playerId, _messages, _now, specialist, fast) {
+      calls.push({ specialist, fast });
+      const next = responses.shift();
+      if (!next) return { ok: false, error: "Unexpected provider call." };
+      return { ok: true, content: next, provider: "test-provider", model: "test-model", specialist: specialist ?? "general" };
+    }
+  };
+}
+
+test("AURIX plans, creates and reviews a room draft through one orchestrated flow", async () => {
+  const gateway = fakeGateway([plan, draft, review]);
+  const result = await orchestrateRoomCreation(gateway, "player-1", "peaceful_environment", "Make a floating garden.", 3, 1000);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.plan.steps.length, 3);
+  assert.equal(result.draft.title, "Sky Garden");
+  assert.equal(result.repaired, false);
+  assert.deepEqual(result.providers, ["test-provider"]);
+  assert.equal(gateway.calls.length, 3);
+  assert.deepEqual(gateway.calls.map(call => call.specialist), ["general", "world", "general"]);
+  assert.ok(gateway.calls.every(call => call.fast === true));
+});
+
+test("AURIX repairs one malformed generated draft before quality review", async () => {
+  const gateway = fakeGateway([plan, "{not valid json", draft, review]);
+  const result = await orchestrateRoomCreation(gateway, "player-2", "peaceful_environment", "Make a floating garden.", 3, 2000);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.repaired, false);
+  assert.equal(gateway.calls.length, 4);
+});
+
+test("AURIX applies one reviewer-requested repair and still validates the typed draft", async () => {
+  const improvedDraft = JSON.stringify({
+    kind: "peaceful_environment",
+    title: "Sky Garden",
+    description: "A peaceful floating garden with wide accessible paths, low-detail foliage clusters and a central social deck.",
+    tags: ["accessible paths", "low-detail foliage"],
+    requiresApproval: true
+  });
+  const gateway = fakeGateway([
+    plan,
+    draft,
+    JSON.stringify({ approved: false, issues: ["Clarify accessible paths and mobile scene complexity."] }),
+    improvedDraft
+  ]);
+  const result = await orchestrateRoomCreation(gateway, "player-3", "peaceful_environment", "Make a floating garden.", 3, 3000);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.repaired, true);
+  assert.match(result.draft.description, /accessible paths/i);
+  assert.equal(gateway.calls.length, 4);
+});
+
+test("AURIX rejects invalid plans before asking the creation agent", async () => {
+  const gateway = fakeGateway([JSON.stringify({ objective: "Incomplete", steps: [], acceptanceCriteria: [], riskChecks: [] })]);
+  const result = await orchestrateRoomCreation(gateway, "player-4", "peaceful_environment", "Make a garden.", 3, 4000);
+  assert.equal(result.ok, false);
+  assert.equal(gateway.calls.length, 1);
+});
+
+test("AURIX task plan parser rejects extra-long and malformed plans", () => {
+  assert.equal(parseAurixTaskPlan("[]"), null);
+  assert.equal(parseAurixTaskPlan(JSON.stringify({
+    objective: "x".repeat(501),
+    steps: ["1", "2", "3"],
+    acceptanceCriteria: ["1", "2"],
+    riskChecks: ["1"]
+  })), null);
+});
