@@ -704,13 +704,13 @@ export class PlayerAuthService {
         [playerId, -cost, eventId]
       );
       const updated = await client.query(
-        "UPDATE players SET h_coins = h_coins - $2, aurix_level = aurix_level + 1, aurix_total_coins_spent = aurix_total_coins_spent + $2, updated_at = NOW() WHERE id = $1 RETURNING aurix_level AS level, aurix_total_coins_spent AS \\"totalCoinsSpent\\", h_coins AS \\"hCoins\\"",
+        "UPDATE players SET h_coins = h_coins - $2, aurix_level = aurix_level + 1, aurix_total_coins_spent = aurix_total_coins_spent + $2, updated_at = NOW() WHERE id = $1 RETURNING aurix_level AS level, aurix_total_coins_spent AS total_coins_spent, h_coins AS h_coins",
         [playerId, cost]
       );
       await client.query("COMMIT");
       const nextLevel = Number(updated.rows[0].level);
       const ranks = ["Spark","Builder","Developer","Architect","Innovator","Heroic","Elite Heroic","Legendary","Supreme Legendary"];
-      return { ok: true as const, alreadyProcessed: false, level: nextLevel, rank: ranks[nextLevel - 1], totalCoinsSpent: Number(updated.rows[0].totalCoinsSpent), hCoins: Number(updated.rows[0].hCoins), charged: cost };
+      return { ok: true as const, alreadyProcessed: false, level: nextLevel, rank: ranks[nextLevel - 1], totalCoinsSpent: Number(updated.rows[0].total_coins_spent), hCoins: Number(updated.rows[0].h_coins), charged: cost };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
