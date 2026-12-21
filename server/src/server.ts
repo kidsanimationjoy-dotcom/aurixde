@@ -991,7 +991,7 @@ io.on("connection", async socket => {
     }
   });
 
-  socket.on("ai:draft:approve", (payload: { draftId?: string }, ack?: (value: unknown) => void) => {
+  socket.on("ai:draft:approve", async (payload: { draftId?: string }, ack?: (value: unknown) => void) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "active") return ack?.({ ok: false, error: "The active game room is required." });
     const record = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === String(payload?.draftId ?? ""));
