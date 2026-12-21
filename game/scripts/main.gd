@@ -20,6 +20,7 @@ var startup_password: LineEdit
 var startup_server: LineEdit
 var startup_auth_toggle: Button
 var startup_page := "splash"
+var startup_overlay_mode := true
 var startup_nav_grid: GridContainer
 var startup_section_status: Label
 var settings_controls: VBoxContainer
@@ -94,6 +95,9 @@ var tournament_request: HTTPRequest
 var tournament_list: ItemList
 var leaderboard_list: ItemList
 var tournament_details: Label
+var tournament_panel: PanelContainer
+var network_panel: PanelContainer
+var chat_panel: PanelContainer
 var tournament_team_id_field: LineEdit
 var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
@@ -569,7 +573,7 @@ func _build_hud() -> void:
 	chat_button.position = Vector2(24, 128)
 	chat_button.size = Vector2(112, 42)
 	root.add_child(chat_button)
-	var chat_panel := PanelContainer.new()
+	chat_panel = PanelContainer.new()
 	chat_panel.position = Vector2(24, 180)
 	chat_panel.size = Vector2(360, 390)
 	root.add_child(chat_panel)
@@ -580,8 +584,12 @@ func _build_hud() -> void:
 	chat_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chat_scroll.add_child(chat_column)
 	var chat_title := Label.new()
-	chat_title.text = "ONE HACKATHON AI CHAT"
+	chat_title.text = "AURIX — YOUR IN-GAME AI"
 	chat_column.add_child(chat_title)
+	var close_aurix_home_button := Button.new()
+	close_aurix_home_button.text = "BACK TO HOME / CLOSE"
+	close_aurix_home_button.pressed.connect(_close_aurix_home_panel)
+	chat_column.add_child(close_aurix_home_button)
 	ai_status_label = Label.new()
 	ai_status_label.text = "LOCAL AI: connect to check llama.cpp."
 	ai_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -786,10 +794,11 @@ func _build_hud() -> void:
 		chat_button.text = "HIDE CHAT" if chat_visible else "AI CHAT"
 	)
 
-	var network_panel := PanelContainer.new()
+	network_panel = PanelContainer.new()
 	network_panel.position = Vector2(390, 100)
 	network_panel.size = Vector2(310, 610)
 	root.add_child(network_panel)
+	network_panel.visible = false
 	var network_scroll := ScrollContainer.new()
 	network_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	network_panel.add_child(network_scroll)
@@ -797,8 +806,12 @@ func _build_hud() -> void:
 	network_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	network_scroll.add_child(network_column)
 	var network_title := Label.new()
-	network_title.text = "MULTIPLAYER"
+	network_title.text = "BATTLE ROYALE / MULTIPLAYER"
 	network_column.add_child(network_title)
+	var offline_practice_button := Button.new()
+	offline_practice_button.text = "PRACTICE OFFLINE"
+	offline_practice_button.pressed.connect(_start_offline_training)
+	network_column.add_child(offline_practice_button)
 	username_field = LineEdit.new()
 	username_field.placeholder_text = "Username"
 	network_column.add_child(username_field)
@@ -852,9 +865,9 @@ func _build_hud() -> void:
 	network_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	network_column.add_child(network_status)
 	game_mode_select = OptionButton.new()
-	game_mode_select.add_item("Squad", 0)
-	game_mode_select.add_item("Duo", 1)
-	game_mode_select.add_item("Solo", 2)
+	game_mode_select.add_item("BATTLE ROYALE — SQUAD", 0)
+	game_mode_select.add_item("BATTLE ROYALE — DUO", 1)
+	game_mode_select.add_item("BATTLE ROYALE — SOLO", 2)
 	network_column.add_child(game_mode_select)
 	var create_room_button := Button.new()
 	create_room_button.text = "CREATE ROOM"
@@ -949,12 +962,16 @@ func _build_hud() -> void:
 	)
 	network_column.add_child(repair_button)
 
+	var close_network_button := Button.new()
+	close_network_button.text = "BACK TO HOME / CLOSE"
+	close_network_button.pressed.connect(_close_network_panel)
+	network_column.add_child(close_network_button)
 	var tournament_button := Button.new()
 	tournament_button.text = "TOURNAMENTS"
 	tournament_button.position = Vector2(730, 128)
 	tournament_button.size = Vector2(150, 42)
 	root.add_child(tournament_button)
-	var tournament_panel := PanelContainer.new()
+	tournament_panel = PanelContainer.new()
 	tournament_panel.position = Vector2(730, 180)
 	tournament_panel.size = Vector2(420, 390)
 	root.add_child(tournament_panel)
@@ -972,7 +989,8 @@ func _build_hud() -> void:
 	tournament_team_id_field.max_length = 48
 	tournament_column.add_child(tournament_team_id_field)
 	tournament_list = ItemList.new()
-	tournament_list.custom_minimum_size = Vector2(380, 190)
+	tournament_list.custom_minimum_size = Vector2(0, 190)
+	tournament_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tournament_list.item_selected.connect(_on_tournament_selected)
 	tournament_column.add_child(tournament_list)
 	leaderboard_list = ItemList.new()
@@ -983,6 +1001,10 @@ func _build_hud() -> void:
 	refresh_tournaments.text = "REFRESH EVENTS"
 	refresh_tournaments.pressed.connect(_refresh_tournaments)
 	tournament_column.add_child(refresh_tournaments)
+	var close_tournament_button := Button.new()
+	close_tournament_button.text = "BACK TO HOME / CLOSE"
+	close_tournament_button.pressed.connect(_close_tournament_panel)
+	tournament_column.add_child(close_tournament_button)
 	var rankings_button := Button.new()
 	rankings_button.text = "SHOW RANKINGS"
 	rankings_button.pressed.connect(_refresh_leaderboard)
@@ -1051,14 +1073,14 @@ func _build_startup_flow() -> void:
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	startup_layer.add_child(glow)
 	startup_panel = PanelContainer.new()
-	startup_panel.anchor_left = 0.5
-	startup_panel.anchor_top = 0.5
-	startup_panel.anchor_right = 0.5
-	startup_panel.anchor_bottom = 0.5
-	startup_panel.offset_left = -250
-	startup_panel.offset_top = -245
-	startup_panel.offset_right = 250
-	startup_panel.offset_bottom = 245
+	startup_panel.anchor_left = 0.055
+	startup_panel.anchor_top = 0.045
+	startup_panel.anchor_right = 0.945
+	startup_panel.anchor_bottom = 0.955
+	startup_panel.offset_left = 0
+	startup_panel.offset_top = 0
+	startup_panel.offset_right = 0
+	startup_panel.offset_bottom = 0
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.035, 0.045, 0.105, 0.98)
 	panel_style.border_color = Color(0.32, 0.22, 0.78, 1.0)
@@ -1078,7 +1100,15 @@ func _build_startup_flow() -> void:
 	name_card_purchase_request = HTTPRequest.new()
 	add_child(name_card_purchase_request)
 	name_card_purchase_request.request_completed.connect(_on_name_card_purchase_completed)
-	startup_panel.add_child(column)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var startup_scroll := ScrollContainer.new()
+	startup_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	startup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	startup_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	startup_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	startup_panel.add_child(startup_scroll)
+	startup_scroll.add_child(column)
 	var emblem := TextureRect.new()
 	emblem.texture = load(BRAND_LOGO_PATH) as Texture2D
 	emblem.custom_minimum_size = Vector2(104, 104)
@@ -1101,7 +1131,8 @@ func _build_startup_flow() -> void:
 	startup_description = Label.new()
 	startup_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	startup_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	startup_description.custom_minimum_size = Vector2(420, 66)
+	startup_description.custom_minimum_size = Vector2(0, 76)
+	startup_description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	startup_description.add_theme_color_override("font_color", Color(0.78, 0.83, 0.96))
 	column.add_child(startup_description)
 	startup_username = LineEdit.new()
@@ -1191,6 +1222,7 @@ func _build_startup_flow() -> void:
 
 func _show_startup_page(page: String) -> void:
 	startup_page = page
+	startup_heading.add_theme_font_size_override("font_size", 24)
 	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
 	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
 	startup_username.visible = page == "account" or page == "profile"
@@ -1206,9 +1238,10 @@ func _show_startup_page(page: String) -> void:
 	match page:
 		"splash":
 			startup_heading.text = "HACKATHON"
-			startup_description.text = "CREATE YOUR WORLD. BUILD YOUR LEGACY.\nA new generation of competitive play powered by AURIX."
-			primary.text = "TAP TO CONTINUE"
-			secondary.text = "SKIP INTRO — GUEST PREVIEW"
+			startup_heading.add_theme_font_size_override("font_size", 34)
+			startup_description.text = "CREATE YOUR WORLD. SHAPE YOUR LEGACY.\n\nA new arena for creators, squads and competitors — with AURIX beside you.\n\nBATTLE ROYALE  •  CUSTOM WORLDS  •  GLOBAL EVENTS"
+			primary.text = "ENTER HACKATHON"
+			secondary.text = "EXPLORE AS GUEST — LOCAL PREVIEW"
 		"welcome":
 			startup_heading.text = "WELCOME TO THE ARENA"
 			startup_description.text = "Meet your squad, customise your identity and enter a world built for creators. Your journey starts here."
@@ -1216,7 +1249,7 @@ func _show_startup_page(page: String) -> void:
 			secondary.text = "CONTINUE AS GUEST — LOCAL PREVIEW"
 		"account":
 			startup_heading.text = "PLAYER ACCESS"
-			startup_description.text = "Create an account or sign in. Use your hosted HACKATHON server address; 127.0.0.1 only works when the server runs on this same device. Google, Apple and Facebook sign-in are not connected yet."
+			startup_description.text = "Sign in to sync your profile, friends and progress, or create a new account. Use the HTTPS address of your hosted game server. 127.0.0.1 works only when the server is running on this same device. Google, Apple and Facebook sign-in are not connected yet."
 			primary.text = "SIGN IN / CREATE ACCOUNT"
 			secondary.text = "BACK"
 		"profile":
@@ -1245,7 +1278,8 @@ func _show_startup_page(page: String) -> void:
 			primary.text = "ENTER HOME"
 		"home":
 			startup_heading.text = "WELCOME BACK, %s" % startup_profile_name.to_upper()
-			startup_description.text = "HACKACOINS  %d     •     NAME CARDS  %d\nYOUR NEXT MATCH STARTS HERE." % [startup_hacoins, startup_name_cards]
+			startup_heading.add_theme_font_size_override("font_size", 30)
+			startup_description.text = "HACKACOINS  %d     •     NAME CARDS  %d\n\nYOUR NEXT MATCH STARTS HERE. Choose a mode, meet AURIX, enter a tournament or customise your player." % [startup_hacoins, startup_name_cards]
 			startup_username.visible = false
 			startup_password.visible = false
 			startup_server.visible = false
@@ -1259,9 +1293,9 @@ func _show_startup_page(page: String) -> void:
 func _open_home_section(section: String) -> void:
 	match section:
 		"play":
-			startup_heading.text = "CHOOSE YOUR PLAY EXPERIENCE"
-			startup_description.text = "Enter the offline training arena now, practise movement and aim, collect repair cells and learn the safe-zone loop. Online Solo, Duo and Squad matchmaking requires a connected server."
-			startup_section_status.text = "TRAINING ARENA AVAILABLE OFFLINE  •  ONLINE MATCHES REQUIRE A SERVER."
+			startup_heading.text = "BATTLE ROYALE"
+			startup_description.text = "Choose offline practice or connect to the HACKATHON server for Battle Royale Solo, Duo and Squad matchmaking, private rooms and friends."
+			startup_section_status.text = "ONLINE MATCHES REQUIRE A CONNECTED SERVER. OFFLINE PRACTICE IS AVAILABLE."
 		"aurix":
 			startup_heading.text = "MEET AURIX"
 			startup_description.text = "One AI conversation for original characters, peaceful environments, room experiences and code drafts within your permissions."
@@ -1276,8 +1310,8 @@ func _open_home_section(section: String) -> void:
 			startup_section_status.text = "Store UI still needs connection to the existing server endpoints."
 		"tournaments":
 			startup_heading.text = "TOURNAMENT CENTRAL"
-			startup_description.text = "Find creator challenges, tournaments, rankings and event submissions."
-			startup_section_status.text = "Tournament services require a connected HACKATHON server."
+			startup_description.text = "Find persistent creator challenges, join solo or team events, submit your AURIX draft and review global rankings."
+			startup_section_status.text = "Loading events from your connected game server…"
 		"missions":
 			startup_heading.text = "MISSIONS & REWARDS"
 			startup_description.text = "Track objectives, milestones and Hackacoins progress."
@@ -1294,12 +1328,95 @@ func _open_home_section(section: String) -> void:
 			settings_controls.visible = true
 	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
+	if section == "aurix":
+		startup_page = "aurix"
+		startup_overlay_mode = true
+		startup_layer.visible = false
+		gameplay_root.visible = true
+		if network_panel:
+			network_panel.visible = false
+		if tournament_panel:
+			tournament_panel.visible = false
+		if chat_panel:
+			chat_panel.visible = true
+		return
+	if section == "play":
+		startup_page = "play"
+		startup_overlay_mode = true
+		startup_layer.visible = false
+		gameplay_root.visible = true
+		if chat_panel:
+			chat_panel.visible = false
+		if tournament_panel:
+			tournament_panel.visible = false
+		if network_panel:
+			network_panel.visible = true
+		return
+	if section == "tournaments":
+		startup_page = "tournaments"
+		startup_overlay_mode = true
+		startup_layer.visible = false
+		gameplay_root.visible = true
+		if chat_panel:
+			chat_panel.visible = false
+		if network_panel:
+			network_panel.visible = false
+		if tournament_panel:
+			tournament_panel.visible = true
+			_refresh_tournaments()
+		return
 	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
 	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
 	primary.visible = section == "play"
 	primary.text = "ENTER TRAINING ARENA"
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
+
+func _close_aurix_home_panel() -> void:
+	if chat_panel:
+		chat_panel.visible = false
+	if startup_layer and not startup_layer.visible and startup_page == "aurix" and startup_overlay_mode:
+		startup_overlay_mode = false
+		gameplay_root.visible = false
+		startup_layer.visible = true
+		startup_panel.visible = true
+		_show_startup_page("home")
+
+func _close_network_panel() -> void:
+	if network_panel:
+		network_panel.visible = false
+	if startup_layer and startup_layer.visible == false and startup_page == "play" and startup_overlay_mode:
+		startup_overlay_mode = false
+		gameplay_root.visible = false
+		startup_layer.visible = true
+		startup_panel.visible = true
+		_show_startup_page("home")
+
+func _close_tournament_panel() -> void:
+	if tournament_panel:
+		tournament_panel.visible = false
+	if startup_layer and startup_layer.visible == false and startup_page == "tournaments" and startup_overlay_mode:
+		startup_overlay_mode = false
+		gameplay_root.visible = false
+		startup_layer.visible = true
+		startup_panel.visible = true
+		_show_startup_page("home")
+
+func _start_offline_training() -> void:
+	startup_overlay_mode = false
+	local_training_mode = true
+	match_live = false
+	local_match_finished = false
+	match_time = 600.0
+	local_health = 100
+	local_zone_damage_timer = 0.0
+	if network_panel:
+		network_panel.visible = false
+	if startup_layer:
+		startup_layer.visible = false
+	gameplay_root.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
+	_update_status()
 
 func _load_local_settings() -> void:
 	var config := ConfigFile.new()
@@ -1344,16 +1461,7 @@ func _on_startup_primary() -> void:
 		"section":
 			_show_startup_page("home")
 		"play":
-			local_training_mode = true
-			match_live = false
-			local_match_finished = false
-			match_time = 600.0
-			local_health = 100
-			local_zone_damage_timer = 0.0
-			startup_layer.visible = false
-			gameplay_root.visible = true
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
-			_update_status()
+			_start_offline_training()
 		"welcome":
 			_show_startup_page("account")
 		"account":
@@ -1675,27 +1783,30 @@ func _server_http_base() -> String:
 	return base_url
 
 func _submit_account_auth() -> void:
+	startup_section_status.visible = true
 	var base_url := _server_http_base()
 	if base_url.is_empty():
-		network_status.text = "Enter your game server address first."
+		startup_section_status.text = "Enter your game server address first."
 		return
 	if username_field.text.strip_edges().length() < 3 or password_field.text.length() < 10:
-		network_status.text = "Enter a valid username and a password of at least 10 characters."
+		startup_section_status.text = "Enter a username of at least 3 characters and a password of at least 10 characters."
 		return
 	var endpoint := "/auth/register" if auth_register_mode else "/auth/login"
 	var payload := {"username": username_field.text.strip_edges(), "password": password_field.text, "displayName": username_field.text.strip_edges()}
 	var error := auth_request.request(base_url + endpoint, PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify(payload))
-	network_status.text = "CREATING ACCOUNT…" if auth_register_mode else "SIGNING IN…"
+	startup_section_status.visible = true
+	startup_section_status.text = "CREATING ACCOUNT…" if auth_register_mode else "SIGNING IN…"
 	if error != OK:
-		network_status.text = "Could not start account request (%s)." % error
+		startup_section_status.text = "Could not start account request (%s)." % error
 
 func _on_account_auth_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	startup_section_status.visible = true
 	if result != HTTPRequest.RESULT_SUCCESS:
-		network_status.text = "Account request failed. Check your connection."
+		startup_section_status.text = "Account request failed. Check the server address and your connection."
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if response_code < 200 or response_code >= 300 or not parsed is Dictionary:
-		network_status.text = str(parsed.get("error", "Account sign-in failed.")) if parsed is Dictionary else "Account sign-in failed."
+		startup_section_status.text = str(parsed.get("error", "Account sign-in failed.")) if parsed is Dictionary else "Account sign-in failed."
 		return
 	access_token = str(parsed.get("accessToken", ""))
 	startup_server.text = server_url_field.text
@@ -1708,7 +1819,7 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 		_update_aurix_evolution_display()
 		startup_username.text = startup_profile_name
 	if access_token.is_empty():
-		network_status.text = "Server did not return a session token."
+		startup_section_status.text = "Server did not return a session token."
 		return
 	_show_startup_page("profile")
 
@@ -2227,6 +2338,7 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 			network_status.text = "MATCH STARTING…"
 	elif event_name == "match:started":
 		match_live = true
+		startup_overlay_mode = false
 		local_training_mode = false
 		local_health = 100
 		if player:
