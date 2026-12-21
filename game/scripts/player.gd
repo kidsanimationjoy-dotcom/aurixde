@@ -3,6 +3,7 @@ extends CharacterBody3D
 @export var move_speed := 8.0
 @export var jump_velocity := 5.5
 @export var look_sensitivity := 0.0025
+@export var invert_look_y := false
 
 var gravity := 18.0
 var yaw := 0.0
@@ -53,12 +54,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		var screen_width := get_viewport().get_visible_rect().size.x
 		if event.position.x > screen_width * 0.35:
 			yaw -= event.relative.x * look_sensitivity * 1.35
-			pitch = clamp(pitch - event.relative.y * look_sensitivity * 1.35, -0.9, 0.45)
+			var vertical_sign := 1.0 if invert_look_y else -1.0
+			pitch = clamp(pitch + event.relative.y * look_sensitivity * 1.35 * vertical_sign, -0.9, 0.45)
 			rotation.y = yaw
 			camera_pivot.rotation.x = pitch
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * look_sensitivity
-		pitch = clamp(pitch - event.relative.y * look_sensitivity, -0.9, 0.45)
+		var vertical_sign := 1.0 if invert_look_y else -1.0
+		pitch = clamp(pitch + event.relative.y * look_sensitivity * vertical_sign, -0.9, 0.45)
 		rotation.y = yaw
 		camera_pivot.rotation.x = pitch
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
