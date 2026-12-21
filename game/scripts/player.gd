@@ -10,7 +10,12 @@ var yaw := 0.0
 var pitch := -0.18
 var camera_pivot: Node3D
 var camera: Camera3D
+var camera_arm: SpringArm3D
+var body_visual: MeshInstance3D
 var touch_move := Vector2.ZERO
+var move_acceleration := 28.0
+var move_deceleration := 34.0
+var turn_speed := 12.0
 
 func _ready() -> void:
 	_build_body()
@@ -26,7 +31,8 @@ func _build_body() -> void:
 	collider.position.y = 0.95
 	add_child(collider)
 
-	var visual := MeshInstance3D.new()
+	body_visual = MeshInstance3D.new()
+	var visual := body_visual
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.46
 	mesh.height = 1.9
@@ -42,12 +48,17 @@ func _build_body() -> void:
 	camera_pivot = Node3D.new()
 	camera_pivot.position.y = 1.55
 	add_child(camera_pivot)
+	camera_arm = SpringArm3D.new()
+	camera_arm.spring_length = 5.5
+	camera_arm.margin = 0.2
+	camera_arm.add_excluded_object(get_rid())
+	camera_pivot.add_child(camera_arm)
+
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 1.0, 5.5)
+	camera.position = Vector3.ZERO
 	camera.fov = 76
 	camera.current = true
-	camera_pivot.add_child(camera)
-	camera.look_at(Vector3.ZERO)
+	camera_arm.add_child(camera)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag and OS.has_feature("mobile"):
@@ -83,9 +94,11 @@ func _physics_process(delta: float) -> void:
 	var input_vector := keyboard if keyboard.length() > 0.05 else touch_move
 	var direction := (transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
 	if direction.length() > 0.05:
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
+		velocity.x = move_toward(velocity.x, direction.x * move_speed, move_acceleration * delta)
+		velocity.z = move_toward(velocity.z, direction.z * move_speed, move_acceleration * delta)
+		var target_yaw := atan2(direction.x, direction.z)
+		body_visual.rotation.y = lerp_angle(body_visual.rotation.y, target_yaw - rotation.y, turn_speed * delta)
 	else:
-		velocity.x = move_toward(velocity.x, 0, move_speed * 5 * delta)
-		velocity.z = move_toward(velocity.z, 0, move_speed * 5 * delta)
+		velocity.x = move_toward(velocity.x, 0.0, move_deceleration * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_deceleration * delta)
 	move_and_slide()
