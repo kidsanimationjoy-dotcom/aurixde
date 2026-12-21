@@ -1330,7 +1330,7 @@ func _build_startup_flow() -> void:
 	profile_stats_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	profile_stats_controls.add_child(profile_stats_status)
 	var transactions_heading := Label.new()
-	transactions_heading.text = "RECENT HACOINS TRANSACTIONS"
+	transactions_heading.text = "RECENT HACKACOIN TRANSACTIONS"
 	profile_stats_controls.add_child(transactions_heading)
 	profile_transactions_list = ItemList.new()
 	profile_transactions_list.custom_minimum_size = Vector2(0, 150)
