@@ -159,7 +159,6 @@ export class AiGateway {
     const candidates = this.providers.filter(candidate => candidate.specialists.includes(specialist));
     if (!candidates.length) return { ok: false as const, error: `No provider is configured for the ${specialist} specialist.` };
 
-    let lastProviderError = "No configured AI provider could complete this request.";
     for (const provider of candidates) {
       try {
         const system = SYSTEM_PROMPT + " " + SPECIALIST_PROMPTS[specialist];
@@ -202,12 +201,10 @@ export class AiGateway {
           ? data.content?.find(block => block.type === "text")?.text
           : data.choices?.[0]?.message?.content;
         if (typeof content !== "string" || !content.trim()) {
-          lastProviderError = `Provider ${provider.id} returned an empty response.`;
           continue;
         }
         return { ok: true as const, content: content.slice(0, 12000), provider: provider.id, model: provider.model, specialist };
       } catch {
-        lastProviderError = `Could not reach provider ${provider.id}.`;
       }
     }
     return { ok: false as const, error: "AURIX could not reach a configured AI provider. Check provider access and server configuration." };
