@@ -4,7 +4,9 @@ import { buildAiCreationPrompt, describeCreationDraft, parseAiCreationDraft } fr
 
 test("builds a bounded structured prompt for a room creation", () => {
   const prompt = buildAiCreationPrompt({ kind: "character_appearance", prompt: "A sky explorer with glowing trim" }, 3);
-  assert.match(prompt, /ONLY one valid JSON object/);
+  assert.match(prompt, /compact valid JSON object only/);
+  assert.match(prompt, /one active HACKATHON room/);
+  assert.match(prompt, /this room only/);
   assert.match(prompt, /between 1 and 3/);
 });
 
@@ -23,8 +25,10 @@ test("parses and validates a structured original character proposal", () => {
   }
 });
 
-test("rejects wrong kinds, malformed JSON and unsupported data", () => {
+test("rejects wrong kinds, malformed JSON, trailing commentary and unsupported data", () => {
   assert.equal(parseAiCreationDraft("{bad", "peaceful_environment").ok, false);
+  assert.equal(parseAiCreationDraft("{\\"kind\\":\\"peaceful_environment\\"} trailing text", "peaceful_environment").ok, false);
+  assert.equal(parseAiCreationDraft("```json\\n{\\"kind\\":\\"peaceful_environment\\",\\"title\\":\\"Quiet Grove\\",\\"description\\":\\"A calm room garden.\\",\\"tags\\":[\\"trees\\"],\\"requiresApproval\\":true}\\n```", "peaceful_environment").ok, true);
   assert.equal(parseAiCreationDraft(JSON.stringify({ kind: "code_preview" }), "peaceful_environment").ok, false);
   assert.equal(parseAiCreationDraft(JSON.stringify({ kind: "weapon_design", title: "x" }), "peaceful_environment").ok, false);
 });
