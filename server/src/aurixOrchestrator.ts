@@ -168,6 +168,25 @@ export async function orchestrateRoomCreation(
     providers.push(repair.provider);
     parsed = parseAiCreationDraft(repair.content, kind);
     if (!parsed.ok) return { ok: false, error: "AURIX's repair agent could not produce a valid draft: " + parsed.error };
+    const recheckResult = await gateway.chat(playerId, [{
+      role: "user",
+      content: [
+        "You are AURIX's independent quality-review agent performing the final re-check after repair.",
+        "Return only JSON: approved (boolean), issues (array of 0–5 concise strings).",
+        "Approve only if the updated draft now addresses the listed issues and remains original, age-appropriate, supported by the schema, room-scoped and suitable for mobile performance.",
+        "Do not treat this review as player approval or permission to change live match state.",
+        "Original plan: " + JSON.stringify(plan),
+        "Original request: " + userPrompt,
+        "Previous issues: " + JSON.stringify(review.issues),
+        "Repaired draft: " + JSON.stringify(parsed.draft)
+      ].join("\\n")
+    }], now + 5, "general", true);
+    if (!recheckResult.ok) return recheckResult;
+    providers.push(recheckResult.provider);
+    const finalReview = parseReview(recheckResult.content);
+    if (!finalReview || !finalReview.approved) {
+      return { ok: false, error: "AURIX's repaired draft did not pass the final quality review. " + (finalReview?.issues.join(" ") || "Please revise the request.") };
+    }
     return { ok: true, plan, draft: parsed.draft, providers: [...new Set(providers)], repaired: true };
   }
 
