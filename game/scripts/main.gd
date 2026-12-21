@@ -1,6 +1,12 @@
 extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
+const BRAND_LOGO_PATH := "res://assets/branding/hackathon-emblem.svg"
+const BRAND_NAVY := Color("#080D20")
+const BRAND_PANEL := Color("#111A35")
+const BRAND_VIOLET := Color("#6547D9")
+const BRAND_CYAN := Color("#43E6F5")
+const BRAND_GOLD := Color("#E9BD62")
 var player: CharacterBody3D
 var hud: CanvasLayer
 var gameplay_root: Control
@@ -303,6 +309,79 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_fire_energy_burst()
 
+
+func _build_hackathon_theme() -> Theme:
+	var theme := Theme.new()
+	var text_color := Color("#E8EEFF")
+	var muted_color := Color("#A8B6D8")
+	theme.set_color("font_color", "Label", text_color)
+	theme.set_color("font_color", "Button", text_color)
+	theme.set_color("font_hover_color", "Button", Color.WHITE)
+	theme.set_color("font_pressed_color", "Button", Color.WHITE)
+	theme.set_color("font_disabled_color", "Button", Color("#6F7892"))
+	theme.set_color("font_color", "LineEdit", text_color)
+	theme.set_color("font_placeholder_color", "LineEdit", muted_color)
+	theme.set_color("font_color", "TextEdit", text_color)
+	theme.set_color("font_placeholder_color", "TextEdit", muted_color)
+	theme.set_color("font_color", "ItemList", text_color)
+	theme.set_color("font_selected_color", "ItemList", Color.WHITE)
+	theme.set_color("font_hovered_color", "ItemList", BRAND_CYAN)
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = BRAND_PANEL
+	panel.border_color = Color("#29385F")
+	panel.set_border_width_all(1)
+	panel.set_corner_radius_all(12)
+	panel.content_margin_left = 12
+	panel.content_margin_right = 12
+	panel.content_margin_top = 10
+	panel.content_margin_bottom = 10
+	theme.set_stylebox("panel", "PanelContainer", panel)
+	var button_normal := StyleBoxFlat.new()
+	button_normal.bg_color = Color("#202B50")
+	button_normal.border_color = Color("#40558A")
+	button_normal.set_border_width_all(1)
+	button_normal.set_corner_radius_all(8)
+	button_normal.content_margin_left = 12
+	button_normal.content_margin_right = 12
+	button_normal.content_margin_top = 8
+	button_normal.content_margin_bottom = 8
+	var button_hover := button_normal.duplicate() as StyleBoxFlat
+	button_hover.bg_color = Color("#303D70")
+	button_hover.border_color = BRAND_CYAN
+	var button_pressed := button_normal.duplicate() as StyleBoxFlat
+	button_pressed.bg_color = Color("#46378D")
+	button_pressed.border_color = BRAND_VIOLET
+	var button_disabled := button_normal.duplicate() as StyleBoxFlat
+	button_disabled.bg_color = Color("#171E35")
+	button_disabled.border_color = Color("#29324D")
+	theme.set_stylebox("normal", "Button", button_normal)
+	theme.set_stylebox("hover", "Button", button_hover)
+	theme.set_stylebox("pressed", "Button", button_pressed)
+	theme.set_stylebox("focus", "Button", button_hover)
+	theme.set_stylebox("disabled", "Button", button_disabled)
+	var field := StyleBoxFlat.new()
+	field.bg_color = Color("#0A1229")
+	field.border_color = Color("#34456F")
+	field.set_border_width_all(1)
+	field.set_corner_radius_all(7)
+	field.content_margin_left = 9
+	field.content_margin_right = 9
+	field.content_margin_top = 7
+	field.content_margin_bottom = 7
+	theme.set_stylebox("normal", "LineEdit", field)
+	theme.set_stylebox("focus", "LineEdit", button_hover)
+	theme.set_stylebox("read_only", "LineEdit", field)
+	theme.set_stylebox("normal", "TextEdit", field)
+	theme.set_stylebox("focus", "TextEdit", button_hover)
+	var list_bg := StyleBoxFlat.new()
+	list_bg.bg_color = Color("#0B142B")
+	list_bg.border_color = Color("#27375E")
+	list_bg.set_border_width_all(1)
+	list_bg.set_corner_radius_all(7)
+	theme.set_stylebox("panel", "ItemList", list_bg)
+	theme.set_color("default_color", "CodeEdit", text_color)
+	return theme
+
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
@@ -311,11 +390,20 @@ func _build_hud() -> void:
 	gameplay_root = root
 	hud.add_child(root)
 
+	root.theme = _build_hackathon_theme()
+	var hud_logo := TextureRect.new()
+	hud_logo.texture = load(BRAND_LOGO_PATH) as Texture2D
+	hud_logo.position = Vector2(22, 10)
+	hud_logo.size = Vector2(42, 42)
+	hud_logo.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	hud_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hud_logo)
 	var title := Label.new()
 	title.text = "HACKATHON  /  BATTLE ROYALE"
-	title.position = Vector2(24, 18)
+	title.position = Vector2(72, 18)
 	title.add_theme_font_size_override("font_size", 19)
-	title.add_theme_color_override("font_color", Color(0.25, 0.9, 1))
+	title.add_theme_color_override("font_color", BRAND_CYAN)
 	root.add_child(title)
 
 	status_label = Label.new()
@@ -641,6 +729,7 @@ func _build_startup_flow() -> void:
 	gameplay_root.visible = false
 	startup_layer = CanvasLayer.new()
 	startup_layer.layer = 20
+	startup_layer.theme = _build_hackathon_theme()
 	add_child(startup_layer)
 	var backdrop := ColorRect.new()
 	backdrop.color = Color(0.018, 0.025, 0.075, 1.0)
@@ -683,11 +772,13 @@ func _build_startup_flow() -> void:
 	add_child(name_card_purchase_request)
 	name_card_purchase_request.request_completed.connect(_on_name_card_purchase_completed)
 	startup_panel.add_child(column)
-	var emblem := Label.new()
-	emblem.text = "✦  ◇  ✦"
-	emblem.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	emblem.add_theme_font_size_override("font_size", 34)
-	emblem.add_theme_color_override("font_color", Color(0.92, 0.72, 0.28))
+	var emblem := TextureRect.new()
+	emblem.texture = load(BRAND_LOGO_PATH) as Texture2D
+	emblem.custom_minimum_size = Vector2(104, 104)
+	emblem.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	emblem.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(emblem)
 	var brand := Label.new()
 	brand.text = "H A C K A T H O N"
