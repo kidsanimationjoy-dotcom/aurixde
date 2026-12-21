@@ -105,7 +105,6 @@ var aurix_schedule_list: ItemList
 var aurix_schedule_ids: Array[String] = []
 var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
-var aurix_memory_note_status := ""
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -1843,7 +1842,7 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				for entry in entries:
 					if entry is Dictionary:
 						memory_lines.append("[%s] %s" % [str(entry.get("category", "note")).to_upper(), str(entry.get("content", ""))])
-				chat_output.text = "AURIX ROOM MEMORY (%d/30)\\n%s" % [entries.size(), "\\n".join(memory_lines) if not memory_lines.is_empty() else "No saved notes in this room yet."]
+				chat_output.text = "AURIX ROOM MEMORY (%d/30)\n%s" % [entries.size(), "\n".join(memory_lines) if not memory_lines.is_empty() else "No saved notes in this room yet."]
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not load room memory."))
 			return
