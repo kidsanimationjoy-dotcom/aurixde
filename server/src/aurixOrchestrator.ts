@@ -128,6 +128,7 @@ export async function orchestrateRoomCreation(
         "Validation feedback: " + parsed.error,
         "Required plan: " + JSON.stringify(plan),
         "Original request: " + userPrompt,
+        "Previous draft reference: " + (revisionContext || "none"),
         "Previous response: " + generationResult.content.slice(0, 5000)
       ].join("\n")
     }], now + 2, specialist, true);
@@ -185,6 +186,7 @@ export async function orchestrateRoomCreation(
         "Do not treat this review as player approval or permission to change live match state.",
         "Original plan: " + JSON.stringify(plan),
         "Original request: " + userPrompt,
+        "Previous draft reference: " + (revisionContext || "none"),
         "Previous issues: " + JSON.stringify(review.issues),
         "Repaired draft: " + JSON.stringify(parsed.draft)
       ].join("\\n")
