@@ -43,7 +43,8 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Add an independent quality-review agent for originality, age-appropriateness, supported schema, room scope and mobile complexity.
 - [x] Add one bounded repair pass for malformed generation or review feedback.
 - [x] Return plan, provider attribution and repair status with the room draft; player/host approval remains required.
-- [ ] Persist authenticated room memory, task runs, draft versions and review history in the production database.
+- [x] Persist private authenticated room memory in PostgreSQL, scoped to player + room instance, with bounded CRUD and recent-note context for planning/generation/review.
+- [ ] Persist AURIX task runs, immutable draft versions and review history in the production database.
 - [ ] Add deterministic Godot preview rendering and a validate-preview-refine loop.
 - [ ] Add Git-backed game-content revision snapshots and rollback for approved room templates; never execute untrusted code in the live game.
 - [ ] Connect authorised GitHub repository/CI diagnostics as a developer-only capability, not unrestricted in-match source access.
@@ -94,6 +95,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 ### P1 — AURIX Vibe Coding completion
 - Connect the real persisted AURIX rank to creation permissions.
 - Turn approved declarative drafts into deterministic in-game previews for supported character cosmetics, peaceful environments, UI and noncombat interactions.
+- Add immutable draft versions, revision prompts, history browsing and owner/host-controlled rollback.
 - Add draft revision, undo/redo, preview validation, rejection and rollback.
 - Add asset budgets, memory/performance limits and room-owner permission checks.
 - Keep arbitrary generated code non-executable; do not allow model output to access files, shell, secrets, accounts, anti-cheat or global game rules.
@@ -125,4 +127,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-Persistent AURIX rank, server-side evolution, an in-game evolution control, and a local settings screen for camera sensitivity/inverted look/desktop fullscreen are implemented in the repository. Automated database integration tests remain outstanding; the game-client CI run for the new interface is being checked. Next recommended milestone: durable Match Care scheduling with multi-instance-safe dispatch, then complete the playable match loop and real-device testing.
+Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, and a local settings screen for camera sensitivity/inverted look/desktop fullscreen are implemented in the repository. Room memory has authenticated CRUD, room-instance isolation, a 30-note cap and bounded context injection. Task-run/draft-version history and the Godot preview renderer remain outstanding. Next recommended milestone: immutable draft versions and revision/rollback, followed by deterministic Godot previews and end-to-end room tests.
