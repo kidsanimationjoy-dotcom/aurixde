@@ -10,14 +10,14 @@ The two products remain separate. HACKATHON's AURIX is a room-scoped creation as
 
 | AURIX INFINITE capability | HACKATHON adaptation | Status |
 | --- | --- | --- |
-| Prompt-to-project generation | Prompt-to-room creation drafts | Initial structured draft flow exists |
-| Conversational project context | Bounded recent context for room edits | Next implementation step |
+| Prompt-to-project generation | Prompt-to-room creation drafts with a planning agent, specialist generator, independent reviewer and one bounded repair pass | Implemented in `aurixOrchestrator.ts`; end-to-end provider-backed tests running |
+| Conversational project context | Bounded recent context and task plan attached to each room draft | Plan context implemented; durable authenticated room memory still outstanding |
 | JSON-only generation contract | Strict JSON object parsing and schema validation | Implemented in current creation path |
 | Local Ollama / OpenAI-compatible model runtime | Local llama.cpp endpoint, no paid inference key | Existing HACKATHON gateway |
 | Project file/path validation | Typed room creation schema; never accept arbitrary paths | Implemented for current draft kinds |
 | Build and preview pipeline | Declarative Godot preview renderer for approved room drafts | Not implemented yet |
 | Isolated framework build worker | Not copied into live game; any future code tooling must use a separate disposable sandbox | Not deployed in AURIX INFINITE; not enabled in HACKATHON |
-| Test-and-repair workflow | Validate draft, return concise errors, let player refine | Validation exists; iterative repair UX is next |
+| Test-and-repair workflow | Plan → generate → schema validate → independent review → one bounded repair → explicit player approval | Server orchestration implemented; deterministic Godot preview renderer and revision UI remain outstanding |
 | Git history, deploy and domains | Not relevant to a live match room | Excluded |
 
 ## Fast in-game generation path
@@ -55,4 +55,4 @@ AURIX never receives permission to execute generated code. Code previews remain 
 
 ## Current truth
 
-The new fast path improves the structured draft request. It does not yet provide the full multi-file editor, live asset renderer, automatic repair loop or persistent room workspace available/planned in AURIX INFINITE. Those must be implemented specifically for HACKATHON and tested before describing them as available.
+The game now adapts AURIX INFINITE's agent workflow: a planner creates bounded acceptance criteria, a specialist creates a typed room draft, a reviewer checks quality and scope, and one bounded repair pass is available. The server still validates rank permissions and the creation schema, and the player/host must approve. This is not a copy of AURIX INFINITE's full-stack website builder. Persistent room memory, draft revision history, deterministic Godot preview/rendering and real device performance validation remain open.
