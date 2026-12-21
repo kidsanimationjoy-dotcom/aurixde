@@ -104,6 +104,14 @@ var store_status: Label
 var store_cards_data: Array[Dictionary] = []
 var selected_store_card_id := ""
 var store_request_action := ""
+var missions_controls: VBoxContainer
+var missions_list: ItemList
+var missions_details: Label
+var missions_status: Label
+var missions_request: HTTPRequest
+var mission_action := ""
+var missions_data: Array[Dictionary] = []
+var selected_mission_id := ""
 var network_panel: PanelContainer
 var chat_panel: PanelContainer
 var tournament_team_id_field: LineEdit
@@ -1270,6 +1278,40 @@ func _build_startup_flow() -> void:
 	settings_save_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings_controls.add_child(settings_save_hint)
 	column.add_child(settings_controls)
+	missions_controls = VBoxContainer.new()
+	missions_controls.add_theme_constant_override("separation", 8)
+	missions_controls.visible = false
+	var missions_heading := Label.new()
+	missions_heading.text = "DAILY CHALLENGES"
+	missions_controls.add_child(missions_heading)
+	missions_details = Label.new()
+	missions_details.text = "Complete matches to earn Hackacoins. Progress resets daily."
+	missions_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	missions_controls.add_child(missions_details)
+	missions_list = ItemList.new()
+	missions_list.custom_minimum_size = Vector2(0, 150)
+	missions_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	missions_list.item_selected.connect(_on_mission_selected)
+	missions_controls.add_child(missions_list)
+	missions_status = Label.new()
+	missions_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	missions_controls.add_child(missions_status)
+	var mission_refresh_button := Button.new()
+	mission_refresh_button.text = "REFRESH DAILY MISSIONS"
+	mission_refresh_button.pressed.connect(_refresh_missions)
+	missions_controls.add_child(mission_refresh_button)
+	var mission_claim_button := Button.new()
+	mission_claim_button.text = "CLAIM SELECTED REWARD"
+	mission_claim_button.pressed.connect(_claim_selected_mission)
+	missions_controls.add_child(mission_claim_button)
+	var mission_back_button := Button.new()
+	mission_back_button.text = "BACK TO HOME"
+	mission_back_button.pressed.connect(func(): _show_startup_page("home"))
+	missions_controls.add_child(mission_back_button)
+	column.add_child(missions_controls)
+	missions_request = HTTPRequest.new()
+	add_child(missions_request)
+	missions_request.request_completed.connect(_on_missions_request_completed)
 	_show_startup_page("splash")
 
 func _show_startup_page(page: String) -> void:
@@ -1283,6 +1325,7 @@ func _show_startup_page(page: String) -> void:
 	startup_auth_toggle.visible = page == "account"
 	startup_nav_grid.visible = page == "home"
 	settings_controls.visible = false
+	missions_controls.visible = false
 	startup_section_status.visible = page == "home" or page == "section"
 	primary.visible = page != "home"
 	secondary.visible = page != "home"
@@ -1367,7 +1410,7 @@ func _open_home_section(section: String) -> void:
 		"missions":
 			startup_heading.text = "MISSIONS & REWARDS"
 			startup_description.text = "Track objectives, milestones and Hackacoins progress."
-			startup_section_status.text = "Mission tracking is not connected yet."
+			startup_section_status.text = "Loading your account-backed daily challenges…"
 		"profile":
 			profile_return_to_home = true
 			startup_username.text = startup_profile_name
@@ -1380,6 +1423,11 @@ func _open_home_section(section: String) -> void:
 			settings_controls.visible = true
 	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
+	settings_controls.visible = section == "settings"
+	missions_controls.visible = section == "missions"
+	if section == "missions":
+		_refresh_missions()
+		return
 	if section == "store":
 		startup_page = "store"
 		startup_overlay_mode = true
@@ -1438,6 +1486,75 @@ func _open_home_section(section: String) -> void:
 	primary.text = "ENTER TRAINING ARENA"
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
+
+
+func _refresh_missions() -> void:
+	if access_token.is_empty():
+		missions_status.text = "Sign in to sync daily mission progress and claim rewards."
+		return
+	mission_action = "list"
+	missions_status.text = "LOADING DAILY MISSIONS…"
+	var error := missions_request.request(_server_http_base() + "/missions", PackedStringArray(["Authorization: Bearer " + access_token]))
+	if error != OK:
+		missions_status.text = "Could not load missions (%s)." % error
+		mission_action = ""
+
+func _claim_selected_mission() -> void:
+	if access_token.is_empty():
+		missions_status.text = "Sign in before claiming a reward."
+		return
+	if selected_mission_id.is_empty():
+		missions_status.text = "Select a completed mission first."
+		return
+	mission_action = "claim"
+	missions_status.text = "CLAIMING REWARD…"
+	var error := missions_request.request(_server_http_base() + "/missions/" + selected_mission_id + "/claim", _store_auth_headers(), HTTPClient.METHOD_POST, "{}")
+	if error != OK:
+		missions_status.text = "Could not start reward claim (%s)." % error
+		mission_action = ""
+
+func _on_mission_selected(index: int) -> void:
+	if index < 0 or index >= missions_data.size():
+		return
+	var mission: Dictionary = missions_data[index]
+	selected_mission_id = str(mission.get("id", ""))
+	var progress := int(mission.get("progress", 0))
+	var target := int(mission.get("target", 0))
+	var claimed := bool(mission.get("claimed", false))
+	missions_details.text = "%s\\n%s\\nPROGRESS: %d / %d\\nREWARD: %d HACKACOINS\\nSTATUS: %s" % [
+		str(mission.get("title", "Daily mission")),
+		str(mission.get("description", "")),
+		progress, target, int(mission.get("reward", 0)),
+		"CLAIMED" if claimed else ("READY TO CLAIM" if progress >= target else "IN PROGRESS")
+	]
+
+func _on_missions_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	var action := mission_action
+	mission_action = ""
+	if result != HTTPRequest.RESULT_SUCCESS or not parsed is Dictionary:
+		missions_status.text = "Mission service unavailable. Check your server connection."
+		return
+	if response_code < 200 or response_code >= 300:
+		missions_status.text = str(parsed.get("error", "Mission request was not accepted."))
+		return
+	if action == "list":
+		missions_data.clear()
+		missions_list.clear()
+		selected_mission_id = ""
+		for item in parsed.get("missions", []):
+			if item is Dictionary:
+				missions_data.append(item)
+				var progress := int(item.get("progress", 0))
+				var target := int(item.get("target", 0))
+				var state := "CLAIMED" if bool(item.get("claimed", false)) else ("READY" if progress >= target else "ACTIVE")
+				missions_list.add_item("%s  •  %d/%d  •  %d HC  •  %s" % [str(item.get("title", "Mission")), progress, target, int(item.get("reward", 0)), state])
+		missions_status.text = "DAILY MISSIONS LOADED • %s UTC" % str(parsed.get("missionDay", ""))
+		missions_details.text = "Select a mission to view its objective and reward. Completed rewards can be claimed once per day."
+	elif action == "claim":
+		missions_status.text = "REWARD CLAIMED • +%d HACKACOINS • BALANCE %d HC" % [int(parsed.get("reward", 0)), int(parsed.get("hCoins", startup_hacoins))]
+		startup_hacoins = int(parsed.get("hCoins", startup_hacoins))
+		_refresh_missions()
 
 func _close_store_panel() -> void:
 	if store_panel:
