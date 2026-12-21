@@ -1,6 +1,7 @@
 extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
+const AURIX_PREVIEW_SCRIPT = preload("res://scripts/aurix_preview.gd")
 const BRAND_LOGO_PATH := "res://assets/branding/hackathon-emblem.svg"
 const BRAND_NAVY := Color("#080D20")
 const BRAND_PANEL := Color("#111A35")
@@ -110,6 +111,8 @@ var aurix_memory_ids: Array[String] = []
 var aurix_draft_history_list: ItemList
 var aurix_draft_history_ids: Array[String] = []
 var aurix_draft_history_kinds: Array[String] = []
+var aurix_draft_history_data: Array[Dictionary] = []
+var aurix_preview: Control
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -486,6 +489,11 @@ func _build_hud() -> void:
 	chat_output.text = "Type what you want to create or code. Hide this chat while playing; your match keeps running."
 	chat_output.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chat_column.add_child(chat_output)
+	aurix_preview = Control.new()
+	aurix_preview.set_script(AURIX_PREVIEW_SCRIPT)
+	aurix_preview.custom_minimum_size = Vector2(320, 176)
+	aurix_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_column.add_child(aurix_preview)
 	prompt_editor = TextEdit.new()
 	prompt_editor.placeholder_text = "Describe an original character, peaceful world or game feature..."
 	prompt_editor.custom_minimum_size = Vector2(320, 90)
@@ -534,6 +542,7 @@ func _build_hud() -> void:
 	aurix_draft_history_list = ItemList.new()
 	aurix_draft_history_list.custom_minimum_size = Vector2(320, 100)
 	aurix_draft_history_list.select_mode = ItemList.SELECT_SINGLE
+	aurix_draft_history_list.item_selected.connect(_on_aurix_history_selected)
 	chat_column.add_child(aurix_draft_history_list)
 	var revise_draft_button := Button.new()
 	revise_draft_button.text = "REVISE SELECTED VERSION"
@@ -1842,6 +1851,7 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			if response.get("ok", false):
 				var draft: Dictionary = response.get("draft", {})
 				last_ai_draft_id = str(draft.get("id", ""))
+				_show_aurix_preview(draft.get("draft", {}))
 				var summary := str(draft.get("summary", "AURIX created a room draft."))
 				chat_output.text = summary
 				ai_creation_status.text = "DRAFT READY • %s • %s RANK • PENDING YOUR APPROVAL" % [str(draft.get("draft", {}).get("kind", "creation")).to_upper(), str(response.get("rank", "Spark")).to_upper()]
@@ -1859,6 +1869,7 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				aurix_draft_history_list.clear()
 				aurix_draft_history_ids.clear()
 				aurix_draft_history_kinds.clear()
+				aurix_draft_history_data.clear()
 				for version in versions:
 					if version is Dictionary:
 						var draft_data: Dictionary = version.get("draft", {})
@@ -1867,6 +1878,7 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 						var status := str(version.get("status", "pending")).to_upper()
 						aurix_draft_history_ids.append(str(version.get("id", "")))
 						aurix_draft_history_kinds.append(str(version.get("kind", "")))
+						aurix_draft_history_data.append(draft_data.duplicate(true))
 						aurix_draft_history_list.add_item("V%d • %s • %s" % [version_number, title, status])
 				ai_creation_status.text = "SAVED DRAFT HISTORY • %d VERSIONS" % versions.size()
 			else:
@@ -2228,6 +2240,15 @@ func _create_ai_draft() -> void:
 		return
 	pending_request_kind[request_id] = "ai-create"
 	ai_creation_status.text = "AURIX IS CREATING A ROOM-ONLY DRAFT. Your match continues."
+
+func _show_aurix_preview(draft_data: Dictionary) -> void:
+	if aurix_preview and aurix_preview.has_method("set_draft"):
+		aurix_preview.call("set_draft", draft_data)
+
+func _on_aurix_history_selected(index: int) -> void:
+	if index >= 0 and index < aurix_draft_history_data.size():
+		_show_aurix_preview(aurix_draft_history_data[index])
+		chat_output.text = "PREVIEWING SAVED VERSION — this is a safe 2D concept preview, not a live match change."
 
 func _load_aurix_draft_history() -> void:
 	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
