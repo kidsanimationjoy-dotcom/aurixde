@@ -96,6 +96,14 @@ var tournament_list: ItemList
 var leaderboard_list: ItemList
 var tournament_details: Label
 var tournament_panel: PanelContainer
+var store_panel: PanelContainer
+var store_request: HTTPRequest
+var store_list: ItemList
+var store_details: Label
+var store_status: Label
+var store_cards_data: Array[Dictionary] = []
+var selected_store_card_id := ""
+var store_request_action := ""
 var network_panel: PanelContainer
 var chat_panel: PanelContainer
 var tournament_team_id_field: LineEdit
@@ -1027,6 +1035,48 @@ func _build_hud() -> void:
 	add_child(tournament_request)
 	tournament_request.request_completed.connect(_on_tournaments_loaded)
 
+	store_panel = PanelContainer.new()
+	store_panel.position = Vector2(730, 180)
+	store_panel.size = Vector2(420, 390)
+	root.add_child(store_panel)
+	store_panel.visible = false
+	var store_column := VBoxContainer.new()
+	store_panel.add_child(store_column)
+	var store_heading := Label.new()
+	store_heading.text = "HACKATHON STORE"
+	store_column.add_child(store_heading)
+	store_details = Label.new()
+	store_details.text = "Sign in to browse the Hackacoins store."
+	store_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	store_column.add_child(store_details)
+	store_list = ItemList.new()
+	store_list.custom_minimum_size = Vector2(0, 180)
+	store_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	store_list.item_selected.connect(_on_store_card_selected)
+	store_column.add_child(store_list)
+	store_status = Label.new()
+	store_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	store_column.add_child(store_status)
+	var store_refresh_button := Button.new()
+	store_refresh_button.text = "REFRESH CATALOG"
+	store_refresh_button.pressed.connect(_refresh_store_catalog)
+	store_column.add_child(store_refresh_button)
+	var store_inventory_button := Button.new()
+	store_inventory_button.text = "MY INVENTORY"
+	store_inventory_button.pressed.connect(_refresh_store_inventory)
+	store_column.add_child(store_inventory_button)
+	var store_buy_button := Button.new()
+	store_buy_button.text = "PURCHASE SELECTED"
+	store_buy_button.pressed.connect(_purchase_selected_store_card)
+	store_column.add_child(store_buy_button)
+	var store_close_button := Button.new()
+	store_close_button.text = "BACK TO HOME / CLOSE"
+	store_close_button.pressed.connect(_close_store_panel)
+	store_column.add_child(store_close_button)
+	store_request = HTTPRequest.new()
+	add_child(store_request)
+	store_request.request_completed.connect(_on_store_request_completed)
+
 	if OS.has_feature("mobile"):
 		chat_button.position = Vector2(20, 92)
 		chat_panel.position = Vector2(20, 142)
@@ -1050,6 +1100,8 @@ func _build_hud() -> void:
 		tournament_button.size = Vector2(125, 42)
 		tournament_panel.position = Vector2(20, 142)
 		tournament_panel.size = Vector2(360, 280)
+		store_panel.position = Vector2(20, 142)
+		store_panel.size = Vector2(360, 510)
 		tournament_list.custom_minimum_size = Vector2(320, 100)
 		_build_touch_controls(root)
 
@@ -1306,8 +1358,8 @@ func _open_home_section(section: String) -> void:
 			startup_section_status.text = "Collection UI is the next screen to complete."
 		"store":
 			startup_heading.text = "HACKATHON STORE"
-			startup_description.text = "Browse identity cards and tournament entry cards using Hackacoins."
-			startup_section_status.text = "Store UI still needs connection to the existing server endpoints."
+			startup_description.text = "Browse available player identity and tournament entry cards, make secure Hackacoin purchases and review your stored cards."
+			startup_section_status.text = "ACCOUNT-BASED CATALOG, PURCHASES AND INVENTORY."
 		"tournaments":
 			startup_heading.text = "TOURNAMENT CENTRAL"
 			startup_description.text = "Find persistent creator challenges, join solo or team events, submit your AURIX draft and review global rankings."
@@ -1328,6 +1380,21 @@ func _open_home_section(section: String) -> void:
 			settings_controls.visible = true
 	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
+	if section == "store":
+		startup_page = "store"
+		startup_overlay_mode = true
+		startup_layer.visible = false
+		gameplay_root.visible = true
+		if chat_panel:
+			chat_panel.visible = false
+		if network_panel:
+			network_panel.visible = false
+		if tournament_panel:
+			tournament_panel.visible = false
+		if store_panel:
+			store_panel.visible = true
+			_refresh_store_catalog()
+		return
 	if section == "aurix":
 		startup_page = "aurix"
 		startup_overlay_mode = true
@@ -1371,6 +1438,118 @@ func _open_home_section(section: String) -> void:
 	primary.text = "ENTER TRAINING ARENA"
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
+
+func _close_store_panel() -> void:
+	if store_panel:
+		store_panel.visible = false
+	if startup_layer and not startup_layer.visible and startup_page == "store" and startup_overlay_mode:
+		startup_overlay_mode = false
+		gameplay_root.visible = false
+		startup_layer.visible = true
+		startup_panel.visible = true
+		_show_startup_page("home")
+
+
+func _store_auth_headers() -> PackedStringArray:
+	return PackedStringArray(["Authorization: Bearer " + access_token, "Content-Type: application/json"])
+
+func _refresh_store_catalog() -> void:
+	if access_token.is_empty():
+		store_status.text = "Sign in to browse and purchase store cards."
+		return
+	store_request_action = "catalog"
+	var error := store_request.request(_server_http_base() + "/store/cards", PackedStringArray(["Authorization: Bearer " + access_token]))
+	if error != OK:
+		store_status.text = "Could not load the store (%s)." % error
+
+func _refresh_store_inventory() -> void:
+	if access_token.is_empty():
+		store_status.text = "Sign in to view your inventory."
+		return
+	store_request_action = "inventory"
+	var error := store_request.request(_server_http_base() + "/store/inventory", PackedStringArray(["Authorization: Bearer " + access_token]))
+	if error != OK:
+		store_status.text = "Could not load your inventory (%s)." % error
+
+func _on_store_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if result != HTTPRequest.RESULT_SUCCESS or not parsed is Dictionary:
+		store_status.text = "Store request failed. Check your server connection."
+		return
+	if response_code < 200 or response_code >= 300:
+		store_status.text = str(parsed.get("error", "Store request was not accepted."))
+		return
+	if store_request_action == "catalog":
+		store_cards_data.clear()
+		store_list.clear()
+		selected_store_card_id = ""
+		for item in parsed.get("cards", []):
+			if item is Dictionary:
+				store_cards_data.append(item)
+				var availability := "AVAILABLE" if str(item.get("status", "")) == "available" else "COMING SOON"
+				store_list.add_item("%s  •  %d HC  •  %s" % [str(item.get("name", "Store card")), int(item.get("price", 0)), availability])
+		store_details.text = "Browse cards and spend Hackacoins. Select an item to read its benefits."
+		store_status.text = "CATALOG LOADED • %d ITEMS" % store_cards_data.size()
+	elif store_request_action == "inventory":
+		store_list.clear()
+		store_cards_data.clear()
+		selected_store_card_id = ""
+		var inventory: Array = parsed.get("inventory", [])
+		for item in inventory:
+			if item is Dictionary:
+				store_list.add_item("%s  •  OWNED x%d" % [str(item.get("cardId", "Card")), int(item.get("quantity", 0))])
+		store_details.text = "Your purchased cards are stored on your account."
+		store_status.text = "INVENTORY LOADED • %d CARD TYPE(S)" % inventory.size()
+	elif store_request_action.begins_with("purchase"):
+		var balance := int(parsed.get("hCoins", startup_hacoins))
+		startup_hacoins = balance
+		store_status.text = "PURCHASE SUCCESSFUL • CHARGED %d HC • BALANCE %d HC" % [int(parsed.get("charged", 0)), balance]
+		store_request_action = ""
+		_refresh_store_catalog()
+		return
+	store_request_action = ""
+
+func _on_store_card_selected(index: int) -> void:
+	if index < 0 or index >= store_cards_data.size():
+		return
+	var card: Dictionary = store_cards_data[index]
+	selected_store_card_id = str(card.get("id", ""))
+	store_details.text = "%s\n%s\nBENEFIT: %s\nPRICE: %d HACKACOINS\nSTATUS: %s" % [
+		str(card.get("name", "Store card")),
+		str(card.get("description", "")),
+		str(card.get("benefit", "")),
+		int(card.get("price", 0)),
+		str(card.get("status", "unknown")).to_upper()
+	]
+
+func _purchase_selected_store_card() -> void:
+	if access_token.is_empty():
+		store_status.text = "Sign in before purchasing."
+		return
+	if selected_store_card_id.is_empty():
+		store_status.text = "Select a card from the catalog first."
+		return
+	var selected: Dictionary = {}
+	for card in store_cards_data:
+		if str(card.get("id", "")) == selected_store_card_id:
+			selected = card
+			break
+	if selected.is_empty() or str(selected.get("status", "")) != "available":
+		store_status.text = "This card is not available to purchase yet."
+		return
+	var route := str(selected.get("purchaseRoute", ""))
+	var payload := {}
+	if selected_store_card_id == "name-card" or route == "/profile/name-card/purchase":
+		store_request_action = "purchase-name-card"
+		route = "/profile/name-card/purchase"
+	else:
+		store_request_action = "purchase-card"
+		payload = {"cardId": selected_store_card_id, "requestId": _new_evolution_request_id()}
+	store_status.text = "PROCESSING PURCHASE…"
+	var error := store_request.request(_server_http_base() + route, _store_auth_headers(), HTTPClient.METHOD_POST, JSON.stringify(payload))
+	if error != OK:
+		store_status.text = "Could not start purchase (%s)." % error
+		store_request_action = ""
 
 func _close_aurix_home_panel() -> void:
 	if chat_panel:
