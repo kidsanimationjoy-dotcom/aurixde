@@ -21,6 +21,13 @@ var startup_auth_toggle: Button
 var startup_page := "splash"
 var startup_nav_grid: GridContainer
 var startup_section_status: Label
+var settings_controls: VBoxContainer
+var settings_sensitivity_slider: HSlider
+var settings_invert_look: CheckBox
+var settings_fullscreen: CheckBox
+var saved_look_sensitivity := 0.0025
+var saved_invert_look := false
+var saved_fullscreen := false
 var startup_profile_name := ""
 var startup_name_cards := 1
 var startup_hacoins := 0
@@ -106,6 +113,7 @@ var local_zone_damage_timer := 0.0
 var local_match_finished := false
 
 func _ready() -> void:
+	_load_local_settings()
 	_build_world()
 	_build_player()
 	_build_hud()
@@ -213,6 +221,8 @@ func _add_building(position: Vector3, size: Vector3, rng: RandomNumberGenerator)
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.set_script(PLAYER_SCRIPT)
+	player.set("look_sensitivity", saved_look_sensitivity)
+	player.set("invert_look_y", saved_invert_look)
 	player.position = Vector3(0, 0.2, 8)
 	add_child(player)
 
@@ -966,6 +976,34 @@ func _build_startup_flow() -> void:
 		nav_button.pressed.connect(func(): _open_home_section(section_name))
 		startup_nav_grid.add_child(nav_button)
 	column.add_child(startup_nav_grid)
+	settings_controls = VBoxContainer.new()
+	settings_controls.add_theme_constant_override("separation", 8)
+	settings_controls.visible = false
+	var sensitivity_label := Label.new()
+	sensitivity_label.text = "CAMERA SENSITIVITY"
+	settings_controls.add_child(sensitivity_label)
+	settings_sensitivity_slider = HSlider.new()
+	settings_sensitivity_slider.min_value = 0.001
+	settings_sensitivity_slider.max_value = 0.006
+	settings_sensitivity_slider.step = 0.0001
+	settings_sensitivity_slider.value = saved_look_sensitivity
+	settings_sensitivity_slider.value_changed.connect(_on_settings_sensitivity_changed)
+	settings_controls.add_child(settings_sensitivity_slider)
+	settings_invert_look = CheckBox.new()
+	settings_invert_look.text = "INVERT VERTICAL LOOK"
+	settings_invert_look.button_pressed = saved_invert_look
+	settings_invert_look.toggled.connect(_on_settings_invert_look_changed)
+	settings_controls.add_child(settings_invert_look)
+	settings_fullscreen = CheckBox.new()
+	settings_fullscreen.text = "FULLSCREEN (DESKTOP)"
+	settings_fullscreen.button_pressed = saved_fullscreen
+	settings_fullscreen.toggled.connect(_on_settings_fullscreen_changed)
+	settings_controls.add_child(settings_fullscreen)
+	var settings_save_hint := Label.new()
+	settings_save_hint.text = "Changes save automatically on this device."
+	settings_save_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	settings_controls.add_child(settings_save_hint)
+	column.add_child(settings_controls)
 	_show_startup_page("splash")
 
 func _show_startup_page(page: String) -> void:
@@ -977,6 +1015,7 @@ func _show_startup_page(page: String) -> void:
 	startup_server.visible = page == "account"
 	startup_auth_toggle.visible = page == "account"
 	startup_nav_grid.visible = page == "home"
+	settings_controls.visible = false
 	startup_section_status.visible = page == "home" or page == "section"
 	primary.visible = page != "home"
 	secondary.visible = page != "home"
@@ -1067,8 +1106,9 @@ func _open_home_section(section: String) -> void:
 			return
 		"settings":
 			startup_heading.text = "GAME SETTINGS"
-			startup_description.text = "Controls, sound, display and accessibility preferences."
-			startup_section_status.text = "Settings controls will be added with the gameplay options screen."
+			startup_description.text = "Adjust camera feel and display preferences. Changes are saved locally on this device."
+			startup_section_status.text = "YOUR SETTINGS"
+			settings_controls.visible = true
 	startup_page = "section"
 	startup_nav_grid.visible = false
 	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
@@ -1076,6 +1116,42 @@ func _open_home_section(section: String) -> void:
 	primary.visible = false
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
+
+func _load_local_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://hackathon_settings.cfg") == OK:
+		saved_look_sensitivity = clampf(float(config.get_value("controls", "look_sensitivity", 0.0025)), 0.001, 0.006)
+		saved_invert_look = bool(config.get_value("controls", "invert_look_y", false))
+		saved_fullscreen = bool(config.get_value("display", "fullscreen", false))
+	if saved_fullscreen and not OS.has_feature("mobile"):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func _save_local_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("controls", "look_sensitivity", saved_look_sensitivity)
+	config.set_value("controls", "invert_look_y", saved_invert_look)
+	config.set_value("display", "fullscreen", saved_fullscreen)
+	var result := config.save("user://hackathon_settings.cfg")
+	if result != OK:
+		startup_section_status.text = "Could not save settings on this device (%s)." % result
+
+func _on_settings_sensitivity_changed(value: float) -> void:
+	saved_look_sensitivity = clampf(value, 0.001, 0.006)
+	if player:
+		player.set("look_sensitivity", saved_look_sensitivity)
+	_save_local_settings()
+
+func _on_settings_invert_look_changed(enabled: bool) -> void:
+	saved_invert_look = enabled
+	if player:
+		player.set("invert_look_y", enabled)
+	_save_local_settings()
+
+func _on_settings_fullscreen_changed(enabled: bool) -> void:
+	saved_fullscreen = enabled
+	if not OS.has_feature("mobile"):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED)
+	_save_local_settings()
 
 func _on_startup_primary() -> void:
 	match startup_page:
