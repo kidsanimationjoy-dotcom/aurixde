@@ -1365,7 +1365,7 @@ func _open_home_section(section: String) -> void:
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
 
-	func _close_aurix_home_panel() -> void:
+func _close_aurix_home_panel() -> void:
 	if chat_panel:
 		chat_panel.visible = false
 	if startup_layer and not startup_layer.visible and startup_page == "aurix" and startup_overlay_mode:
