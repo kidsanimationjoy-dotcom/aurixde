@@ -36,11 +36,12 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - Create signed release builds, versioning, update strategy and store submission materials. Current CI Android export uses debug signing and is not a store-ready signed release.
 
 ### P0 — Persistent AURIX account state
-- Persist AURIX rank/level and evolution purchases in PostgreSQL.
-- Make rank evolution a single atomic transaction with H-Coins debit and an idempotency key.
-- Load the player's AURIX rank at authenticated session start and reconnect.
-- Replace the hard-coded Spark rank in the `ai:create` server route with the persisted account rank.
-- Test concurrent evolution attempts, insufficient balance, retry after timeout, and duplicate requests.
+- [x] Persist AURIX rank/level and total evolution spend in PostgreSQL (migration 0008).
+- [x] Add an atomic H-Coins debit + rank-up transaction with a client request ID for idempotent retries.
+- [x] Expose persisted AURIX level and spend in the authenticated player profile.
+- [x] Replace the hard-coded Spark rank in the `ai:create` server route with the persisted account rank.
+- [ ] Add automated database integration tests for concurrent evolution attempts, insufficient balance, retry after timeout, and duplicate requests.
+- [ ] Add a player-facing evolution screen with costs, current rank, next unlocks and confirmation.
 
 ### P1 — Match Care durability and correctness
 - Persist per-account Match Care preference and restore it after reconnect.
@@ -84,4 +85,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-The next recommended engineering milestone is persistent AURIX account rank and atomic evolution, followed by durable Match Care scheduling. Both should be completed with migrations, server-side enforcement and tests before treating AURIX progression as production-ready.
+Persistent AURIX rank and server-side evolution are now implemented in the repository. The player-facing evolution screen and automated database integration tests remain outstanding. Next recommended milestone: durable Match Care scheduling with multi-instance-safe dispatch, then complete the playable match loop and real-device testing.
