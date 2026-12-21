@@ -24,6 +24,18 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - Windows and Android export pipelines.
 
 ## Remaining work before a public release
+### AURIX provider architecture update (2026-12-21)
+- [x] Replace the local-model-only server configuration with server-side Claude (Anthropic) and OpenAI-compatible provider configuration.
+- [x] Keep one in-game AURIX chat and route the selected specialist to the configured provider list.
+- [x] Add ordered provider failover when a configured provider is unavailable or returns an error.
+- [x] Keep provider credentials server-side; never expose provider keys to the Godot client or status endpoint.
+- [x] Make local llama.cpp an optional fallback rather than a required runtime.
+- [ ] Add secure GitHub App / OAuth connection for repository-scoped tools, pull requests and CI visibility; GitHub repository access is separate from model inference.
+- [ ] Evaluate GitHub Copilot SDK as an optional hosted agent runtime, subject to user/organization entitlement and provider policy.
+- [ ] Add per-provider usage budgets, cost limits, timeouts, audit events, consent controls and provider-specific health checks before enabling hosted AI for players.
+- [ ] Add integration tests against sandbox accounts and verify the selected OpenAI and Claude model IDs and API capabilities before release.
+- [ ] Configure deployment secrets and enable AI only after account owners approve provider billing and data handling.
+
 
 ### P0 — Screen-by-screen UI audit (2026-12-21)
 - [x] Splash and welcome flow exist in the Godot client.
