@@ -84,6 +84,9 @@ var chat_output: Label
 var ai_status_label: Label
 var ai_status_request: HTTPRequest
 var specialist_select: OptionButton
+var creation_kind_select: OptionButton
+var ai_creation_status: Label
+var last_ai_draft_id := ""
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -468,6 +471,32 @@ func _build_hud() -> void:
 	code_editor.visible = false
 	code_editor.placeholder_text = "# Code preview lives inside the same AI chat."
 	chat_column.add_child(code_editor)
+	creation_kind_select = OptionButton.new()
+	creation_kind_select.add_item("CHARACTER APPEARANCE")
+	creation_kind_select.set_item_metadata(0, "character_appearance")
+	creation_kind_select.add_item("PEACEFUL ENVIRONMENT")
+	creation_kind_select.set_item_metadata(1, "peaceful_environment")
+	creation_kind_select.add_item("UI COMPONENT — DEVELOPER+")
+	creation_kind_select.set_item_metadata(2, "ui_component")
+	creation_kind_select.add_item("NON-COMBAT INTERACTION — DEVELOPER+")
+	creation_kind_select.set_item_metadata(3, "noncombat_interaction")
+	creation_kind_select.add_item("GRAPHICS PROFILE — ARCHITECT+")
+	creation_kind_select.set_item_metadata(4, "graphics_profile")
+	creation_kind_select.add_item("CODE PREVIEW — ARCHITECT+")
+	creation_kind_select.set_item_metadata(5, "code_preview")
+	chat_column.add_child(creation_kind_select)
+	ai_creation_status = Label.new()
+	ai_creation_status.text = "VIBE CODING: start an online match, then create a room-only draft with AURIX."
+	ai_creation_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_column.add_child(ai_creation_status)
+	var create_draft_button := Button.new()
+	create_draft_button.text = "CREATE ROOM DRAFT"
+	create_draft_button.pressed.connect(_create_ai_draft)
+	chat_column.add_child(create_draft_button)
+	var approve_draft_button := Button.new()
+	approve_draft_button.text = "APPROVE & SAVE TO ROOM"
+	approve_draft_button.pressed.connect(_approve_ai_draft)
+	chat_column.add_child(approve_draft_button)
 	var send := Button.new()
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
@@ -1532,6 +1561,27 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			else:
 				chat_output.text = str(response.get("error", "AI chat could not complete this request."))
 			return
+		if request_kind == "ai-create":
+			if response.get("ok", false):
+				var draft: Dictionary = response.get("draft", {})
+				last_ai_draft_id = str(draft.get("id", ""))
+				var summary := str(draft.get("summary", "AURIX created a room draft."))
+				chat_output.text = summary
+				ai_creation_status.text = "DRAFT READY • %s • %s RANK • PENDING YOUR APPROVAL" % [str(draft.get("draft", {}).get("kind", "creation")).to_upper(), str(response.get("rank", "Spark")).to_upper()]
+				var code_value := str(draft.get("draft", {}).get("code", ""))
+				if not code_value.is_empty():
+					code_editor.text = code_value
+					code_editor.visible = true
+			else:
+				ai_creation_status.text = str(response.get("error", "AURIX could not create this draft."))
+				chat_output.text = ai_creation_status.text
+			return
+		if request_kind == "ai-approve":
+			if response.get("ok", false):
+				ai_creation_status.text = "APPROVED • SAVED TO THIS ROOM'S DRAFT BOARD. It does not alter the live match."
+			else:
+				ai_creation_status.text = str(response.get("error", "Could not approve this draft."))
+			return
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
 			return
@@ -1585,6 +1635,12 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 			_update_profile_label(payload.get("profile"))
 	elif event_name == "profile:update" and payload is Dictionary:
 		_update_profile_label(payload)
+	elif event_name == "ai:draft:created" and payload is Dictionary:
+		if ai_creation_status:
+			ai_creation_status.text = "A ROOM MEMBER CREATED A NEW AURIX DRAFT."
+	elif event_name == "ai:draft:approved" and payload is Dictionary:
+		if ai_creation_status:
+			ai_creation_status.text = "ROOM DRAFT APPROVED AND SAVED TO THE ROOM BOARD."
 	elif event_name == "room:state" and payload is Dictionary:
 		var room_status := str(payload.get("status", ""))
 		var players: Array = payload.get("players", [])
@@ -1806,6 +1862,36 @@ func _submit_tournament_draft() -> void:
 	})
 	pending_request_kind[request_id] = "tournament-submit"
 
+
+func _create_ai_draft() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Connect to the HACKATHON server first."
+		return
+	var prompt_text := prompt_editor.text.strip_edges()
+	if prompt_text.is_empty():
+		ai_creation_status.text = "Describe what you want AURIX to create."
+		return
+	var kind := str(creation_kind_select.get_item_metadata(creation_kind_select.selected))
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:create", {"kind": kind, "prompt": prompt_text})
+	if request_id < 0:
+		ai_creation_status.text = "Could not send the request. Check your connection."
+		return
+	pending_request_kind[request_id] = "ai-create"
+	ai_creation_status.text = "AURIX IS CREATING A ROOM-ONLY DRAFT. Your match continues."
+
+func _approve_ai_draft() -> void:
+	if last_ai_draft_id.is_empty():
+		ai_creation_status.text = "Create a room draft first."
+		return
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Reconnect to the game server before approving."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:draft:approve", {"draftId": last_ai_draft_id})
+	if request_id < 0:
+		ai_creation_status.text = "Could not send approval. Check your connection."
+		return
+	pending_request_kind[request_id] = "ai-approve"
+	ai_creation_status.text = "SAVING YOUR APPROVAL TO THIS ROOM…"
 
 func _send_ai_prompt() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
