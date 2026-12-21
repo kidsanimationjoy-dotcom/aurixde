@@ -209,9 +209,10 @@ export class TournamentManager {
       const item = raw as Record<string, unknown>;
       const id = String(item.id ?? "");
       const mode = item.mode;
-      const status = item.status;
+      const statusText = String(item.status ?? "");
       if (!id || (mode !== "creator" && mode !== "battle-royale" && mode !== "team-creator") ||
-          !["scheduled", "live", "judging", "completed"].includes(String(status))) continue;
+          !["scheduled", "live", "judging", "completed"].includes(statusText)) continue;
+      const status = statusText as TournamentStatus;
       const participants = new Map<string, Participant>();
       if (Array.isArray(item.participants)) {
         for (const entry of item.participants) {
