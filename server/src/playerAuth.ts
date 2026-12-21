@@ -871,7 +871,7 @@ export class PlayerAuthService {
   async getAurixDraftVersion(playerId: string, draftId: string) {
     if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[0-9a-f-]{36}$/i.test(draftId)) return null;
     const result = await this.pool.query(
-      "SELECT id, draft_key AS \"draftKey\", version, kind, draft, status, room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\" FROM aurix_room_drafts WHERE id = $1 AND player_id = $2",
+      "SELECT id, draft_key AS \"draftKey\", version, kind, draft, task_plan AS \"plan\", providers, repaired, aurix_rank AS \"aurixRank\", status, room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\" FROM aurix_room_drafts WHERE id = $1 AND player_id = $2",
       [draftId, playerId]
     );
     const row = result.rows[0];
