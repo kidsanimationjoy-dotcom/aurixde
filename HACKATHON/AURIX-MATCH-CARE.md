@@ -30,3 +30,9 @@ This first implementation uses the existing AURIX repair mechanic; it does not y
 ## Current scope
 
 The scheduled message path and automatic damage event path are implemented in the realtime server and exposed in the in-game AURIX panel. Scheduling is match-relative (a delay from now), not an absolute wall-clock appointment. The state is per active server process and does not survive a server restart. Validate server and Godot CI before release.
+
+## Scheduled message management
+
+The in-match AURIX panel supports a pending-message list. Players can refresh the list, select a pending message, and cancel it before its timer fires. The server returns only the current player's scheduled messages, including remaining seconds, and verifies that a cancellation belongs to the player's active room.
+
+The list is updated when a message is created, cancelled, or dispatched. Scheduled messages remain limited to five per player per active match and are cleared when the match ends. They are currently held in server memory, so a server restart clears pending schedules; durable storage and reconnect restoration remain future work.
