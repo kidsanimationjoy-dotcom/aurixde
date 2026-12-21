@@ -149,6 +149,11 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     if (!secondDraft.ok) throw new Error("AURIX draft revision was not saved");
     assert.equal(secondDraft.version.version, 2);
     assert.equal(secondDraft.version.draftKey, firstDraft.version.draftKey);
+    const loadedDraft = await service.getAurixDraftVersion(first.player.id, secondDraft.version.id);
+    assert.equal(loadedDraft?.draft.title, "Garden Plaza Rev 2");
+    assert.equal(loadedDraft?.plan.objective, "Improve the garden plaza");
+    assert.equal(loadedDraft?.providers[0], "test-provider");
+    assert.equal(await service.getAurixDraftVersion(second.player.id, secondDraft.version.id), null);
     const history = await service.listAurixDraftVersions(first.player.id, "R7XK2M", roomStartedAt);
     assert.equal(history.length, 2);
     assert.equal(history.find(item => item.id === firstDraft.version.id)?.status, "superseded");
