@@ -539,6 +539,10 @@ func _build_hud() -> void:
 	revise_draft_button.text = "REVISE SELECTED VERSION"
 	revise_draft_button.pressed.connect(_revise_selected_aurix_draft)
 	chat_column.add_child(revise_draft_button)
+	var restore_draft_button := Button.new()
+	restore_draft_button.text = "RESTORE SELECTED VERSION TO THIS ROOM"
+	restore_draft_button.pressed.connect(_restore_selected_aurix_draft)
+	chat_column.add_child(restore_draft_button)
 	var save_memory_button := Button.new()
 	save_memory_button.text = "SAVE PROMPT AS ROOM MEMORY"
 	save_memory_button.pressed.connect(_save_aurix_memory)
@@ -2235,6 +2239,23 @@ func _load_aurix_draft_history() -> void:
 		return
 	pending_request_kind[request_id] = "aurix-draft-history"
 	ai_creation_status.text = "LOADING SAVED AURIX DRAFT HISTORY…"
+
+func _restore_selected_aurix_draft() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Connect to the HACKATHON server first."
+		return
+	var selected := aurix_draft_history_list.get_selected_items()
+	if selected.is_empty() or selected[0] >= aurix_draft_history_ids.size():
+		ai_creation_status.text = "Select a saved version to restore first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:draft:restore", {
+		"draftId": aurix_draft_history_ids[selected[0]]
+	})
+	if request_id < 0:
+		ai_creation_status.text = "Could not restore the saved version."
+		return
+	pending_request_kind[request_id] = "ai-create"
+	ai_creation_status.text = "RESTORING A NEW COPY TO THIS ROOM. THE SAVED VERSION IS PRESERVED."
 
 func _revise_selected_aurix_draft() -> void:
 	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
