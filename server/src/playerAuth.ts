@@ -842,6 +842,12 @@ export class PlayerAuthService {
         "INSERT INTO aurix_room_drafts (id, draft_key, version, player_id, room_code, room_created_at, aurix_rank, kind, draft, task_plan, providers, repaired) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12) RETURNING id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\"",
         [id, draftKey, version, playerId, roomCode, roomCreatedAt, rank, kind, JSON.stringify(draft), plan ? JSON.stringify(plan) : null, JSON.stringify(Array.isArray(providers) ? providers : []), repaired]
       );
+      if (revisionOf) {
+        await client.query(
+          "UPDATE aurix_room_drafts SET status = 'superseded' WHERE id = $1 AND player_id = $2 AND status = 'pending'",
+          [revisionOf, playerId]
+        );
+      }
       await client.query("COMMIT");
       const row = inserted.rows[0];
       return { ok: true as const, version: { ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) } };
