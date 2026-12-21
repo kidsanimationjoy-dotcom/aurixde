@@ -12,7 +12,8 @@ const migrationPaths = [
   resolve(here, "../migrations/0005_invite_instance_binding.sql"),
   resolve(here, "../migrations/0006_player_name_cards.sql"),
   resolve(here, "../migrations/0007_tournament_card_inventory.sql"),
-  resolve(here, "../migrations/0008_persistent_aurix_evolution.sql")
+  resolve(here, "../migrations/0008_persistent_aurix_evolution.sql"),
+  resolve(here, "../migrations/0009_aurix_room_memory.sql")
 ];
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
