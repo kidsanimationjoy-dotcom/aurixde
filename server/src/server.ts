@@ -1114,7 +1114,10 @@ io.on("connection", async socket => {
         const outside = [...room.players.values()].filter(
           player => player.health > 0 && Math.hypot(player.positionX, player.positionZ) > room.safeZoneRadius
         );
-        for (const player of outside) player.health = Math.max(0, player.health - 3);
+        for (const player of outside) {
+          player.health = Math.max(0, player.health - 3);
+          onPlayerDamaged(room, player, "zone");
+        }
         if (outside.length) {
           io.to(roomChannel(room)).emit("zone:damage", {
             playerIds: outside.map(player => player.id),
@@ -1164,6 +1167,7 @@ io.on("connection", async socket => {
     attacker.lastAttackAt = now;
     const damage = attacker.fighter.style === "power" ? 14 : attacker.fighter.style === "agile" ? 8 : 10;
     target.health = Math.max(0, target.health - damage);
+    onPlayerDamaged(room, target, "combat");
     attacker.score += damage;
     io.to(roomChannel(room)).emit("combat:hit", {
       attackerId: attacker.id,
