@@ -94,6 +94,7 @@ var tournament_request: HTTPRequest
 var tournament_list: ItemList
 var leaderboard_list: ItemList
 var tournament_details: Label
+var tournament_team_id_field: LineEdit
 var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
 var pending_request_kind: Dictionary = {}
@@ -966,6 +967,10 @@ func _build_hud() -> void:
 	tournament_details.text = "Refresh to load creator challenges."
 	tournament_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tournament_column.add_child(tournament_details)
+	tournament_team_id_field = LineEdit.new()
+	tournament_team_id_field.placeholder_text = "Team code (optional; required for team events)"
+	tournament_team_id_field.max_length = 48
+	tournament_column.add_child(tournament_team_id_field)
 	tournament_list = ItemList.new()
 	tournament_list.custom_minimum_size = Vector2(380, 190)
 	tournament_list.item_selected.connect(_on_tournament_selected)
@@ -2448,7 +2453,8 @@ func _join_selected_tournament() -> void:
 		return
 	var request_id: int = network_bridge.call("emit_with_ack", "tournament:join", {
 		"tournamentId": selected_tournament_id,
-		"displayName": "Player"
+		"displayName": "Player",
+		"teamId": tournament_team_id_field.text.strip_edges()
 	})
 	pending_request_kind[request_id] = "tournament-join"
 
