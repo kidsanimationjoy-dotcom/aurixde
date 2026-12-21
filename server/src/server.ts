@@ -125,6 +125,52 @@ async function persistTournamentState(): Promise<void> {
 
 const progression = new ProgressionService();
 const authService = process.env.DATABASE_URL ? new PlayerAuthService(process.env.DATABASE_URL, Number(process.env.SESSION_TOKEN_TTL_SECONDS ?? 2592000)) : null;
+
+const DAILY_MISSIONS = [
+  { id: "play_3_matches", title: "Arena Regular", description: "Complete 3 Battle Royale matches.", target: 3, reward: 40 },
+  { id: "win_1_match", title: "Claim Victory", description: "Win 1 Battle Royale match.", target: 1, reward: 80 },
+  { id: "top_3_2_matches", title: "Podium Finisher", description: "Finish in the top 3 in 2 matches.", target: 2, reward: 60 }
+] as const;
+
+async function recordDailyMissionMatch(playerId: string, matchId: string, placement: number, won: boolean): Promise<void> {
+  if (!authService || !isUuid(playerId) || !matchId || matchId.length > 128) return;
+  const client = await authService.pool.connect();
+  const missionDay = new Date().toISOString().slice(0, 10);
+  try {
+    await client.query("BEGIN");
+    const inserted = await client.query(
+      "INSERT INTO player_mission_match_events (player_id, match_id, mission_day, placement, won) VALUES ($1, $2, $3::date, $4, $5) ON CONFLICT (player_id, match_id) DO NOTHING RETURNING match_id",
+      [playerId, matchId, missionDay, placement, won]
+    );
+    if (inserted.rows.length > 0) {
+      const increments: Array<[string, number]> = [
+        ["play_3_matches", 1],
+        ["win_1_match", won ? 1 : 0],
+        ["top_3_2_matches", placement <= 3 ? 1 : 0]
+      ];
+      for (const [missionId, amount] of increments) {
+        if (amount <= 0) continue;
+        const mission = DAILY_MISSIONS.find(item => item.id === missionId);
+        if (!mission) continue;
+        await client.query(
+          "INSERT INTO player_daily_missions (player_id, mission_day, mission_id, progress) VALUES ($1, $2::date, $3, 0) ON CONFLICT (player_id, mission_day, mission_id) DO NOTHING",
+          [playerId, missionDay, missionId]
+        );
+        await client.query(
+          "UPDATE player_daily_missions SET progress = LEAST($4, progress + $5), updated_at = NOW() WHERE player_id = $1 AND mission_day = $2::date AND mission_id = $3 AND claimed_at IS NULL",
+          [playerId, missionDay, missionId, mission.target, amount]
+        );
+      }
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 if (process.env.AUTH_REQUIRED === "true" && !authService) throw new Error("AUTH_REQUIRED=true needs DATABASE_URL");
 const connectedPlayers = new Map<string, number>();
 const localConnections = new Map<string, number>();
@@ -444,6 +490,10 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
       wins: profile.wins,
       rankTier: profile.rankTier
     });
+    if (authService && persistentId && settlementPersisted) {
+      try { await recordDailyMissionMatch(player.id, matchId, placement, player.squad === winningSquad); }
+      catch (error) { console.error("Daily mission progress update failed for player", player.id, error instanceof Error ? error.message : "unknown error"); }
+    }
     io.to(player.id).emit("profile:update", profile);
     return {
       playerId: player.id,
@@ -768,6 +818,72 @@ app.get("/profiles/:id", async (req, res) => {
   if (!profile) return res.status(404).json({ error: "Profile not found" });
   return res.json({ profile });
 });
+app.get("/missions", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    const missionDay = new Date().toISOString().slice(0, 10);
+    for (const mission of DAILY_MISSIONS) {
+      await authService.pool.query(
+        "INSERT INTO player_daily_missions (player_id, mission_day, mission_id, progress) VALUES ($1, $2::date, $3, 0) ON CONFLICT (player_id, mission_day, mission_id) DO NOTHING",
+        [player.id, missionDay, mission.id]
+      );
+    }
+    const result = await authService.pool.query(
+      "SELECT mission_id AS \"missionId\", progress, claimed_at AS \"claimedAt\" FROM player_daily_missions WHERE player_id = $1 AND mission_day = $2::date",
+      [player.id, missionDay]
+    );
+    const state = new Map(result.rows.map(row => [row.missionId, row]));
+    return res.json({ missionDay, currency: "Hackacoins", missions: DAILY_MISSIONS.map(mission => {
+      const row = state.get(mission.id);
+      return { ...mission, progress: Number(row?.progress ?? 0), claimed: Boolean(row?.claimedAt) };
+    }) });
+  } catch { return res.status(500).json({ error: "Could not load daily missions" }); }
+});
+app.post("/missions/:missionId/claim", async (req, res) => {
+  const player = await authenticatedPlayer(req, res);
+  if (!player || !authService) return;
+  const mission = DAILY_MISSIONS.find(item => item.id === req.params.missionId);
+  if (!mission) return res.status(404).json({ error: "MISSION_NOT_FOUND" });
+  const missionDay = new Date().toISOString().slice(0, 10);
+  const client = await authService.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "INSERT INTO player_daily_missions (player_id, mission_day, mission_id, progress) VALUES ($1, $2::date, $3, 0) ON CONFLICT (player_id, mission_day, mission_id) DO NOTHING",
+      [player.id, missionDay, mission.id]
+    );
+    const locked = await client.query(
+      "SELECT progress, claimed_at AS \"claimedAt\" FROM player_daily_missions WHERE player_id = $1 AND mission_day = $2::date AND mission_id = $3 FOR UPDATE",
+      [player.id, missionDay, mission.id]
+    );
+    const row = locked.rows[0];
+    if (!row || Number(row.progress) < mission.target) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "MISSION_NOT_COMPLETE", target: mission.target, progress: Number(row?.progress ?? 0) });
+    }
+    if (row.claimedAt) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "MISSION_ALREADY_CLAIMED" });
+    }
+    const balance = await client.query("UPDATE players SET h_coins = h_coins + $2, updated_at = NOW() WHERE id = $1 RETURNING h_coins AS \"hCoins\"", [player.id, mission.reward]);
+    if (!balance.rows[0]) throw new Error("Player account not found during mission settlement");
+    await client.query(
+      "UPDATE player_daily_missions SET claimed_at = NOW(), updated_at = NOW() WHERE player_id = $1 AND mission_day = $2::date AND mission_id = $3",
+      [player.id, missionDay, mission.id]
+    );
+    await client.query(
+      "INSERT INTO hcoin_transactions (player_id, amount, reason, event_id) VALUES ($1, $2, 'daily-mission', $3)",
+      [player.id, mission.reward, missionDay + ":" + mission.id]
+    );
+    await client.query("COMMIT");
+    return res.json({ ok: true, missionId: mission.id, reward: mission.reward, hCoins: Number(balance.rows[0].hCoins), currency: "Hackacoins" });
+  } catch {
+    await client.query("ROLLBACK");
+    return res.status(500).json({ error: "Could not claim mission reward" });
+  } finally { client.release(); }
+});
+
 app.get("/tournaments", (_req, res) => res.json({ tournaments: tournaments.list() }));
 app.get("/tournaments/:id", (req, res) => {
   const tournament = tournaments.get(req.params.id);
