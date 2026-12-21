@@ -20,6 +20,7 @@ var startup_password: LineEdit
 var startup_server: LineEdit
 var startup_auth_toggle: Button
 var startup_page := "splash"
+var startup_overlay_mode := true
 var startup_nav_grid: GridContainer
 var startup_section_status: Label
 var settings_controls: VBoxContainer
@@ -1328,6 +1329,7 @@ func _open_home_section(section: String) -> void:
 	startup_nav_grid.visible = false
 	if section == "play":
 		startup_page = "play"
+		startup_overlay_mode = true
 		startup_layer.visible = false
 		gameplay_root.visible = true
 		if network_panel:
@@ -1335,6 +1337,7 @@ func _open_home_section(section: String) -> void:
 		return
 	if section == "tournaments":
 		startup_page = "tournaments"
+		startup_overlay_mode = true
 		startup_layer.visible = false
 		gameplay_root.visible = true
 		if tournament_panel:
@@ -1351,7 +1354,8 @@ func _open_home_section(section: String) -> void:
 func _close_network_panel() -> void:
 	if network_panel:
 		network_panel.visible = false
-	if startup_layer and startup_layer.visible == false and startup_page == "play" and not local_training_mode:
+	if startup_layer and startup_layer.visible == false and startup_page == "play" and startup_overlay_mode:
+		startup_overlay_mode = false
 		gameplay_root.visible = false
 		startup_layer.visible = true
 		startup_panel.visible = true
@@ -1360,13 +1364,15 @@ func _close_network_panel() -> void:
 func _close_tournament_panel() -> void:
 	if tournament_panel:
 		tournament_panel.visible = false
-	if startup_layer and startup_layer.visible == false and startup_page == "tournaments" and not local_training_mode:
+	if startup_layer and startup_layer.visible == false and startup_page == "tournaments" and startup_overlay_mode:
+		startup_overlay_mode = false
 		gameplay_root.visible = false
 		startup_layer.visible = true
 		startup_panel.visible = true
 		_show_startup_page("home")
 
 func _start_offline_training() -> void:
+	startup_overlay_mode = false
 	local_training_mode = true
 	match_live = false
 	local_match_finished = false
