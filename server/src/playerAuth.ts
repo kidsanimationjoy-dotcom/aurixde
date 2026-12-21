@@ -727,6 +727,69 @@ export class PlayerAuthService {
     return { ...row, nameCardsRemaining: Number(row.nameCardsRemaining), aurixLevel: Number(row.aurixLevel), aurixTotalCoinsSpent: Number(row.aurixTotalCoinsSpent), xp: Number(row.xp), rankPoints: Number(row.rankPoints), hCoins: Number(row.hCoins), matchesPlayed: Number(row.matchesPlayed), wins: Number(row.wins) };
   }
 
+  async listAurixRoomMemory(playerId: string, roomCode: string, roomCreatedAt: number) {
+    if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) || !Number.isSafeInteger(roomCreatedAt) || roomCreatedAt <= 0) return [];
+    const result = await this.pool.query(
+      "SELECT id, category, content, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_memory WHERE player_id = $1 AND room_code = $2 AND room_created_at = $3 ORDER BY created_at ASC, id ASC LIMIT 30",
+      [playerId, roomCode, roomCreatedAt]
+    );
+    return result.rows.map(row => ({ ...row, createdAt: Number(row.createdAt) }));
+  }
+
+  async addAurixRoomMemory(
+    playerId: string,
+    roomCode: string,
+    roomCreatedAt: number,
+    categoryInput: unknown,
+    contentInput: unknown
+  ) {
+    const categories = ["decision", "requirement", "progress", "todo", "reference"] as const;
+    const category = String(categoryInput ?? "");
+    const content = typeof contentInput === "string" ? contentInput.trim() : "";
+    if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) ||
+        !Number.isSafeInteger(roomCreatedAt) || roomCreatedAt <= 0 ||
+        !categories.includes(category as typeof categories[number]) || !content || content.length > 2000) {
+      return { ok: false as const, error: "INVALID_ROOM_MEMORY" };
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [
+        playerId, roomCode + ":" + String(roomCreatedAt)
+      ]);
+      const count = await client.query<{ count: string }>(
+        "SELECT COUNT(*)::text AS count FROM aurix_room_memory WHERE player_id = $1 AND room_code = $2 AND room_created_at = $3",
+        [playerId, roomCode, roomCreatedAt]
+      );
+      if (Number(count.rows[0]?.count ?? 0) >= 30) {
+        await client.query(
+          "DELETE FROM aurix_room_memory WHERE id = (SELECT id FROM aurix_room_memory WHERE player_id = $1 AND room_code = $2 AND room_created_at = $3 ORDER BY created_at ASC, id ASC LIMIT 1)",
+          [playerId, roomCode, roomCreatedAt]
+        );
+      }
+      const inserted = await client.query(
+        "INSERT INTO aurix_room_memory (player_id, room_code, room_created_at, category, content) VALUES ($1, $2, $3, $4, $5) RETURNING id, category, content, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\"",
+        [playerId, roomCode, roomCreatedAt, category, content]
+      );
+      await client.query("COMMIT");
+      return { ok: true as const, entry: { ...inserted.rows[0], createdAt: Number(inserted.rows[0].createdAt) } };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async deleteAurixRoomMemory(playerId: string, roomCode: string, roomCreatedAt: number, entryId: string): Promise<boolean> {
+    if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) ||
+        !Number.isSafeInteger(roomCreatedAt) || roomCreatedAt <= 0 ||
+        !/^[0-9a-f-]{36}$/i.test(entryId)) return false;
+    const result = await this.pool.query(
+      "DELETE FROM aurix_room_memory WHERE id = $1 AND player_id = $2 AND room_code = $3 AND room_created_at = $4",
+      [entryId, playerId, roomCode, roomCreatedAt]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async close(): Promise<void> {
     await this.pool.end();
   }
