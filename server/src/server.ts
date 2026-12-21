@@ -818,6 +818,20 @@ app.get("/profiles/:id", async (req, res) => {
   if (!profile) return res.status(404).json({ error: "Profile not found" });
   return res.json({ profile });
 });
+app.get("/profiles/:id/transactions", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    if (player.id !== req.params.id) return res.status(403).json({ error: "You can only view your own transaction history" });
+    const result = await authService.pool.query(
+      "SELECT amount, reason, event_id AS \"eventId\", EXTRACT(EPOCH FROM created_at) * 1000 AS \"createdAt\" FROM hcoin_transactions WHERE player_id = $1 ORDER BY created_at DESC, id DESC LIMIT 30",
+      [player.id]
+    );
+    return res.json({ transactions: result.rows.map(row => ({
+      amount: Number(row.amount), reason: String(row.reason), eventId: row.eventId ? String(row.eventId) : null, createdAt: Number(row.createdAt)
+    })) });
+  } catch { return res.status(500).json({ error: "Could not load transaction history" }); }
+});
 app.get("/missions", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);

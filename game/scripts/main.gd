@@ -115,6 +115,7 @@ var missions_data: Array[Dictionary] = []
 var profile_stats_controls: VBoxContainer
 var profile_stats_label: Label
 var profile_stats_status: Label
+var profile_transactions_list: ItemList
 var profile_stats_request: HTTPRequest
 var profile_stats_action := ""
 var selected_mission_id := ""
@@ -1328,6 +1329,13 @@ func _build_startup_flow() -> void:
 	profile_stats_status = Label.new()
 	profile_stats_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	profile_stats_controls.add_child(profile_stats_status)
+	var transactions_heading := Label.new()
+	transactions_heading.text = "RECENT HACKACOIN TRANSACTIONS"
+	profile_stats_controls.add_child(transactions_heading)
+	profile_transactions_list = ItemList.new()
+	profile_transactions_list.custom_minimum_size = Vector2(0, 150)
+	profile_transactions_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_stats_controls.add_child(profile_transactions_list)
 	var profile_refresh_button := Button.new()
 	profile_refresh_button.text = "REFRESH PLAYER STATS"
 	profile_refresh_button.pressed.connect(_refresh_player_profile)
@@ -1547,8 +1555,27 @@ func _refresh_player_profile() -> void:
 		profile_stats_action = ""
 
 func _on_profile_stats_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var action := profile_stats_action
 	profile_stats_action = ""
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if action == "transactions":
+		if result != HTTPRequest.RESULT_SUCCESS or not parsed is Dictionary or response_code < 200 or response_code >= 300:
+			profile_transactions_list.clear()
+			profile_transactions_list.add_item("Transaction history is unavailable.")
+			return
+		profile_transactions_list.clear()
+		var transactions: Variant = parsed.get("transactions", [])
+		if transactions is Array:
+			for transaction in transactions:
+				if not transaction is Dictionary:
+					continue
+				var amount := int(transaction.get("amount", 0))
+				var reason := str(transaction.get("reason", "activity")).replace("-", " ").to_upper()
+				var sign := "+" if amount > 0 else ""
+				profile_transactions_list.add_item("%s%d HC  •  %s" % [sign, amount, reason])
+		if profile_transactions_list.item_count == 0:
+			profile_transactions_list.add_item("No Hackacoins transactions yet.")
+		return
 	if result != HTTPRequest.RESULT_SUCCESS or not parsed is Dictionary:
 		profile_stats_status.text = "Profile service unavailable. Check your server connection."
 		return
@@ -1564,7 +1591,7 @@ func _on_profile_stats_completed(result: int, response_code: int, _headers: Pack
 	var win_rate := 0.0 if matches <= 0 else (float(wins) * 100.0 / float(matches))
 	startup_profile_name = str(profile.get("displayName", startup_profile_name))
 	startup_hacoins = int(profile.get("hCoins", startup_hacoins))
-	profile_stats_label.text = "PLAYER: %s\\nRANK: %s\\nRANK POINTS: %d\\nEXPERIENCE: %d XP\\nMATCHES PLAYED: %d\\nVICTORIES: %d\\nWIN RATE: %.1f%%\\nHACKACOINS: %d" % [
+	profile_stats_label.text = "PLAYER: %s\nRANK: %s\nRANK POINTS: %d\nEXPERIENCE: %d XP\nMATCHES PLAYED: %d\nVICTORIES: %d\nWIN RATE: %.1f%%\nHACKACOINS: %d" % [
 		startup_profile_name,
 		str(profile.get("rankTier", "Bronze")),
 		int(profile.get("rankPoints", 0)),
@@ -1572,6 +1599,19 @@ func _on_profile_stats_completed(result: int, response_code: int, _headers: Pack
 		matches, wins, win_rate, startup_hacoins
 	]
 	profile_stats_status.text = "PROFILE SYNCED • ACCOUNT DATA"
+	_refresh_profile_transactions()
+
+
+func _refresh_profile_transactions() -> void:
+	if access_token.is_empty() or account_player_id.is_empty():
+		return
+	profile_stats_action = "transactions"
+	var headers := PackedStringArray(["Authorization: Bearer " + access_token])
+	var error := profile_stats_request.request(_server_http_base() + "/profiles/" + account_player_id + "/transactions", headers)
+	if error != OK:
+		profile_stats_action = ""
+		profile_transactions_list.clear()
+		profile_transactions_list.add_item("Could not load transaction history.")
 
 
 func _refresh_missions() -> void:
@@ -1607,7 +1647,7 @@ func _on_mission_selected(index: int) -> void:
 	var progress := int(mission.get("progress", 0))
 	var target := int(mission.get("target", 0))
 	var claimed := bool(mission.get("claimed", false))
-	missions_details.text = "%s\\n%s\\nPROGRESS: %d / %d\\nREWARD: %d HACKACOINS\\nSTATUS: %s" % [
+	missions_details.text = "%s\n%s\nPROGRESS: %d / %d\nREWARD: %d HACKACOINS\nSTATUS: %s" % [
 		str(mission.get("title", "Daily mission")),
 		str(mission.get("description", "")),
 		progress, target, int(mission.get("reward", 0)),
