@@ -190,7 +190,6 @@ export class AiGateway {
           }
         );
         if (!response.ok) {
-          lastProviderError = `Provider ${provider.id} returned HTTP ${response.status}.`;
           continue;
         }
         const data = await response.json() as {
