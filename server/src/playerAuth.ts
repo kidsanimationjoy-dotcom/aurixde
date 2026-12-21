@@ -868,6 +868,16 @@ export class PlayerAuthService {
     return result.rows.map(row => ({ ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) }));
   }
 
+  async getAurixDraftVersion(playerId: string, draftId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[0-9a-f-]{36}$/i.test(draftId)) return null;
+    const result = await this.pool.query(
+      "SELECT id, draft_key AS \"draftKey\", version, kind, draft, status, room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\" FROM aurix_room_drafts WHERE id = $1 AND player_id = $2",
+      [draftId, playerId]
+    );
+    const row = result.rows[0];
+    return row ? { ...row, version: Number(row.version), roomCreatedAt: Number(row.roomCreatedAt) } : null;
+  }
+
   async listRecentAurixDraftVersions(playerId: string, limit = 50) {
     if (!/^[0-9a-f-]{36}$/i.test(playerId)) return [];
     const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(100, limit)) : 50;
