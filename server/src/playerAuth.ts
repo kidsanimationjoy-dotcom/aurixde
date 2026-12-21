@@ -694,7 +694,7 @@ export class PlayerAuthService {
       const level = Number(current.aurix_level);
       if (level >= 9) { await client.query("ROLLBACK"); return { ok: false as const, error: "MAX_RANK_REACHED" }; }
       const costs = [0, 1000, 2500, 6000, 15000, 35000, 80000, 180000, 400000];
-      const cost = costs[level + 1];
+      const cost = costs[level];
       if (Number(current.h_coins) < cost) {
         await client.query("ROLLBACK");
         return { ok: false as const, error: "INSUFFICIENT_HACACOINS", required: cost, balance: Number(current.h_coins) };
@@ -719,7 +719,7 @@ export class PlayerAuthService {
 
   async loadPlayerProfile(playerId: string) {
     const result = await this.pool.query(
-      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\" FROM players WHERE id = $1",
+      "SELECT id, username, display_name AS \"displayName\", name_cards_remaining AS \"nameCardsRemaining\", aurix_level AS \"aurixLevel\", aurix_total_coins_spent AS \"aurixTotalCoinsSpent\", xp, rank_points AS \"rankPoints\", h_coins AS \"hCoins\", matches_played AS \"matchesPlayed\", wins, rank_tier AS \"rankTier\" FROM players WHERE id = $1",
       [playerId]
     );
     const row = result.rows[0];
