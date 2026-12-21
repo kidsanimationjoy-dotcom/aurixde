@@ -725,7 +725,7 @@ io.on("connection", async socket => {
     try { prompt = buildAiCreationPrompt({ kind, prompt: String(payload?.prompt ?? "") }, policy.maxCharacterCosmeticTraits); }
     catch (error) { return ack?.({ ok: false, error: error instanceof Error ? error.message : "Enter a creation request." }); }
     const specialist = kind === "peaceful_environment" ? "world" : kind === "code_preview" ? "code" : "visual";
-    const result = await aiGateway.chat(playerId, [{ role: "user", content: prompt }], Date.now(), specialist);
+    const result = await aiGateway.chat(playerId, [{ role: "user", content: prompt }], Date.now(), specialist, true);
     if (!result.ok) return ack?.(result);
     const parsed = parseAiCreationDraft(result.content, kind);
     if (!parsed.ok) return ack?.(parsed);
