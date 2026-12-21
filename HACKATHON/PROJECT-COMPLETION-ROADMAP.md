@@ -53,7 +53,7 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [x] Splash and welcome flow exist in the Godot client.
 - [x] Username/password login and registration form are connected to the account API; social sign-in providers are not connected.
 - [x] Player profile/name-card flow and home navigation exist.
-- [x] AURIX chat, specialist selection, creation draft controls and evolution display exist; model availability still depends on a configured local llama.cpp endpoint.
+- [x] AURIX unified chat, specialist selection, creation draft controls, evolution display and save/load room-memory controls exist; provider availability depends on server-side Claude/OpenAI configuration or an optional local fallback.
 - [x] Local settings screen now supports saved camera sensitivity, inverted vertical look and desktop fullscreen.
 - [ ] Character collection remains a descriptive placeholder; full cosmetics/wardrobe UI and asset pipeline are not complete.
 - [ ] Store screen is not yet connected to all card purchase/inventory endpoints.
@@ -127,4 +127,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, and a local settings screen for camera sensitivity/inverted look/desktop fullscreen are implemented in the repository. Room memory has authenticated CRUD, room-instance isolation, a 30-note cap and bounded context injection. Task-run/draft-version history and the Godot preview renderer remain outstanding. Next recommended milestone: immutable draft versions and revision/rollback, followed by deterministic Godot previews and end-to-end room tests.
+Persistent AURIX rank, server-side evolution, an in-game evolution control, private PostgreSQL-backed room memory, and a local settings screen for camera sensitivity/inverted look/desktop fullscreen are implemented in the repository. Room memory has authenticated CRUD, room-instance isolation, a 30-note cap, in-chat save/load controls and bounded context injection. Godot headless validation plus Windows and Android prototype exports passed for the memory UI change. Task-run/draft-version history and the Godot preview renderer remain outstanding. Next recommended milestone: immutable draft versions and revision/rollback, followed by deterministic Godot previews and end-to-end room tests.
