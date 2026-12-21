@@ -30,15 +30,15 @@ export function buildAiCreationPrompt(request: AiCreationRequest, maxCharacterTr
 }
 
 export function parseAiCreationDraft(raw: string, expectedKind: CreationKind): CreationDraftResult {
-  const trimmed = raw.trim().replace(/^\u0060{3}(?:json)?\s*/i, "").replace(/\s*\u0060{3}$/i, "");
-  const first = trimmed.indexOf("{");
-  const last = trimmed.lastIndexOf("}");
-  if (first < 0 || last <= first) return { ok: false, error: "AURIX did not return a structured creation. Please try a clearer prompt." };
+  const fence = String.fromCharCode(96).repeat(3);
+  const trimmed = raw.trim()
+    .replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "")
+    .replace(new RegExp("\\s*" + fence + "$"), "");
   let value: unknown;
   try {
-    value = JSON.parse(trimmed.slice(first, last + 1));
+    value = JSON.parse(trimmed);
   } catch {
-    return { ok: false, error: "AURIX returned invalid draft data. Try again." };
+    return { ok: false, error: "AURIX returned invalid draft JSON. Try a clearer, smaller request." };
   }
   if (!value || typeof value !== "object" || Array.isArray(value) || (value as Record<string, unknown>).kind !== expectedKind) {
     return { ok: false, error: "AURIX returned a draft for a different creation type. Please retry." };
