@@ -816,7 +816,7 @@ export class PlayerAuthService {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [
         playerId, roomCode + ":" + String(roomCreatedAt) + ":drafts"
       ]);
-      let draftKey = randomUUID();
+      let draftKey: string = randomUUID();
       if (revisionOf) {
         const parent = await client.query<{ draft_key: string }>(
           "SELECT draft_key FROM aurix_room_drafts WHERE id = $1 AND player_id = $2 AND room_code = $3 AND room_created_at = $4",
