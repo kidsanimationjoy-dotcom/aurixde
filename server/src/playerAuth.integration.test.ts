@@ -116,6 +116,19 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(reward?.credited, true);
     assert.equal(duplicateReward?.credited, false);
     assert.equal(reward?.profile.hCoins, duplicateReward?.profile.hCoins);
+
+    const roomStartedAt = Date.now();
+    const savedMemory = await service.addAurixRoomMemory(first.player.id, "R7XK2M", roomStartedAt, "decision", "Keep the arena lighting calm and readable.");
+    assert.equal(savedMemory.ok, true);
+    if (!savedMemory.ok) throw new Error("AURIX room memory was not saved");
+    const ownMemory = await service.listAurixRoomMemory(first.player.id, "R7XK2M", roomStartedAt);
+    assert.equal(ownMemory.length, 1);
+    assert.equal(ownMemory[0].content, "Keep the arena lighting calm and readable.");
+    assert.equal((await service.listAurixRoomMemory(second.player.id, "R7XK2M", roomStartedAt)).length, 0);
+    assert.equal((await service.listAurixRoomMemory(first.player.id, "R7XK2M", roomStartedAt + 1)).length, 0);
+    assert.equal(await service.deleteAurixRoomMemory(second.player.id, "R7XK2M", roomStartedAt, savedMemory.entry.id), false);
+    assert.equal(await service.deleteAurixRoomMemory(first.player.id, "R7XK2M", roomStartedAt, savedMemory.entry.id), true);
+    assert.equal((await service.listAurixRoomMemory(first.player.id, "R7XK2M", roomStartedAt)).length, 0);
   } finally {
     await service.close();
   }
