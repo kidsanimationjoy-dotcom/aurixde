@@ -6,7 +6,7 @@ This document separates implemented foundations from release blockers. A feature
 
 ## Verified CI baseline
 
-The latest completed client validation at this review point is workflow run 50807956788: headless Godot validation, Windows export, and Android APK export all passed. The newer version-comparison change is awaiting its own CI run. The latest server workflow run 50775106192 passed type-check, database migration, build, tests, npm audit at high severity, and Docker image build.
+The latest completed client validation is workflow run 50810250194 for the AURIX version-comparison change: headless Godot validation, Windows export, and Android APK export all passed. The latest server workflow run 50775106192 passed type-check, database migration, build, tests, npm audit at high severity, and Docker image build.
 
 These are automated build checks, not proof of a complete end-to-end playable release, production deployment, load capacity, or store approval.
 
