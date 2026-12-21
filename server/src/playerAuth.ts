@@ -819,8 +819,8 @@ export class PlayerAuthService {
       let draftKey: string = randomUUID();
       if (revisionOf) {
         const parent = await client.query<{ draft_key: string }>(
-          "SELECT draft_key FROM aurix_room_drafts WHERE id = $1 AND player_id = $2 AND room_code = $3 AND room_created_at = $4",
-          [revisionOf, playerId, roomCode, roomCreatedAt]
+          "SELECT draft_key FROM aurix_room_drafts WHERE id = $1 AND player_id = $2",
+          [revisionOf, playerId]
         );
         if (!parent.rows[0]) {
           await client.query("ROLLBACK");
@@ -828,6 +828,7 @@ export class PlayerAuthService {
         }
         draftKey = parent.rows[0].draft_key;
       }
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [draftKey, "aurix-draft-version"]);
       const latest = await client.query<{ version: number }>(
         "SELECT COALESCE(MAX(version), 0)::int AS version FROM aurix_room_drafts WHERE draft_key = $1",
         [draftKey]
@@ -863,6 +864,16 @@ export class PlayerAuthService {
     const result = await this.pool.query(
       "SELECT id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_drafts WHERE player_id = $1 AND room_code = $2 AND room_created_at = $3 ORDER BY created_at DESC, version DESC LIMIT 50",
       [playerId, roomCode, roomCreatedAt]
+    );
+    return result.rows.map(row => ({ ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) }));
+  }
+
+  async listRecentAurixDraftVersions(playerId: string, limit = 50) {
+    if (!/^[0-9a-f-]{36}$/i.test(playerId)) return [];
+    const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(100, limit)) : 50;
+    const result = await this.pool.query(
+      "SELECT id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_drafts WHERE player_id = $1 ORDER BY created_at DESC, version DESC LIMIT $2",
+      [playerId, safeLimit]
     );
     return result.rows.map(row => ({ ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) }));
   }
