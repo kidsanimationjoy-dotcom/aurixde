@@ -1591,7 +1591,7 @@ func _on_profile_stats_completed(result: int, response_code: int, _headers: Pack
 	var win_rate := 0.0 if matches <= 0 else (float(wins) * 100.0 / float(matches))
 	startup_profile_name = str(profile.get("displayName", startup_profile_name))
 	startup_hacoins = int(profile.get("hCoins", startup_hacoins))
-	profile_stats_label.text = "PLAYER: %s\\nRANK: %s\\nRANK POINTS: %d\\nEXPERIENCE: %d XP\\nMATCHES PLAYED: %d\\nVICTORIES: %d\\nWIN RATE: %.1f%%\\nHACKACOINS: %d" % [
+	profile_stats_label.text = "PLAYER: %s\nRANK: %s\nRANK POINTS: %d\nEXPERIENCE: %d XP\nMATCHES PLAYED: %d\nVICTORIES: %d\nWIN RATE: %.1f%%\nHACKACOINS: %d" % [
 		startup_profile_name,
 		str(profile.get("rankTier", "Bronze")),
 		int(profile.get("rankPoints", 0)),
@@ -1647,7 +1647,7 @@ func _on_mission_selected(index: int) -> void:
 	var progress := int(mission.get("progress", 0))
 	var target := int(mission.get("target", 0))
 	var claimed := bool(mission.get("claimed", false))
-	missions_details.text = "%s\\n%s\\nPROGRESS: %d / %d\\nREWARD: %d HACKACOINS\\nSTATUS: %s" % [
+	missions_details.text = "%s\n%s\nPROGRESS: %d / %d\nREWARD: %d HACKACOINS\nSTATUS: %s" % [
 		str(mission.get("title", "Daily mission")),
 		str(mission.get("description", "")),
 		progress, target, int(mission.get("reward", 0)),
