@@ -798,6 +798,7 @@ func _build_hud() -> void:
 	network_panel.position = Vector2(390, 100)
 	network_panel.size = Vector2(310, 610)
 	root.add_child(network_panel)
+	network_panel.visible = false
 	var network_scroll := ScrollContainer.new()
 	network_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	network_panel.add_child(network_scroll)
@@ -1332,6 +1333,10 @@ func _open_home_section(section: String) -> void:
 		startup_overlay_mode = true
 		startup_layer.visible = false
 		gameplay_root.visible = true
+		if network_panel:
+			network_panel.visible = false
+		if tournament_panel:
+			tournament_panel.visible = false
 		if chat_panel:
 			chat_panel.visible = true
 		return
@@ -1340,6 +1345,10 @@ func _open_home_section(section: String) -> void:
 		startup_overlay_mode = true
 		startup_layer.visible = false
 		gameplay_root.visible = true
+		if chat_panel:
+			chat_panel.visible = false
+		if tournament_panel:
+			tournament_panel.visible = false
 		if network_panel:
 			network_panel.visible = true
 		return
@@ -1348,6 +1357,10 @@ func _open_home_section(section: String) -> void:
 		startup_overlay_mode = true
 		startup_layer.visible = false
 		gameplay_root.visible = true
+		if chat_panel:
+			chat_panel.visible = false
+		if network_panel:
+			network_panel.visible = false
 		if tournament_panel:
 			tournament_panel.visible = true
 			_refresh_tournaments()
