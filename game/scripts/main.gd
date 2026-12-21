@@ -880,11 +880,6 @@ func _show_startup_page(page: String) -> void:
 			startup_description.text = "Meet your squad, customise your identity and enter a world built for creators. Your journey starts here."
 			primary.text = "SIGN IN / CREATE ACCOUNT"
 			secondary.text = "CONTINUE AS GUEST — LOCAL PREVIEW"
-		"welcome":
-			startup_heading.text = "ENTER A NEW WORLD"
-			startup_description.text = "Create, connect and evolve with AURIX. Your journey starts here."
-			primary.text = "GET STARTED"
-			secondary.text = "CONTINUE AS GUEST — LOCAL PREVIEW"
 		"account":
 			startup_heading.text = "PLAYER ACCESS"
 			startup_description.text = "Create an account or sign in. Use your hosted HACKATHON server address; 127.0.0.1 only works when the server runs on this same device. Google, Apple and Facebook sign-in are not connected yet."
@@ -923,8 +918,8 @@ func _show_startup_page(page: String) -> void:
 			primary.visible = false
 			secondary.visible = false
 			startup_section_status.text = "SELECT A DESTINATION  •  PLAY  •  AURIX  •  COLLECTION  •  EVENTS"
-	primary.visible = true
-	secondary.visible = true
+	primary.visible = page != "home"
+	secondary.visible = page != "home"
 
 
 func _open_home_section(section: String) -> void:
@@ -966,9 +961,8 @@ func _open_home_section(section: String) -> void:
 	startup_nav_grid.visible = false
 	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
 	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
-	primary.visible = true
+	primary.visible = false
 	secondary.visible = true
-	primary.text = "OPEN SECTION"
 	secondary.text = "BACK TO HOME"
 
 func _on_startup_primary() -> void:
