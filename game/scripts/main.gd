@@ -95,6 +95,7 @@ var tournament_list: ItemList
 var leaderboard_list: ItemList
 var tournament_details: Label
 var tournament_panel: PanelContainer
+var network_panel: PanelContainer
 var tournament_team_id_field: LineEdit
 var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
@@ -787,7 +788,7 @@ func _build_hud() -> void:
 		chat_button.text = "HIDE CHAT" if chat_visible else "AI CHAT"
 	)
 
-	var network_panel := PanelContainer.new()
+	network_panel = PanelContainer.new()
 	network_panel.position = Vector2(390, 100)
 	network_panel.size = Vector2(310, 610)
 	root.add_child(network_panel)
@@ -798,8 +799,12 @@ func _build_hud() -> void:
 	network_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	network_scroll.add_child(network_column)
 	var network_title := Label.new()
-	network_title.text = "MULTIPLAYER"
+	network_title.text = "BATTLE ROYALE / MULTIPLAYER"
 	network_column.add_child(network_title)
+	var offline_practice_button := Button.new()
+	offline_practice_button.text = "PRACTICE OFFLINE"
+	offline_practice_button.pressed.connect(_start_offline_training)
+	network_column.add_child(offline_practice_button)
 	username_field = LineEdit.new()
 	username_field.placeholder_text = "Username"
 	network_column.add_child(username_field)
@@ -950,6 +955,10 @@ func _build_hud() -> void:
 	)
 	network_column.add_child(repair_button)
 
+	var close_network_button := Button.new()
+	close_network_button.text = "BACK TO HOME / CLOSE"
+	close_network_button.pressed.connect(_close_network_panel)
+	network_column.add_child(close_network_button)
 	var tournament_button := Button.new()
 	tournament_button.text = "TOURNAMENTS"
 	tournament_button.position = Vector2(730, 128)
@@ -973,7 +982,8 @@ func _build_hud() -> void:
 	tournament_team_id_field.max_length = 48
 	tournament_column.add_child(tournament_team_id_field)
 	tournament_list = ItemList.new()
-	tournament_list.custom_minimum_size = Vector2(380, 190)
+	tournament_list.custom_minimum_size = Vector2(0, 190)
+	tournament_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tournament_list.item_selected.connect(_on_tournament_selected)
 	tournament_column.add_child(tournament_list)
 	leaderboard_list = ItemList.new()
@@ -1202,18 +1212,31 @@ func _build_startup_flow() -> void:
 	settings_controls.add_child(settings_save_hint)
 	column.add_child(settings_controls)
 	_show_startup_page("splash")
+	if network_panel:
+		if network_panel.get_parent():
+			network_panel.get_parent().remove_child(network_panel)
+		startup_layer.add_child(network_panel)
+		network_panel.anchor_left = 0.055
+		network_panel.anchor_top = 0.045
+		network_panel.anchor_right = 0.945
+		network_panel.anchor_bottom = 0.955
+		network_panel.offset_left = 0
+		network_panel.offset_top = 0
+		network_panel.offset_right = 0
+		network_panel.offset_bottom = 0
+		network_panel.visible = false
 	if tournament_panel:
 		if tournament_panel.get_parent():
 			tournament_panel.get_parent().remove_child(tournament_panel)
 		startup_layer.add_child(tournament_panel)
-		tournament_panel.anchor_left = 0.5
-		tournament_panel.anchor_top = 0.5
-		tournament_panel.anchor_right = 0.5
-		tournament_panel.anchor_bottom = 0.5
-		tournament_panel.offset_left = -260
-		tournament_panel.offset_top = -300
-		tournament_panel.offset_right = 260
-		tournament_panel.offset_bottom = 300
+		tournament_panel.anchor_left = 0.055
+		tournament_panel.anchor_top = 0.045
+		tournament_panel.anchor_right = 0.945
+		tournament_panel.anchor_bottom = 0.955
+		tournament_panel.offset_left = 0
+		tournament_panel.offset_top = 0
+		tournament_panel.offset_right = 0
+		tournament_panel.offset_bottom = 0
 		tournament_panel.visible = false
 
 func _show_startup_page(page: String) -> void:
@@ -1288,9 +1311,9 @@ func _show_startup_page(page: String) -> void:
 func _open_home_section(section: String) -> void:
 	match section:
 		"play":
-			startup_heading.text = "CHOOSE YOUR PLAY EXPERIENCE"
-			startup_description.text = "Enter the offline training arena now, practise movement and aim, collect repair cells and learn the safe-zone loop. Online Solo, Duo and Squad matchmaking requires a connected server."
-			startup_section_status.text = "TRAINING ARENA AVAILABLE OFFLINE  •  ONLINE MATCHES REQUIRE A SERVER."
+			startup_heading.text = "BATTLE ROYALE"
+			startup_description.text = "Choose offline practice or connect to the HACKATHON server for Battle Royale Solo, Duo and Squad matchmaking, private rooms and friends."
+			startup_section_status.text = "ONLINE MATCHES REQUIRE A CONNECTED SERVER. OFFLINE PRACTICE IS AVAILABLE."
 		"aurix":
 			startup_heading.text = "MEET AURIX"
 			startup_description.text = "One AI conversation for original characters, peaceful environments, room experiences and code drafts within your permissions."
@@ -1329,6 +1352,12 @@ func _open_home_section(section: String) -> void:
 			settings_controls.visible = true
 	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
+	if section == "play":
+		startup_page = "play"
+		startup_panel.visible = false
+		if network_panel:
+			network_panel.visible = true
+		return
 	if section == "tournaments":
 		startup_page = "tournaments"
 		startup_panel.visible = false
@@ -1343,12 +1372,34 @@ func _open_home_section(section: String) -> void:
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
 
+func _close_network_panel() -> void:
+	if network_panel:
+		network_panel.visible = false
+	if startup_layer and startup_layer.visible and startup_page == "play":
+		startup_panel.visible = true
+		_show_startup_page("home")
+
 func _close_tournament_panel() -> void:
 	if tournament_panel:
 		tournament_panel.visible = false
 	if startup_layer and startup_layer.visible and startup_page == "tournaments":
 		startup_panel.visible = true
 		_show_startup_page("home")
+
+func _start_offline_training() -> void:
+	local_training_mode = true
+	match_live = false
+	local_match_finished = false
+	match_time = 600.0
+	local_health = 100
+	local_zone_damage_timer = 0.0
+	if network_panel:
+		network_panel.visible = false
+	if startup_layer:
+		startup_layer.visible = false
+	gameplay_root.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
+	_update_status()
 
 func _load_local_settings() -> void:
 	var config := ConfigFile.new()
@@ -1393,16 +1444,7 @@ func _on_startup_primary() -> void:
 		"section":
 			_show_startup_page("home")
 		"play":
-			local_training_mode = true
-			match_live = false
-			local_match_finished = false
-			match_time = 600.0
-			local_health = 100
-			local_zone_damage_timer = 0.0
-			startup_layer.visible = false
-			gameplay_root.visible = true
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
-			_update_status()
+			_start_offline_training()
 		"welcome":
 			_show_startup_page("account")
 		"account":
