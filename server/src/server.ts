@@ -7,7 +7,7 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import { createClient } from "redis";
 import { DEFAULT_ARENA, DEFAULT_FIGHTER, PlayerState, RoomState, validateArena, validateFighter } from "./gameTypes.js";
 import { TournamentManager, type TournamentResult } from "./tournaments.js";
-import { AiGateway } from "./aiGateway.js";
+import { AiGateway, type AiProviderConfig, type AiSpecialist } from "./aiGateway.js";
 import { buildAiCreationPrompt, describeCreationDraft, parseAiCreationDraft } from "./aiCreation.js";
 import { CREATION_KINDS, type CreationKind } from "./creationContract.js";
 import { authorizeAurixCreation, getAurixRankPolicy } from "./aurixRankPolicy.js";
@@ -127,19 +127,50 @@ function allowAuthAttempt(key: string): boolean {
   current.count++; return true;
 }
 const localRunnerBaseUrl = process.env.LOCAL_LLM_BASE_URL ?? "http://127.0.0.1:8080/v1";
-const localModel = process.env.LOCAL_LLM_MODEL ?? "Qwen3-4B-Instruct-2507";
-const aiGateway = new AiGateway({
-  enabled: process.env.AI_CHAT_ENABLED === "true",
-  localOnly: true,
-  maxRequestsPerMinute: 8,
-  providers: [{
+const localModel = process.env.LOCAL_LLM_MODEL ?? "";
+const allSpecialists: AiSpecialist[] = ["general", "code", "visual", "world"];
+const configuredAiProviders: AiProviderConfig[] = [];
+if (process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_MODEL) {
+  configuredAiProviders.push({
+    id: "claude",
+    kind: "anthropic",
+    baseUrl: process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com",
+    apiKey: process.env.ANTHROPIC_API_KEY,
+    model: process.env.ANTHROPIC_MODEL,
+    enabled: true,
+    specialists: allSpecialists
+  });
+}
+if (process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL) {
+  configuredAiProviders.push({
+    id: "openai",
+    kind: "openai-compatible",
+    baseUrl: process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1",
+    apiKey: process.env.OPENAI_API_KEY,
+    model: process.env.OPENAI_MODEL,
+    enabled: true,
+    specialists: allSpecialists
+  });
+}
+if (process.env.AI_ENABLE_LOCAL_FALLBACK === "true" && localModel) {
+  configuredAiProviders.push({
     id: "local-llama-cpp",
     kind: "llama.cpp",
     baseUrl: localRunnerBaseUrl,
     model: localModel,
     enabled: true,
-    specialists: ["general", "code", "visual", "world"]
-  }]
+    specialists: allSpecialists
+  });
+}
+const providerOrder = (process.env.AI_PROVIDER_ORDER ?? "claude,openai,local-llama-cpp").split(",").map(value => value.trim());
+configuredAiProviders.sort((a, b) => {
+  const ai = providerOrder.indexOf(a.id), bi = providerOrder.indexOf(b.id);
+  return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+});
+const aiGateway = new AiGateway({
+  enabled: process.env.AI_CHAT_ENABLED === "true",
+  maxRequestsPerMinute: 8,
+  providers: configuredAiProviders
 });
 const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
@@ -685,7 +716,7 @@ app.get("/ai/status", async (_req, res) => {
       local = { reachable: true, models: (data.data ?? []).map(model => String(model.id ?? "")).filter(Boolean) };
     }
   } catch { /* Local model runner is optional until installed and started. */ }
-  res.json({ chat: aiGateway.status(), local, selectedModel: localModel });
+  res.json({ chat: aiGateway.status(), local, selectedModel: aiGateway.status().providers[0]?.model ?? null });
 });
 app.get("/leaderboards", async (_req, res) => {
   if (authService) return res.json({ leaders: await authService.leaderboard(100) });
