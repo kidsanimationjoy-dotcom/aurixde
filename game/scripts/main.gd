@@ -89,6 +89,8 @@ var ai_creation_status: Label
 var aurix_care_status: Label
 var aurix_schedule_delay: SpinBox
 var aurix_schedule_message: LineEdit
+var aurix_schedule_list: ItemList
+var aurix_schedule_ids: Array[String] = []
 var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
 var chat_history: Array[Dictionary] = []
@@ -543,6 +545,23 @@ func _build_hud() -> void:
 	schedule_button.text = "SCHEDULE AURIX MESSAGE"
 	schedule_button.pressed.connect(_schedule_aurix_message)
 	chat_column.add_child(schedule_button)
+	var schedule_list_title := Label.new()
+	schedule_list_title.text = "PENDING AURIX MESSAGES"
+	chat_column.add_child(schedule_list_title)
+	aurix_schedule_list = ItemList.new()
+	aurix_schedule_list.custom_minimum_size = Vector2(0, 92)
+	aurix_schedule_list.select_mode = ItemList.SELECT_SINGLE
+	chat_column.add_child(aurix_schedule_list)
+	var schedule_actions := HBoxContainer.new()
+	var refresh_schedules := Button.new()
+	refresh_schedules.text = "REFRESH"
+	refresh_schedules.pressed.connect(_refresh_aurix_schedules)
+	schedule_actions.add_child(refresh_schedules)
+	var cancel_schedule := Button.new()
+	cancel_schedule.text = "CANCEL SELECTED"
+	cancel_schedule.pressed.connect(_cancel_selected_aurix_schedule)
+	schedule_actions.add_child(cancel_schedule)
+	chat_column.add_child(schedule_actions)
 	code_toggle.pressed.connect(func():
 		code_editor.visible = not code_editor.visible
 		prompt_editor.visible = not code_editor.visible
@@ -1632,6 +1651,13 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			aurix_care_status.text = "MESSAGE SCHEDULED — AURIX WILL RECEIVE IT IN %d SECONDS." % int(response.get("delaySeconds", 0)) if response.get("ok", false) else str(response.get("error", "Could not schedule message."))
 			if response.get("ok", false):
 				aurix_schedule_message.clear()
+				_update_aurix_schedule_list(response.get("messages", []))
+			return
+		if request_kind == "aurix-schedule-list" or request_kind == "aurix-schedule-cancel":
+			if response.get("ok", false):
+				_update_aurix_schedule_list(response.get("messages", []))
+			else:
+				aurix_care_status.text = str(response.get("error", "Could not update scheduled messages."))
 			return
 		if request_kind == "tournament-join":
 			tournament_details.text = "JOINED EVENT — %d participants." % int(response.get("participantCount", 0)) if response.get("ok", false) else str(response.get("error", "Could not join."))
@@ -1785,6 +1811,8 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 		aurix_care_status.text = "DAMAGE DETECTED • HEALTH %d/100%s" % [int(payload.get("health", 0)), " • AUTO CARE ON" if bool(payload.get("autoCareEnabled", false)) else ""]
 	elif event_name == "aurix:care:started" and payload is Dictionary:
 		aurix_care_status.text = "AURIX DETECTED DAMAGE AND STARTED RECOVERY. GAMEPLAY CONTINUES."
+	elif event_name == "aurix:schedule:updated" and payload is Dictionary:
+		_update_aurix_schedule_list(payload.get("messages", []))
 	elif event_name == "aurix:scheduled:sent" and payload is Dictionary:
 		chat_output.text = "SCHEDULED MESSAGE SENT TO AURIX: " + str(payload.get("message", ""))
 	elif event_name == "aurix:scheduled:result" and payload is Dictionary:
@@ -1969,6 +1997,45 @@ func _schedule_aurix_message() -> void:
 		return
 	pending_request_kind[request_id] = "aurix-schedule"
 	aurix_care_status.text = "SENDING YOUR SCHEDULE TO AURIX…"
+
+func _refresh_aurix_schedules() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		aurix_care_status.text = "Connect to an active match to view scheduled messages."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "aurix:schedule:list", {})
+	if request_id >= 0:
+		pending_request_kind[request_id] = "aurix-schedule-list"
+
+func _cancel_selected_aurix_schedule() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		aurix_care_status.text = "Connect to an active match first."
+		return
+	var selected := aurix_schedule_list.get_selected_items()
+	if selected.is_empty() or selected[0] >= aurix_schedule_ids.size():
+		aurix_care_status.text = "Select a scheduled message to cancel."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "aurix:schedule:cancel", {"scheduleId": aurix_schedule_ids[selected[0]]})
+	if request_id >= 0:
+		pending_request_kind[request_id] = "aurix-schedule-cancel"
+		aurix_care_status.text = "CANCELLING SCHEDULED MESSAGE…"
+
+func _update_aurix_schedule_list(messages: Array) -> void:
+	if not aurix_schedule_list:
+		return
+	aurix_schedule_list.clear()
+	aurix_schedule_ids.clear()
+	for entry in messages:
+		if not entry is Dictionary:
+			continue
+		var schedule_id := str(entry.get("scheduleId", ""))
+		if schedule_id.is_empty():
+			continue
+		var remaining := int(entry.get("remainingSeconds", 0))
+		var message := str(entry.get("message", ""))
+		aurix_schedule_ids.append(schedule_id)
+		aurix_schedule_list.add_item("%ds • %s" % [remaining, message.left(54)])
+	if aurix_schedule_ids.is_empty():
+		aurix_care_status.text = "No pending scheduled messages."
 
 func _send_ai_prompt() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
