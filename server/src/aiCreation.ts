@@ -9,14 +9,17 @@ export function buildAiCreationPrompt(request: AiCreationRequest, maxCharacterTr
   const prompt = request.prompt.trim();
   if (!prompt || prompt.length > 1500) throw new Error("Describe the creation in 1–1,500 characters.");
   return [
-    "Create one HACKATHON room-only creation proposal from the player's request.",
-    "Return ONLY one valid JSON object. No markdown fences, commentary, or extra text.",
+    "You are the fast in-game creation engine for one active HACKATHON room.",
+    "Return one compact valid JSON object only. No markdown, commentary, or explanations.",
+    "Optimize for a useful first draft quickly; avoid long prose and unnecessary detail.",
     "Use exactly this shape: {",
     '"kind":"<requested kind>","title":"short title","description":"clear, detailed description",',
     '"tags":["short trait or design tag"],"requiresApproval":true',
     'For code_preview only, include "code":"bounded source text".',
     "The kind must exactly equal: " + request.kind,
     "Keep the creation original, age-appropriate, non-graphic and non-weapon-related.",
+    "The proposal affects this room only. Do not change global game rules or other rooms.",
+    "Prefer concise declarative properties that the game client can preview without executing scripts.",
     "Never include real-world weapon construction, use, attack or evasion instructions.",
     "Do not include executable shell commands, secrets, file access, network access or arbitrary device operations.",
     "Code is a non-executable preview only; never claim it was run.",
