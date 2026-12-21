@@ -1255,8 +1255,8 @@ func _open_home_section(section: String) -> void:
 	match section:
 		"play":
 			startup_heading.text = "CHOOSE YOUR PLAY EXPERIENCE"
-			startup_description.text = "Solo, Duo, Squad and private-room experiences are part of HACKATHON. Connect to a configured game server to use online matchmaking."
-			startup_section_status.text = "ONLINE PLAY REQUIRES A CONNECTED SERVER."
+			startup_description.text = "Enter the offline training arena now, practise movement and aim, collect repair cells and learn the safe-zone loop. Online Solo, Duo and Squad matchmaking requires a connected server."
+			startup_section_status.text = "TRAINING ARENA AVAILABLE OFFLINE  •  ONLINE MATCHES REQUIRE A SERVER."
 		"aurix":
 			startup_heading.text = "MEET AURIX"
 			startup_description.text = "One AI conversation for original characters, peaceful environments, room experiences and code drafts within your permissions."
@@ -1287,11 +1287,12 @@ func _open_home_section(section: String) -> void:
 			startup_description.text = "Adjust camera feel and display preferences. Changes are saved locally on this device."
 			startup_section_status.text = "YOUR SETTINGS"
 			settings_controls.visible = true
-	startup_page = "section"
+	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
 	var primary := startup_panel.find_child("StartupPrimary", true, false) as Button
 	var secondary := startup_panel.find_child("StartupSecondary", true, false) as Button
-	primary.visible = false
+	primary.visible = section == "play"
+	primary.text = "ENTER TRAINING ARENA"
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
 
@@ -1337,6 +1338,17 @@ func _on_startup_primary() -> void:
 			_show_startup_page("welcome")
 		"section":
 			_show_startup_page("home")
+		"play":
+			local_training_mode = true
+			match_live = false
+			local_match_finished = false
+			match_time = 600.0
+			local_health = 100
+			local_zone_damage_timer = 0.0
+			startup_layer.visible = false
+			gameplay_root.visible = true
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
+			_update_status()
 		"welcome":
 			_show_startup_page("account")
 		"account":
