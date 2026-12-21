@@ -11,6 +11,7 @@ import { AiGateway } from "./aiGateway.js";
 import { buildAiCreationPrompt, describeCreationDraft, parseAiCreationDraft } from "./aiCreation.js";
 import { CREATION_KINDS, type CreationKind } from "./creationContract.js";
 import { authorizeAurixCreation, getAurixRankPolicy } from "./aurixRankPolicy.js";
+import { rankForLevel, type AurixLevel } from "./aurixEvolution.js";
 import { ProgressionService } from "./progression.js";
 import { calculateMatchReward } from "./hCoinRewards.js";
 import { PlayerAuthService, AuthError } from "./playerAuth.js";
@@ -540,6 +541,22 @@ app.post("/profile/name", async (req, res) => {
     return res.json({ ...result, currency: "Hackacoins" });
   } catch { return res.status(500).json({ error: "Could not update player name" }); }
 });
+
+app.post("/aurix/evolve", async (req, res) => {
+  try {
+    const player = await authenticatedPlayer(req, res);
+    if (!player || !authService) return;
+    if (!allowSocialAttempt("aurix-evolve:" + player.id)) return res.status(429).json({ error: "Too many evolution attempts. Try again shortly." });
+    const result = await authService.evolveAurix(player.id, String(req.body?.requestId ?? ""));
+    if (!result.ok) {
+      if (result.error === "INSUFFICIENT_HACACOINS") return res.status(402).json(result);
+      return res.status(400).json(result);
+    }
+    io.to(player.id).emit("aurix:profile:update", result);
+    return res.json({ ...result, currency: "Hackacoins" });
+  } catch { return res.status(500).json({ error: "Could not evolve AURIX" }); }
+});
+
 app.get("/invites", async (req, res) => {
   try {
     const player = await authenticatedPlayer(req, res);
@@ -804,7 +821,8 @@ io.on("connection", async socket => {
     if (!room || room.status !== "active") return ack?.({ ok: false, error: "Start a match first. Vibe Coding creates drafts inside your active game room only." });
     const kind = String(payload?.kind ?? "") as CreationKind;
     if (!CREATION_KINDS.includes(kind)) return ack?.({ ok: false, error: "Choose a supported room creation type." });
-    const rank = "Spark" as const;
+    const account = socket.data.isAuthenticated && authService ? await authService.loadPlayerProfile(playerId) : null;
+    const rank = rankForLevel(Math.max(1, Math.min(9, Number(account?.aurixLevel ?? 1))) as AurixLevel);
     const policy = getAurixRankPolicy(rank);
     const permission = authorizeAurixCreation(rank, kind, kind === "code_preview" ? 1 : 0, kind === "character_appearance" ? 1 : 0);
     if (!permission.allowed) return ack?.({ ok: false, error: permission.error, rank });
