@@ -107,6 +107,9 @@ var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
 var aurix_memory_list: ItemList
 var aurix_memory_ids: Array[String] = []
+var aurix_draft_history_list: ItemList
+var aurix_draft_history_ids: Array[String] = []
+var aurix_draft_history_kinds: Array[String] = []
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -524,6 +527,18 @@ func _build_hud() -> void:
 	approve_draft_button.text = "APPROVE & SAVE TO ROOM"
 	approve_draft_button.pressed.connect(_approve_ai_draft)
 	chat_column.add_child(approve_draft_button)
+	var load_draft_history_button := Button.new()
+	load_draft_history_button.text = "LOAD SAVED DRAFT HISTORY"
+	load_draft_history_button.pressed.connect(_load_aurix_draft_history)
+	chat_column.add_child(load_draft_history_button)
+	aurix_draft_history_list = ItemList.new()
+	aurix_draft_history_list.custom_minimum_size = Vector2(320, 100)
+	aurix_draft_history_list.select_mode = ItemList.SELECT_SINGLE
+	chat_column.add_child(aurix_draft_history_list)
+	var revise_draft_button := Button.new()
+	revise_draft_button.text = "REVISE SELECTED VERSION"
+	revise_draft_button.pressed.connect(_revise_selected_aurix_draft)
+	chat_column.add_child(revise_draft_button)
 	var save_memory_button := Button.new()
 	save_memory_button.text = "SAVE PROMPT AS ROOM MEMORY"
 	save_memory_button.pressed.connect(_save_aurix_memory)
@@ -1834,6 +1849,25 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				ai_creation_status.text = str(response.get("error", "AURIX could not create this draft."))
 				chat_output.text = ai_creation_status.text
 			return
+		if request_kind == "aurix-draft-history":
+			if response.get("ok", false):
+				var versions: Array = response.get("versions", [])
+				aurix_draft_history_list.clear()
+				aurix_draft_history_ids.clear()
+				aurix_draft_history_kinds.clear()
+				for version in versions:
+					if version is Dictionary:
+						var draft_data: Dictionary = version.get("draft", {})
+						var title := str(draft_data.get("title", "Untitled draft"))
+						var version_number := int(version.get("version", 1))
+						var status := str(version.get("status", "pending")).to_upper()
+						aurix_draft_history_ids.append(str(version.get("id", "")))
+						aurix_draft_history_kinds.append(str(version.get("kind", "")))
+						aurix_draft_history_list.add_item("V%d • %s • %s" % [version_number, title, status])
+				ai_creation_status.text = "SAVED DRAFT HISTORY • %d VERSIONS" % versions.size()
+			else:
+				ai_creation_status.text = str(response.get("error", "Could not load saved draft history."))
+			return
 		if request_kind == "ai-approve":
 			if response.get("ok", false):
 				ai_creation_status.text = "APPROVED • SAVED TO THIS ROOM'S DRAFT BOARD. It does not alter the live match."
@@ -2190,6 +2224,47 @@ func _create_ai_draft() -> void:
 		return
 	pending_request_kind[request_id] = "ai-create"
 	ai_creation_status.text = "AURIX IS CREATING A ROOM-ONLY DRAFT. Your match continues."
+
+func _load_aurix_draft_history() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Connect to the HACKATHON server first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:draft:history", {})
+	if request_id < 0:
+		ai_creation_status.text = "Could not load draft history. Check your connection."
+		return
+	pending_request_kind[request_id] = "aurix-draft-history"
+	ai_creation_status.text = "LOADING SAVED AURIX DRAFT HISTORY…"
+
+func _revise_selected_aurix_draft() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Connect to the HACKATHON server first."
+		return
+	var selected := aurix_draft_history_list.get_selected_items()
+	if selected.is_empty() or selected[0] >= aurix_draft_history_ids.size():
+		ai_creation_status.text = "Select a saved version to revise first."
+		return
+	var prompt_text := prompt_editor.text.strip_edges()
+	if prompt_text.is_empty():
+		ai_creation_status.text = "Describe the changes you want AURIX to make."
+		return
+	var selected_index: int = selected[0]
+	var revision_id := aurix_draft_history_ids[selected_index]
+	var kind := aurix_draft_history_kinds[selected_index]
+	for index in range(creation_kind_select.item_count):
+		if str(creation_kind_select.get_item_metadata(index)) == kind:
+			creation_kind_select.select(index)
+			break
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:create", {
+		"kind": kind,
+		"prompt": prompt_text,
+		"revisionOf": revision_id
+	})
+	if request_id < 0:
+		ai_creation_status.text = "Could not send the revision request."
+		return
+	pending_request_kind[request_id] = "ai-create"
+	ai_creation_status.text = "AURIX IS CREATING A NEW VERSION. YOUR PREVIOUS VERSION IS PRESERVED."
 
 func _save_aurix_memory() -> void:
 	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
