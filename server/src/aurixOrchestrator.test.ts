@@ -105,3 +105,21 @@ test("AURIX includes bounded room memory as reference data in planning, generati
   assert.ok(captured.every(message => message.includes("ROOM MEMORY REFERENCE DATA") || message.includes("Room memory reference data")));
   assert.ok(captured.every(message => message.includes("Keep paths wide and readable.")));
 });
+
+test("AURIX receives the selected previous draft when creating a revision", async () => {
+  const gateway = fakeGateway([plan, draft, review]);
+  const previousDraft = {
+    kind: "peaceful_environment" as const,
+    title: "Old Garden",
+    description: "An earlier garden draft.",
+    tags: ["garden"],
+    requiresApproval: true as const
+  };
+  const result = await orchestrateRoomCreation(
+    gateway, "player-6", "peaceful_environment", "Make the paths wider.", 3, 6000, [], previousDraft
+  );
+  assert.equal(result.ok, true);
+  const captured = gateway.calls.map(call => JSON.stringify(call.messages));
+  assert.ok(captured.every(message => message.includes("PREVIOUS DRAFT TO REVISE") || message.includes("Previous draft reference")));
+  assert.ok(captured.some(message => message.includes("Old Garden")));
+});
