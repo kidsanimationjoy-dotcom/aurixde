@@ -125,7 +125,7 @@ export class AiGateway {
 
   async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiRequestedSpecialist = "auto", fastCreation = false) {
     if (!this.enabled || this.providers.length === 0) {
-      return { ok: false as const, error: "The local HACKATHON model is unavailable. Start the configured llama.cpp server and confirm the selected model is loaded." };
+      return { ok: false as const, error: "AURIX has no available AI provider. Configure an authorised provider in the game server settings." };
     }
     if (!playerId) return { ok: false as const, error: "A player session is required." };
     if (!["auto", "general", "code", "visual", "world"].includes(requestedSpecialist)) {
@@ -156,60 +156,60 @@ export class AiGateway {
 
     const latestPrompt = messages[messages.length - 1].content;
     const specialist = requestedSpecialist === "auto" ? detectSpecialist(latestPrompt) : requestedSpecialist;
-    const provider = this.providers.find(candidate => candidate.specialists.includes(specialist));
-    if (!provider) return { ok: false as const, error: `No provider is configured for the ${specialist} specialist.` };
+    const candidates = this.providers.filter(candidate => candidate.specialists.includes(specialist));
+    if (!candidates.length) return { ok: false as const, error: `No provider is configured for the ${specialist} specialist.` };
 
-    try {
-      const system = SYSTEM_PROMPT + " " + SPECIALIST_PROMPTS[specialist];
-      let response: Response;
-      if (provider.kind === "anthropic") {
+    let lastProviderError = "No configured AI provider could complete this request.";
+    for (const provider of candidates) {
+      try {
+        const system = SYSTEM_PROMPT + " " + SPECIALIST_PROMPTS[specialist];
         const baseUrl = provider.baseUrl.endsWith("/") ? provider.baseUrl.slice(0, -1) : provider.baseUrl;
-        response = await this.fetcher(baseUrl + "/v1/messages", {
-          method: "POST",
-          headers: {
-            "x-api-key": provider.apiKey ?? "",
-            "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: provider.model,
-            max_tokens: fastCreation ? 900 : 1200,
-            system,
-            messages: messages.map(({ role, content }) => ({ role, content }))
-          })
-        });
-      } else {
-        const baseUrl = provider.baseUrl.endsWith("/") ? provider.baseUrl.slice(0, -1) : provider.baseUrl;
-        response = await this.fetcher(baseUrl + "/chat/completions", {
-          method: "POST",
-          headers: {
-            ...(provider.kind === "llama.cpp" ? {} : { "Authorization": "Bearer " + provider.apiKey }),
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: provider.model,
-            messages: [{ role: "system", content: system }, ...messages],
-            temperature: fastCreation ? 0.15 : 0.5,
-            max_tokens: fastCreation ? 900 : 1200,
-            ...(fastCreation && provider.kind === "llama.cpp" ? { response_format: { type: "json_object" } } : {})
-          }),
-          signal: AbortSignal.timeout(fastCreation ? 20_000 : 60_000)
-        });
+        const isAnthropic = provider.kind === "anthropic";
+        const response = await this.fetcher(
+          isAnthropic ? baseUrl + "/v1/messages" : baseUrl + "/chat/completions",
+          {
+            method: "POST",
+            headers: {
+              ...(isAnthropic
+                ? { "x-api-key": provider.apiKey ?? "", "anthropic-version": "2023-06-01" }
+                : provider.kind === "llama.cpp" ? {} : { "Authorization": "Bearer " + provider.apiKey }),
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(isAnthropic ? {
+              model: provider.model,
+              max_tokens: fastCreation ? 900 : 1600,
+              system,
+              messages: messages.map(({ role, content }) => ({ role, content }))
+            } : {
+              model: provider.model,
+              messages: [{ role: "system", content: system }, ...messages],
+              temperature: fastCreation ? 0.15 : 0.5,
+              max_tokens: fastCreation ? 900 : 1600,
+              ...(fastCreation && provider.kind === "llama.cpp" ? { response_format: { type: "json_object" } } : {})
+            }),
+            signal: AbortSignal.timeout(fastCreation ? 25_000 : 60_000)
+          }
+        );
+        if (!response.ok) {
+          lastProviderError = `Provider ${provider.id} returned HTTP ${response.status}.`;
+          continue;
+        }
+        const data = await response.json() as {
+          choices?: Array<{ message?: { content?: unknown } }>;
+          content?: Array<{ type?: string; text?: unknown }>;
+        };
+        const content = isAnthropic
+          ? data.content?.find(block => block.type === "text")?.text
+          : data.choices?.[0]?.message?.content;
+        if (typeof content !== "string" || !content.trim()) {
+          lastProviderError = `Provider ${provider.id} returned an empty response.`;
+          continue;
+        }
+        return { ok: true as const, content: content.slice(0, 12000), provider: provider.id, model: provider.model, specialist };
+      } catch {
+        lastProviderError = `Could not reach provider ${provider.id}.`;
       }
-      if (!response.ok) return { ok: false as const, error: "The AI provider returned an error. Please try again later." };
-      const data = await response.json() as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-        content?: Array<{ type?: string; text?: unknown }>;
-      };
-      const content = provider.kind === "anthropic"
-        ? data.content?.find(block => block.type === "text")?.text
-        : data.choices?.[0]?.message?.content;
-      if (typeof content !== "string" || !content.trim()) {
-        return { ok: false as const, error: "The AI provider returned an empty response." };
-      }
-      return { ok: true as const, content: content.slice(0, 12000), provider: provider.id, model: provider.model, specialist };
-    } catch {
-      return { ok: false as const, error: "Could not reach the AI provider. Check server configuration." };
     }
+    return { ok: false as const, error: "AURIX could not reach a configured AI provider. Check provider access and server configuration." };
   }
 }
