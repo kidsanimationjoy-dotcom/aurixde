@@ -105,6 +105,8 @@ var aurix_schedule_list: ItemList
 var aurix_schedule_ids: Array[String] = []
 var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
+var aurix_memory_list: ItemList
+var aurix_memory_ids: Array[String] = []
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -530,6 +532,17 @@ func _build_hud() -> void:
 	load_memory_button.text = "LOAD AURIX ROOM MEMORY"
 	load_memory_button.pressed.connect(_load_aurix_memory)
 	chat_column.add_child(load_memory_button)
+	var memory_list_title := Label.new()
+	memory_list_title.text = "SAVED ROOM NOTES"
+	chat_column.add_child(memory_list_title)
+	aurix_memory_list = ItemList.new()
+	aurix_memory_list.custom_minimum_size = Vector2(320, 76)
+	aurix_memory_list.select_mode = ItemList.SELECT_SINGLE
+	chat_column.add_child(aurix_memory_list)
+	var delete_memory_button := Button.new()
+	delete_memory_button.text = "DELETE SELECTED NOTE"
+	delete_memory_button.pressed.connect(_delete_selected_aurix_memory)
+	chat_column.add_child(delete_memory_button)
 	var send := Button.new()
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
@@ -1838,13 +1851,22 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 		if request_kind == "aurix-memory-load":
 			if response.get("ok", false):
 				var entries: Array = response.get("entries", [])
-				var memory_lines: Array[String] = []
+				aurix_memory_list.clear()
+				aurix_memory_ids.clear()
 				for entry in entries:
 					if entry is Dictionary:
-						memory_lines.append("[%s] %s" % [str(entry.get("category", "note")).to_upper(), str(entry.get("content", ""))])
-				chat_output.text = "AURIX ROOM MEMORY (%d/30)\n%s" % [entries.size(), "\n".join(memory_lines) if not memory_lines.is_empty() else "No saved notes in this room yet."]
+						aurix_memory_ids.append(str(entry.get("id", "")))
+						aurix_memory_list.add_item("[%s] %s" % [str(entry.get("category", "note")).to_upper(), str(entry.get("content", ""))])
+				ai_creation_status.text = "ROOM MEMORY • %d/30 NOTES" % entries.size()
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not load room memory."))
+			return
+		if request_kind == "aurix-memory-delete":
+			if response.get("ok", false) and response.get("deleted", false):
+				ai_creation_status.text = "ROOM MEMORY NOTE DELETED."
+				_load_aurix_memory()
+			else:
+				ai_creation_status.text = str(response.get("error", "Select a saved note to delete."))
 			return
 		if request_kind == "aurix-care":
 			aurix_auto_care_enabled = bool(response.get("enabled", false))
@@ -2183,6 +2205,21 @@ func _save_aurix_memory() -> void:
 		return
 	pending_request_kind[request_id] = "aurix-memory-save"
 	ai_creation_status.text = "SAVING PRIVATE ROOM MEMORY…"
+
+func _delete_selected_aurix_memory() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Connect to the HACKATHON server first."
+		return
+	var selected := aurix_memory_list.get_selected_items()
+	if selected.is_empty() or selected[0] >= aurix_memory_ids.size():
+		ai_creation_status.text = "Select a saved room note first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "aurix:memory:delete", {"entryId": aurix_memory_ids[selected[0]]})
+	if request_id < 0:
+		ai_creation_status.text = "Could not delete the note. Check your connection."
+		return
+	pending_request_kind[request_id] = "aurix-memory-delete"
+	ai_creation_status.text = "DELETING ROOM MEMORY NOTE…"
 
 func _load_aurix_memory() -> void:
 	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
