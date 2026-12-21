@@ -4,8 +4,9 @@ import { authorizeAurixCreation, getAurixRankPolicy } from "./aurixRankPolicy.js
 
 test("AURIX unlocks creation categories progressively by rank", () => {
   assert.equal(authorizeAurixCreation("Spark", "peaceful_environment").allowed, true);
-  assert.equal(authorizeAurixCreation("Spark", "character_appearance").allowed, false);
-  assert.equal(authorizeAurixCreation("Builder", "character_appearance").allowed, true);
+  assert.equal(authorizeAurixCreation("Spark", "character_appearance", 0, 3).allowed, true);
+  assert.equal(authorizeAurixCreation("Spark", "character_appearance", 0, 4).allowed, false);
+  assert.equal(authorizeAurixCreation("Builder", "character_appearance", 0, 5).allowed, true);
   assert.equal(authorizeAurixCreation("Developer", "ui_component").allowed, true);
   assert.equal(authorizeAurixCreation("Developer", "graphics_profile").allowed, false);
   assert.equal(authorizeAurixCreation("Architect", "graphics_profile").allowed, true);
@@ -14,6 +15,8 @@ test("AURIX unlocks creation categories progressively by rank", () => {
 });
 
 test("higher ranks expand room-building depth and code preview limits", () => {
+  assert.equal(getAurixRankPolicy("Spark").maxCharacterCosmeticTraits, 3);
+  assert.equal(getAurixRankPolicy("Supreme Legendary").maxCharacterCosmeticTraits, 16);
   assert.equal(getAurixRankPolicy("Innovator").canPlanMultiStepRoomBuilds, true);
   assert.equal(getAurixRankPolicy("Heroic").maxCodePreviewChars, 6000);
   assert.equal(getAurixRankPolicy("Elite Heroic").canCreateReusableRoomTemplates, true);
