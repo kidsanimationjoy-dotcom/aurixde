@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 
 function deriveKey(password: string, salt: Buffer, length: number, options: { N: number; r: number; p: number; maxmem: number }): Promise<Buffer> {
@@ -816,7 +816,7 @@ export class PlayerAuthService {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [
         playerId, roomCode + ":" + String(roomCreatedAt) + ":drafts"
       ]);
-      let draftKey = randomBytes(16).toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-4$3-a$4-$5");
+      let draftKey = randomUUID();
       if (revisionOf) {
         const parent = await client.query<{ draft_key: string }>(
           "SELECT draft_key FROM aurix_room_drafts WHERE id = $1 AND player_id = $2 AND room_code = $3 AND room_created_at = $4",
