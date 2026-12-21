@@ -127,6 +127,8 @@ var local_match_finished := false
 var health_bar: ProgressBar
 var safe_zone_alert: Label
 var pickup_nodes: Array[Area3D] = []
+var match_results_panel: PanelContainer
+var match_results_label: Label
 var world_elapsed := 0.0
 
 func _ready() -> void:
@@ -497,6 +499,31 @@ func _build_hud() -> void:
 	safe_zone_alert.add_theme_color_override("font_color", Color("#FFB86B"))
 	safe_zone_alert.visible = false
 	root.add_child(safe_zone_alert)
+	match_results_panel = PanelContainer.new()
+	match_results_panel.set_anchors_preset(Control.PRESET_CENTER)
+	match_results_panel.offset_left = -280
+	match_results_panel.offset_right = 280
+	match_results_panel.offset_top = -190
+	match_results_panel.offset_bottom = 190
+	match_results_panel.visible = false
+	root.add_child(match_results_panel)
+	var results_column := VBoxContainer.new()
+	match_results_panel.add_child(results_column)
+	var results_heading := Label.new()
+	results_heading.text = "MATCH RESULTS"
+	results_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	results_heading.add_theme_font_size_override("font_size", 24)
+	results_heading.add_theme_color_override("font_color", BRAND_CYAN)
+	results_column.add_child(results_heading)
+	match_results_label = Label.new()
+	match_results_label.text = "Your match standings will appear here."
+	match_results_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	match_results_label.custom_minimum_size = Vector2(500, 245)
+	results_column.add_child(match_results_label)
+	var close_results_button := Button.new()
+	close_results_button.text = "CONTINUE"
+	close_results_button.pressed.connect(_hide_match_results)
+	results_column.add_child(close_results_button)
 
 	profile_label = Label.new()
 	profile_label.position = Vector2(24, 78)
@@ -2141,15 +2168,36 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "match:started":
 		match_live = true
 		local_training_mode = false
+		if match_results_panel:
+			match_results_panel.visible = false
 		if network_status:
 			network_status.text = "MATCH LIVE — gameplay continues"
 	elif event_name == "match:spawn" and payload is Dictionary:
 		player.global_position = Vector3(float(payload.get("x", 0.0)), 0.2, float(payload.get("z", 0.0)))
-	elif event_name == "match:finished":
+	elif event_name == "match:finished" and payload is Dictionary:
 		match_live = false
 		local_training_mode = true
+		var standings: Array = payload.get("standings", [])
+		var result_lines: Array[String] = []
+		var my_place := 0
+		for entry in standings:
+			if not entry is Dictionary:
+				continue
+			var place := int(entry.get("place", result_lines.size() + 1))
+			var display_name := str(entry.get("displayName", "Player"))
+			var score := int(entry.get("score", 0))
+			var coins := int(entry.get("hCoins", 0))
+			result_lines.append("%d. %s  •  SCORE %d  •  H-COINS %d" % [place, display_name, score, coins])
+			if str(entry.get("playerId", "")) == local_player_id:
+				my_place = place
+		if result_lines.is_empty():
+			result_lines.append("No final standings were returned.")
+		var reason := str(payload.get("reason", "completed")).replace("-", " ").to_upper()
+		var personal_summary := "YOUR PLACEMENT: #%d" % my_place if my_place > 0 else "YOUR PLACEMENT: unavailable"
+		match_results_label.text = "%s\n%s\n\n%s" % [reason, personal_summary, "\n".join(result_lines.slice(0, 12))]
+		match_results_panel.visible = true
 		if network_status:
-			network_status.text = "MATCH FINISHED"
+			network_status.text = "MATCH FINISHED — RESULTS READY"
 	elif event_name == "player:moved" and payload is Dictionary:
 		var id := str(payload.get("playerId", ""))
 		if id != local_player_id:
@@ -2178,6 +2226,10 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "game:error":
 		if network_status:
 			network_status.text = str(payload.get("message", "Game server error.")) if payload is Dictionary else "Game server error."
+
+func _hide_match_results() -> void:
+	if match_results_panel:
+		match_results_panel.visible = false
 
 func _upsert_remote_player(player_id: String, x: float, z: float) -> void:
 	if player_id.is_empty():
