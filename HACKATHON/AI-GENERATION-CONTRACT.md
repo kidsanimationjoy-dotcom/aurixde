@@ -53,13 +53,15 @@ Validation is not proof that generated content is safe, original, performant or 
 - [x] Local runner/model readiness endpoint.
 - [x] Bounded creation draft validator with automated tests.
 - [x] Code-preview size limits and explicit approval flag.
-- [ ] Connect validated draft responses to the live chat response path.
-- [ ] Add durable draft storage, revision history and user approval events.
+- [x] Connect structured, validated room-draft creation to the live Socket.IO path (`ai:create`).
+- [x] Add in-session room-scoped draft listing and creator/host approval events (`ai:draft:list`, `ai:draft:approve`).
+- [ ] Persist room drafts, revision history and approvals in PostgreSQL so they survive server restarts.
+- [ ] Replace the temporary Spark-only live rank assignment with the authenticated, persistent AURIX evolution profile.
 - [ ] Add content moderation and asset/licence scanning.
 - [ ] Add local image generation and a separately installed 3D asset worker after hardware/licence review.
 
 ## Honest limitations
-The draft validator is a standalone validation module at this stage; the live AI chat still returns text and does not yet create persisted draft records. Visual and World specialists currently produce text briefs, not finished images or 3D assets. CI validates code and tests, but it cannot prove that a model will fit or run well on a player's physical device.
+The live `ai:create` event now asks the configured local model for a structured JSON proposal, validates it with `creationContract.ts`, checks `aurixRankPolicy.ts`, and stores it in the active room's in-memory draft board. Spark can create original character appearances (up to three cosmetic traits) and peaceful environments. Higher-rank categories remain locked until persistent AURIX rank state is connected. Creator or room-host approval marks a draft as approved for the room board; it does not apply changes to the live match. Room drafts currently disappear when the server process restarts. Visual and World specialists currently produce text briefs, not finished images or 3D assets. Code previews are bounded text only and are never executed.
 
 
 ## AURIX rank permissions
