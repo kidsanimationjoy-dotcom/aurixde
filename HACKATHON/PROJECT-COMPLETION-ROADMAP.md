@@ -25,6 +25,22 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 ## Remaining work before a public release
 
+### P0 — Screen-by-screen UI audit (2026-12-21)
+- [x] Splash and welcome flow exist in the Godot client.
+- [x] Username/password login and registration form are connected to the account API; social sign-in providers are not connected.
+- [x] Player profile/name-card flow and home navigation exist.
+- [x] AURIX chat, specialist selection, creation draft controls and evolution display exist; model availability still depends on a configured local llama.cpp endpoint.
+- [x] Local settings screen now supports saved camera sensitivity, inverted vertical look and desktop fullscreen.
+- [ ] Character collection remains a descriptive placeholder; full cosmetics/wardrobe UI and asset pipeline are not complete.
+- [ ] Store screen is not yet connected to all card purchase/inventory endpoints.
+- [ ] Tournament list/entry foundations exist, but full tournament lifecycle and polished event screens remain incomplete.
+- [ ] Missions/rewards screen is not connected to a persistent mission system.
+- [ ] Consent screen is explicitly a development placeholder; approved Terms and Privacy documents and a real review step are required before public release.
+- [ ] Lobby is a preview bridge, not a finished social/game lobby.
+- [ ] Play screen still needs complete match setup, playable end-to-end lifecycle and production-ready game assets.
+- [ ] Friends, invitations, reporting/blocking, notifications and account settings need full UX and real-device validation.
+
+
 ### P0 — Core playable game and release quality
 - Complete and verify the actual playable match loop on Android and Windows: movement, camera, controls, character animation, collision, match start/end, safe-zone progression, spectator/defeat flow, and reconnect.
 - Replace or finish placeholder arena/character presentation with original, production-ready assets. Do not use copied third-party game assets or branding.
@@ -86,4 +102,4 @@ These are automated build checks, not proof of a complete end-to-end playable re
 
 **Not release-ready yet.** The latest server and client CI baseline is green, and the listed foundations exist, but the remaining work above includes important persistence, playable-game, security, operational and real-device validation tasks.
 
-Persistent AURIX rank, server-side evolution and an in-game evolution control are implemented in the repository. Automated database integration tests remain outstanding; the game-client CI run for the new interface is being checked. Next recommended milestone: durable Match Care scheduling with multi-instance-safe dispatch, then complete the playable match loop and real-device testing.
+Persistent AURIX rank, server-side evolution, an in-game evolution control, and a local settings screen for camera sensitivity/inverted look/desktop fullscreen are implemented in the repository. Automated database integration tests remain outstanding; the game-client CI run for the new interface is being checked. Next recommended milestone: durable Match Care scheduling with multi-instance-safe dispatch, then complete the playable match loop and real-device testing.
