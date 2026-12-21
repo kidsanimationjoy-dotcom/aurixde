@@ -88,6 +88,7 @@ export async function orchestrateRoomCreation(
   }
 
   const providers: string[] = [];
+  let repaired = false;
   const planResult = await gateway.chat(playerId, [{
     role: "user",
     content: [
@@ -129,6 +130,7 @@ export async function orchestrateRoomCreation(
     providers.push(repair.provider);
     parsed = parseAiCreationDraft(repair.content, kind);
     if (!parsed.ok) return { ok: false, error: "AURIX could not repair the draft after one retry: " + parsed.error };
+    repaired = true;
   }
 
   const reviewResult = await gateway.chat(playerId, [{
@@ -169,5 +171,5 @@ export async function orchestrateRoomCreation(
     return { ok: true, plan, draft: parsed.draft, providers: [...new Set(providers)], repaired: true };
   }
 
-  return { ok: true, plan, draft: parsed.draft, providers: [...new Set(providers)], repaired: false };
+  return { ok: true, plan, draft: parsed.draft, providers: [...new Set(providers)], repaired };
 }
