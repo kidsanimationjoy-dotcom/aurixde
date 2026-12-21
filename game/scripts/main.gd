@@ -86,6 +86,8 @@ var local_health := 100
 var remote_players: Dictionary = {}
 var remote_player_health: Dictionary = {}
 var spectator_status: Label
+var spectator_cycle_button: Button
+var spectator_target_id := ""
 var prompt_editor: TextEdit
 var code_editor: CodeEdit
 var tournament_request: HTTPRequest
@@ -513,6 +515,16 @@ func _build_hud() -> void:
 	spectator_status.add_theme_color_override("font_color", BRAND_CYAN)
 	spectator_status.visible = false
 	root.add_child(spectator_status)
+	spectator_cycle_button = Button.new()
+	spectator_cycle_button.text = "NEXT PLAYER"
+	spectator_cycle_button.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	spectator_cycle_button.offset_left = -85
+	spectator_cycle_button.offset_right = 85
+	spectator_cycle_button.offset_top = 138
+	spectator_cycle_button.offset_bottom = 178
+	spectator_cycle_button.visible = false
+	spectator_cycle_button.pressed.connect(_cycle_spectator_target)
+	root.add_child(spectator_cycle_button)
 	match_results_panel = PanelContainer.new()
 	match_results_panel.set_anchors_preset(Control.PRESET_CENTER)
 	match_results_panel.offset_left = -280
@@ -2255,21 +2267,27 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 
 func _update_spectator_mode() -> void:
 	if not match_live or local_health > 0:
+		spectator_target_id = ""
 		if spectator_status:
 			spectator_status.visible = false
+		if spectator_cycle_button:
+			spectator_cycle_button.visible = false
 		if player:
 			player.call("set_spectator_target", null)
 		return
-	var target_id := ""
+	var alive_ids: Array[String] = []
 	for candidate_id in remote_player_health.keys():
-		if int(remote_player_health[candidate_id]) > 0 and remote_players.has(candidate_id):
-			target_id = str(candidate_id)
-			break
-	if not target_id.is_empty():
+		var id := str(candidate_id)
+		if int(remote_player_health[candidate_id]) > 0 and remote_players.has(id):
+			alive_ids.append(id)
+	alive_ids.sort()
+	if not alive_ids.has(spectator_target_id):
+		spectator_target_id = alive_ids[0] if not alive_ids.is_empty() else ""
+	if not spectator_target_id.is_empty():
 		if player:
-			player.call("set_spectator_target", remote_players[target_id])
+			player.call("set_spectator_target", remote_players[spectator_target_id])
 		if spectator_status:
-			spectator_status.text = "SPECTATING • " + target_id.left(12).to_upper()
+			spectator_status.text = "SPECTATING • " + spectator_target_id.left(12).to_upper()
 	else:
 		if player:
 			player.call("set_spectator_target", null)
@@ -2277,6 +2295,24 @@ func _update_spectator_mode() -> void:
 			spectator_status.text = "ELIMINATED • WAITING FOR MATCH RESULTS"
 	if spectator_status:
 		spectator_status.visible = true
+	if spectator_cycle_button:
+		spectator_cycle_button.visible = alive_ids.size() > 1
+		spectator_cycle_button.disabled = alive_ids.size() < 2
+
+func _cycle_spectator_target() -> void:
+	var alive_ids: Array[String] = []
+	for candidate_id in remote_player_health.keys():
+		var id := str(candidate_id)
+		if int(remote_player_health[candidate_id]) > 0 and remote_players.has(id):
+			alive_ids.append(id)
+	alive_ids.sort()
+	if alive_ids.size() < 2:
+		_update_spectator_mode()
+		return
+	var current_index := alive_ids.find(spectator_target_id)
+	spectator_target_id = alive_ids[(current_index + 1) % alive_ids.size()]
+	_update_spectator_mode()
+
 func _hide_match_results() -> void:
 	if match_results_panel:
 		match_results_panel.visible = false
