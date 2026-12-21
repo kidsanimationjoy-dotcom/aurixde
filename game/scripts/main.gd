@@ -97,6 +97,7 @@ var leaderboard_list: ItemList
 var tournament_details: Label
 var tournament_panel: PanelContainer
 var network_panel: PanelContainer
+var chat_panel: PanelContainer
 var tournament_team_id_field: LineEdit
 var tournament_ids: Array[String] = []
 var selected_tournament_id := ""
@@ -572,7 +573,7 @@ func _build_hud() -> void:
 	chat_button.position = Vector2(24, 128)
 	chat_button.size = Vector2(112, 42)
 	root.add_child(chat_button)
-	var chat_panel := PanelContainer.new()
+	chat_panel = PanelContainer.new()
 	chat_panel.position = Vector2(24, 180)
 	chat_panel.size = Vector2(360, 390)
 	root.add_child(chat_panel)
@@ -583,8 +584,12 @@ func _build_hud() -> void:
 	chat_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chat_scroll.add_child(chat_column)
 	var chat_title := Label.new()
-	chat_title.text = "ONE HACKATHON AI CHAT"
+	chat_title.text = "AURIX — YOUR IN-GAME AI"
 	chat_column.add_child(chat_title)
+	var close_aurix_home_button := Button.new()
+	close_aurix_home_button.text = "BACK TO HOME / CLOSE"
+	close_aurix_home_button.pressed.connect(_close_aurix_home_panel)
+	chat_column.add_child(close_aurix_home_button)
 	ai_status_label = Label.new()
 	ai_status_label.text = "LOCAL AI: connect to check llama.cpp."
 	ai_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1328,6 +1333,14 @@ func _open_home_section(section: String) -> void:
 			settings_controls.visible = true
 	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
+	if section == "aurix":
+		startup_page = "aurix"
+		startup_overlay_mode = true
+		startup_layer.visible = false
+		gameplay_root.visible = true
+		if chat_panel:
+			chat_panel.visible = true
+		return
 	if section == "play":
 		startup_page = "play"
 		startup_overlay_mode = true
@@ -1351,6 +1364,16 @@ func _open_home_section(section: String) -> void:
 	primary.text = "ENTER TRAINING ARENA"
 	secondary.visible = true
 	secondary.text = "BACK TO HOME"
+
+	func _close_aurix_home_panel() -> void:
+	if chat_panel:
+		chat_panel.visible = false
+	if startup_layer and not startup_layer.visible and startup_page == "aurix" and startup_overlay_mode:
+		startup_overlay_mode = false
+		gameplay_root.visible = false
+		startup_layer.visible = true
+		startup_panel.visible = true
+		_show_startup_page("home")
 
 func _close_network_panel() -> void:
 	if network_panel:
