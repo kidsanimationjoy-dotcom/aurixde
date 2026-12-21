@@ -1179,80 +1179,47 @@ io.on("connection", async socket => {
   socket.on("ai:task:start", (payload: { kind?: string }) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     const player = room && playerFor(room, playerId);
-    if (!room || room.status !== "active" || !player) return sendError(socket, "AI tasks are available during an active match only.");
-    if (player.health <= 0) return sendError(socket, "A defeated player cannot start an AI task.");
-    if (activeAiTasks.has(playerId)) return sendError(socket, "Your AI is already working on a task.");
+    if (!room || !player) return sendError(socket, "Join a game room first.");
     const kind = payload?.kind;
     if (kind !== "evolving" && kind !== "repairing") return sendError(socket, "Choose Evolving or Repairing.");
-    const now = Date.now();
-    const lastStarted = kind === "evolving" ? (lastEvolveAt.get(playerId) ?? 0) : (lastAiRepairAt.get(playerId) ?? 0);
-    const cooldown = kind === "evolving" ? EVOLVE_COOLDOWN_MS : AI_REPAIR_COOLDOWN_MS;
-    if (now - lastStarted < cooldown) return sendError(socket, "That AI task is cooling down.");
-    if (kind === "repairing" && player.health >= 100) return sendError(socket, "Your character does not need repairing.");
-    if (kind === "evolving") lastEvolveAt.set(playerId, now);
-    else lastAiRepairAt.set(playerId, now);
-
-    const durationMs = kind === "evolving" ? 8000 : 6000;
-    const task = {
-      kind,
-      startedAt: now,
-      durationMs,
-      timer: setInterval(() => {}, 1000)
-    } as {
-      kind: "evolving" | "repairing";
-      startedAt: number;
-      durationMs: number;
-      timer: ReturnType<typeof setInterval>;
-    };
-    clearInterval(task.timer);
-    task.timer = setInterval(() => {
-      if (!activeAiTasks.has(playerId) || room.status !== "active") {
-        clearInterval(task.timer);
-        activeAiTasks.delete(playerId);
-        return;
-      }
-      const progress = Math.min(100, Math.floor(((Date.now() - task.startedAt) / task.durationMs) * 100));
-      io.to(roomChannel(room)).emit("ai:task:progress", {
-        playerId: playerId,
-        kind,
-        progress,
-        gameplayPaused: false
-      });
-      if (progress < 100) return;
-      clearInterval(task.timer);
-      activeAiTasks.delete(playerId);
-      if (kind === "repairing") {
-        const restored = Math.min(REPAIR_AMOUNT, 100 - player.health);
-        player.health = Math.min(100, player.health + restored);
-        io.to(roomChannel(room)).emit("ai:task:completed", {
-          playerId: playerId,
-          kind,
-          restoredHealth: restored,
-          health: player.health,
-          gameplayPaused: false
-        });
-        emitRoom(room);
-      } else {
-        const level = (evolutionLevels.get(playerId) ?? 0) + 1;
-        evolutionLevels.set(playerId, level);
-        io.to(roomChannel(room)).emit("ai:task:completed", {
-          playerId: playerId,
-          kind,
-          evolutionLevel: level,
-          effect: "approved-cosmetic-or-preview-only",
-          gameplayPaused: false
-        });
-      }
-    }, 500);
-    activeAiTasks.set(playerId, task);
-    io.to(roomChannel(room)).emit("ai:task:started", {
-      playerId: playerId,
-      kind,
-      durationMs,
-      gameplayPaused: false
-    });
+    const result = startAurixTask(room, player, kind);
+    if (!result.ok) sendError(socket, result.error ?? "AURIX could not start that task.");
   });
 
+  socket.on("aurix:care:configure", (payload: { enabled?: boolean }, ack?: (value: unknown) => void) => {
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status !== "active") return ack?.({ ok: false, error: "Match Care can be configured during an active match." });
+    const enabled = payload?.enabled === true;
+    autoCareEnabled.set(playerId, enabled);
+    ack?.({ ok: true, enabled, message: enabled ? "AURIX will react to future damage events, subject to recovery cooldowns." : "Automatic damage care is off." });
+  });
+
+  socket.on("aurix:schedule", (payload: { delaySeconds?: number; message?: string }, ack?: (value: unknown) => void) => {
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status !== "active") return ack?.({ ok: false, error: "Schedule AURIX messages during an active match." });
+    const delaySeconds = Number(payload?.delaySeconds);
+    const message = typeof payload?.message === "string" ? payload.message.trim() : "";
+    if (!Number.isInteger(delaySeconds) || delaySeconds < 3 || delaySeconds > 600) {
+      return ack?.({ ok: false, error: "Choose a time between 3 and 600 seconds from now." });
+    }
+    if (!message || message.length > 250) return ack?.({ ok: false, error: "Scheduled messages must contain 1–250 characters." });
+    const current = scheduledAurixMessages.get(playerId) ?? new Set<ReturnType<typeof setTimeout>>();
+    if (current.size >= 5) return ack?.({ ok: false, error: "You can have up to 5 scheduled AURIX messages in one match." });
+    const scheduleId = randomUUID();
+    const roomCodeAtSchedule = room.code;
+    const timer = setTimeout(() => {
+      current.delete(timer);
+      if (current.size === 0) scheduledAurixMessages.delete(playerId);
+      const activeRoom = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+      if (!activeRoom || activeRoom.code !== roomCodeAtSchedule || activeRoom.status !== "active") return;
+      io.to(playerInstanceChannel(playerId)).emit("aurix:scheduled:sent", { scheduleId, message, scheduledAfterSeconds: delaySeconds });
+      void aiGateway.chat(playerId, [{ role: "user", content: "This is a scheduled in-match instruction from the player. Respond briefly and do not change match rules: " + message }], Date.now(), "general", true)
+        .then(result => io.to(playerInstanceChannel(playerId)).emit("aurix:scheduled:result", { scheduleId, ok: result.ok, content: result.ok ? result.content : result.error }));
+    }, delaySeconds * 1000);
+    current.add(timer);
+    scheduledAurixMessages.set(playerId, current);
+    ack?.({ ok: true, scheduleId, delaySeconds, message });
+  });
   socket.on("combat:repair", () => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     const player = room && playerFor(room, playerId);
