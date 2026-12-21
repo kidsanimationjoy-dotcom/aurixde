@@ -84,6 +84,8 @@ var match_live := false
 var movement_sync_timer := 0.0
 var local_health := 100
 var remote_players: Dictionary = {}
+var remote_player_health: Dictionary = {}
+var spectator_status: Label
 var prompt_editor: TextEdit
 var code_editor: CodeEdit
 var tournament_request: HTTPRequest
@@ -499,6 +501,18 @@ func _build_hud() -> void:
 	safe_zone_alert.add_theme_color_override("font_color", Color("#FFB86B"))
 	safe_zone_alert.visible = false
 	root.add_child(safe_zone_alert)
+	spectator_status = Label.new()
+	spectator_status.text = "SPECTATING"
+	spectator_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	spectator_status.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	spectator_status.offset_left = -220
+	spectator_status.offset_right = 220
+	spectator_status.offset_top = 104
+	spectator_status.offset_bottom = 134
+	spectator_status.add_theme_font_size_override("font_size", 18)
+	spectator_status.add_theme_color_override("font_color", BRAND_CYAN)
+	spectator_status.visible = false
+	root.add_child(spectator_status)
 	match_results_panel = PanelContainer.new()
 	match_results_panel.set_anchors_preset(Control.PRESET_CENTER)
 	match_results_panel.offset_left = -280
@@ -2103,10 +2117,13 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 		for player_state in players:
 			if player_state is Dictionary:
 				var id := str(player_state.get("id", ""))
+				var health := int(player_state.get("health", 100))
 				if id == local_player_id:
-					local_health = int(player_state.get("health", local_health))
+					local_health = health
 				else:
+					remote_player_health[id] = health
 					_upsert_remote_player(id, float(player_state.get("positionX", 0.0)), float(player_state.get("positionZ", 0.0)))
+		_update_spectator_mode()
 		if network_status:
 			network_status.text = "ROOM %s • %s • %d PLAYERS" % [str(payload.get("code", "")), room_status.to_upper(), players.size()]
 	elif event_name == "match:resume" and payload is Dictionary:
@@ -2168,6 +2185,11 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "match:started":
 		match_live = true
 		local_training_mode = false
+		local_health = 100
+		if player:
+			player.call("set_spectator_target", null)
+		if spectator_status:
+			spectator_status.visible = false
 		if match_results_panel:
 			match_results_panel.visible = false
 		if network_status:
@@ -2177,6 +2199,10 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 	elif event_name == "match:finished" and payload is Dictionary:
 		match_live = false
 		local_training_mode = true
+		if player:
+			player.call("set_spectator_target", null)
+		if spectator_status:
+			spectator_status.visible = false
 		var standings: Array = payload.get("standings", [])
 		var result_lines: Array[String] = []
 		var my_place := 0
@@ -2227,6 +2253,30 @@ func _on_server_event(event_name: String, payload: Variant) -> void:
 		if network_status:
 			network_status.text = str(payload.get("message", "Game server error.")) if payload is Dictionary else "Game server error."
 
+func _update_spectator_mode() -> void:
+	if not match_live or local_health > 0:
+		if spectator_status:
+			spectator_status.visible = false
+		if player:
+			player.call("set_spectator_target", null)
+		return
+	var target_id := ""
+	for candidate_id in remote_player_health.keys():
+		if int(remote_player_health[candidate_id]) > 0 and remote_players.has(candidate_id):
+			target_id = str(candidate_id)
+			break
+	if not target_id.is_empty():
+		if player:
+			player.call("set_spectator_target", remote_players[target_id])
+		if spectator_status:
+			spectator_status.text = "SPECTATING • " + target_id.left(12).to_upper()
+	else:
+		if player:
+			player.call("set_spectator_target", null)
+		if spectator_status:
+			spectator_status.text = "ELIMINATED • WAITING FOR MATCH RESULTS"
+	if spectator_status:
+		spectator_status.visible = true
 func _hide_match_results() -> void:
 	if match_results_panel:
 		match_results_panel.visible = false
