@@ -123,7 +123,7 @@ export class AiGateway {
     this.requestTimes.delete(playerId);
   }
 
-  async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiRequestedSpecialist = "auto") {
+  async chat(playerId: string, input: unknown, now = Date.now(), requestedSpecialist: AiRequestedSpecialist = "auto", fastCreation = false) {
     if (!this.enabled || this.providers.length === 0) {
       return { ok: false as const, error: "The local HACKATHON model is unavailable. Start the configured llama.cpp server and confirm the selected model is loaded." };
     }
@@ -173,7 +173,7 @@ export class AiGateway {
           },
           body: JSON.stringify({
             model: provider.model,
-            max_tokens: 1200,
+            max_tokens: fastCreation ? 900 : 1200,
             system,
             messages: messages.map(({ role, content }) => ({ role, content }))
           })
@@ -189,9 +189,11 @@ export class AiGateway {
           body: JSON.stringify({
             model: provider.model,
             messages: [{ role: "system", content: system }, ...messages],
-            temperature: 0.5,
-            max_tokens: 1200
-          })
+            temperature: fastCreation ? 0.15 : 0.5,
+            max_tokens: fastCreation ? 900 : 1200,
+            ...(fastCreation && provider.kind === "llama.cpp" ? { response_format: { type: "json_object" } } : {})
+          }),
+          signal: AbortSignal.timeout(fastCreation ? 20_000 : 60_000)
         });
       }
       if (!response.ok) return { ok: false as const, error: "The AI provider returned an error. Please try again later." };
