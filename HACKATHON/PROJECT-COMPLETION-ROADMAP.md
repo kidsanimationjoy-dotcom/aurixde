@@ -37,6 +37,17 @@ These are automated build checks, not proof of a complete end-to-end playable re
 - [ ] Configure deployment secrets and enable AI only after account owners approve provider billing and data handling.
 
 
+### AURIX INFINITE intelligence transfer (2026-12-21)
+- [x] Add a bounded planning agent that returns objective, steps, acceptance criteria and risk checks.
+- [x] Connect the plan to the specialist room-draft generator.
+- [x] Add an independent quality-review agent for originality, age-appropriateness, supported schema, room scope and mobile complexity.
+- [x] Add one bounded repair pass for malformed generation or review feedback.
+- [x] Return plan, provider attribution and repair status with the room draft; player/host approval remains required.
+- [ ] Persist authenticated room memory, task runs, draft versions and review history in the production database.
+- [ ] Add deterministic Godot preview rendering and a validate-preview-refine loop.
+- [ ] Add Git-backed game-content revision snapshots and rollback for approved room templates; never execute untrusted code in the live game.
+- [ ] Connect authorised GitHub repository/CI diagnostics as a developer-only capability, not unrestricted in-match source access.
+
 ### P0 — Screen-by-screen UI audit (2026-12-21)
 - [x] Splash and welcome flow exist in the Godot client.
 - [x] Username/password login and registration form are connected to the account API; social sign-in providers are not connected.
