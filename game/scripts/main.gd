@@ -1358,8 +1358,8 @@ func _open_home_section(section: String) -> void:
 			startup_section_status.text = "Collection UI is the next screen to complete."
 		"store":
 			startup_heading.text = "HACKATHON STORE"
-			startup_description.text = "Browse identity cards and tournament entry cards using Hackacoins."
-			startup_section_status.text = "Store UI still needs connection to the existing server endpoints."
+			startup_description.text = "Browse available player identity and tournament entry cards, make secure Hackacoin purchases and review your stored cards."
+			startup_section_status.text = "ACCOUNT-BASED CATALOG, PURCHASES AND INVENTORY."
 		"tournaments":
 			startup_heading.text = "TOURNAMENT CENTRAL"
 			startup_description.text = "Find persistent creator challenges, join solo or team events, submit your AURIX draft and review global rankings."
