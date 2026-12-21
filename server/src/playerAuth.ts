@@ -790,6 +790,95 @@ export class PlayerAuthService {
     return (result.rowCount ?? 0) > 0;
   }
 
+  async saveAurixDraftVersion(
+    playerId: string,
+    roomCode: string,
+    roomCreatedAt: number,
+    rank: string,
+    kind: string,
+    draft: unknown,
+    plan: unknown,
+    providers: unknown,
+    repaired: boolean,
+    revisionOf?: string
+  ) {
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(playerId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) ||
+        !Number.isSafeInteger(roomCreatedAt) || roomCreatedAt <= 0 ||
+        !["Spark", "Builder", "Developer", "Architect", "Innovator", "Heroic", "Elite Heroic", "Legendary", "Supreme Legendary"].includes(rank) ||
+        typeof kind !== "string" || kind.length > 32 || !draft || typeof draft !== "object" || Array.isArray(draft)) {
+      return { ok: false as const, error: "INVALID_DRAFT_VERSION" };
+    }
+    if (revisionOf !== undefined && !uuidPattern.test(revisionOf)) return { ok: false as const, error: "INVALID_REVISION_TARGET" };
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [
+        playerId, roomCode + ":" + String(roomCreatedAt) + ":drafts"
+      ]);
+      let draftKey = randomBytes(16).toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-4$3-a$4-$5");
+      if (revisionOf) {
+        const parent = await client.query<{ draft_key: string }>(
+          "SELECT draft_key FROM aurix_room_drafts WHERE id = $1 AND player_id = $2 AND room_code = $3 AND room_created_at = $4",
+          [revisionOf, playerId, roomCode, roomCreatedAt]
+        );
+        if (!parent.rows[0]) {
+          await client.query("ROLLBACK");
+          return { ok: false as const, error: "REVISION_TARGET_NOT_FOUND" };
+        }
+        draftKey = parent.rows[0].draft_key;
+      }
+      const latest = await client.query<{ version: number }>(
+        "SELECT COALESCE(MAX(version), 0)::int AS version FROM aurix_room_drafts WHERE draft_key = $1",
+        [draftKey]
+      );
+      const version = Number(latest.rows[0]?.version ?? 0) + 1;
+      if (version > 100) {
+        await client.query("ROLLBACK");
+        return { ok: false as const, error: "DRAFT_VERSION_LIMIT_REACHED" };
+      }
+      const id = randomBytes(16).toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-4$3-a$4-$5");
+      const inserted = await client.query(
+        "INSERT INTO aurix_room_drafts (id, draft_key, version, player_id, room_code, room_created_at, aurix_rank, kind, draft, task_plan, providers, repaired) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12) RETURNING id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\"",
+        [id, draftKey, version, playerId, roomCode, roomCreatedAt, rank, kind, JSON.stringify(draft), plan ? JSON.stringify(plan) : null, JSON.stringify(Array.isArray(providers) ? providers : []), repaired]
+      );
+      await client.query("COMMIT");
+      const row = inserted.rows[0];
+      return { ok: true as const, version: { ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) } };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async listAurixDraftVersions(playerId: string, roomCode: string, roomCreatedAt: number) {
+    if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) ||
+        !Number.isSafeInteger(roomCreatedAt) || roomCreatedAt <= 0) return [];
+    const result = await this.pool.query(
+      "SELECT id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_drafts WHERE player_id = $1 AND room_code = $2 AND room_created_at = $3 ORDER BY created_at DESC, version DESC LIMIT 50",
+      [playerId, roomCode, roomCreatedAt]
+    );
+    return result.rows.map(row => ({ ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) }));
+  }
+
+  async setAurixDraftVersionStatus(
+    playerId: string,
+    roomCode: string,
+    roomCreatedAt: number,
+    draftId: string,
+    status: "approved" | "rejected",
+    allowHost = false
+  ): Promise<boolean> {
+    if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) ||
+        !Number.isSafeInteger(roomCreatedAt) || roomCreatedAt <= 0 ||
+        !/^[0-9a-f-]{36}$/i.test(draftId)) return false;
+    const result = await this.pool.query(
+      "UPDATE aurix_room_drafts SET status = $5 WHERE id = $1 AND room_code = $2 AND room_created_at = $3 AND status = 'pending' AND (player_id = $4 OR $6 = TRUE)",
+      [draftId, roomCode, roomCreatedAt, playerId, status, allowHost]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async close(): Promise<void> {
     await this.pool.end();
   }
