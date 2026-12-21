@@ -244,3 +244,42 @@ test("AURIX automatically routes one chat to the matching internal specialist", 
     assert.equal(result.ok && result.specialist, item.expected);
   }
 });
+
+
+test("AURIX falls back to the next authorised provider when the preferred provider is unavailable", async () => {
+  const attempted: string[] = [];
+  const gateway = new AiGateway({
+    enabled: true,
+    providers: [
+      {
+        id: "claude",
+        kind: "anthropic",
+        baseUrl: "https://api.anthropic.com",
+        apiKey: "test-claude-key",
+        model: "claude-test",
+        enabled: true,
+        specialists: ["general", "code", "visual", "world"]
+      },
+      {
+        id: "openai-astra",
+        kind: "openai-compatible",
+        baseUrl: "https://api.openai.com/v1",
+        apiKey: "test-openai-key",
+        model: "gpt-test-astra",
+        enabled: true,
+        specialists: ["general", "code", "visual", "world"]
+      }
+    ]
+  }, async (url) => {
+    attempted.push(String(url));
+    if (String(url).includes("anthropic.com")) return new Response("unavailable", { status: 503 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "AURIX completed the task using its backup provider." } }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  });
+  const result = await gateway.chat("fallback-player", [{ role: "user", content: "Plan a peaceful game lobby." }], 1000, "general");
+  assert.equal(result.ok, true);
+  assert.equal(result.ok && result.provider, "openai-astra");
+  assert.equal(attempted.length, 2);
+});
