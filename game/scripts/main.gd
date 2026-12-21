@@ -105,6 +105,7 @@ var aurix_schedule_list: ItemList
 var aurix_schedule_ids: Array[String] = []
 var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
+var aurix_memory_note_status := ""
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -457,8 +458,12 @@ func _build_hud() -> void:
 	chat_panel.position = Vector2(24, 180)
 	chat_panel.size = Vector2(360, 390)
 	root.add_child(chat_panel)
+	var chat_scroll := ScrollContainer.new()
+	chat_scroll.custom_minimum_size = Vector2(340, 360)
+	chat_panel.add_child(chat_scroll)
 	var chat_column := VBoxContainer.new()
-	chat_panel.add_child(chat_column)
+	chat_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_scroll.add_child(chat_column)
 	var chat_title := Label.new()
 	chat_title.text = "ONE HACKATHON AI CHAT"
 	chat_column.add_child(chat_title)
@@ -518,6 +523,14 @@ func _build_hud() -> void:
 	approve_draft_button.text = "APPROVE & SAVE TO ROOM"
 	approve_draft_button.pressed.connect(_approve_ai_draft)
 	chat_column.add_child(approve_draft_button)
+	var save_memory_button := Button.new()
+	save_memory_button.text = "SAVE PROMPT AS ROOM MEMORY"
+	save_memory_button.pressed.connect(_save_aurix_memory)
+	chat_column.add_child(save_memory_button)
+	var load_memory_button := Button.new()
+	load_memory_button.text = "LOAD AURIX ROOM MEMORY"
+	load_memory_button.pressed.connect(_load_aurix_memory)
+	chat_column.add_child(load_memory_button)
 	var send := Button.new()
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
@@ -1815,6 +1828,25 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not approve this draft."))
 			return
+		if request_kind == "aurix-memory-save":
+			if response.get("ok", false):
+				var entry: Dictionary = response.get("entry", {})
+				ai_creation_status.text = "ROOM MEMORY SAVED • %s" % str(entry.get("category", "decision")).to_upper()
+				prompt_editor.clear()
+			else:
+				ai_creation_status.text = str(response.get("error", "Could not save room memory."))
+			return
+		if request_kind == "aurix-memory-load":
+			if response.get("ok", false):
+				var entries: Array = response.get("entries", [])
+				var memory_lines: Array[String] = []
+				for entry in entries:
+					if entry is Dictionary:
+						memory_lines.append("[%s] %s" % [str(entry.get("category", "note")).to_upper(), str(entry.get("content", ""))])
+				chat_output.text = "AURIX ROOM MEMORY (%d/30)\\n%s" % [entries.size(), "\\n".join(memory_lines) if not memory_lines.is_empty() else "No saved notes in this room yet."]
+			else:
+				ai_creation_status.text = str(response.get("error", "Could not load room memory."))
+			return
 		if request_kind == "aurix-care":
 			aurix_auto_care_enabled = bool(response.get("enabled", false))
 			aurix_care_status.text = str(response.get("message", response.get("error", "Could not update Match Care.")))
@@ -2137,6 +2169,32 @@ func _create_ai_draft() -> void:
 		return
 	pending_request_kind[request_id] = "ai-create"
 	ai_creation_status.text = "AURIX IS CREATING A ROOM-ONLY DRAFT. Your match continues."
+
+func _save_aurix_memory() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Connect to the HACKATHON server first."
+		return
+	var note := prompt_editor.text.strip_edges()
+	if note.is_empty():
+		ai_creation_status.text = "Type a short note in the AURIX chat first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "aurix:memory:add", {"category": "decision", "content": note})
+	if request_id < 0:
+		ai_creation_status.text = "Could not save the note. Check your connection."
+		return
+	pending_request_kind[request_id] = "aurix-memory-save"
+	ai_creation_status.text = "SAVING PRIVATE ROOM MEMORY…"
+
+func _load_aurix_memory() -> void:
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Connect to the HACKATHON server first."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "aurix:memory:list", {})
+	if request_id < 0:
+		ai_creation_status.text = "Could not load room memory. Check your connection."
+		return
+	pending_request_kind[request_id] = "aurix-memory-load"
+	ai_creation_status.text = "LOADING PRIVATE ROOM MEMORY…"
 
 func _approve_ai_draft() -> void:
 	if last_ai_draft_id.is_empty():
