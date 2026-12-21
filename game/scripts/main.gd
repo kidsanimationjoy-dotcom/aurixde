@@ -27,6 +27,11 @@ var startup_hacoins := 0
 var profile_return_to_home := false
 var profile_change_request: HTTPRequest
 var name_card_purchase_request: HTTPRequest
+var aurix_evolution_request: HTTPRequest
+var aurix_rank_level := 1
+var aurix_rank_label: Label
+var aurix_evolution_status: Label
+var aurix_evolution_button: Button
 var match_time := 600.0
 var safe_radius := 115.0
 var zone_mesh: MeshInstance3D
@@ -507,6 +512,23 @@ func _build_hud() -> void:
 	send.text = "SEND PROMPT"
 	send.pressed.connect(_send_ai_prompt)
 	chat_column.add_child(send)
+	var evolution_title := Label.new()
+	evolution_title.text = "AURIX EVOLUTION"
+	chat_column.add_child(evolution_title)
+	aurix_rank_label = Label.new()
+	aurix_rank_label.text = "RANK: SPARK — LEVEL 1"
+	chat_column.add_child(aurix_rank_label)
+	aurix_evolution_status = Label.new()
+	aurix_evolution_status.text = "Evolution permanently unlocks higher creation permissions."
+	aurix_evolution_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_column.add_child(aurix_evolution_status)
+	aurix_evolution_button = Button.new()
+	aurix_evolution_button.text = "EVOLVE AURIX"
+	aurix_evolution_button.pressed.connect(_evolve_aurix_account)
+	chat_column.add_child(aurix_evolution_button)
+	aurix_evolution_request = HTTPRequest.new()
+	add_child(aurix_evolution_request)
+	aurix_evolution_request.request_completed.connect(_on_aurix_evolution_completed)
 	var care_title := Label.new()
 	care_title.text = "AURIX MATCH CARE"
 	chat_column.add_child(care_title)
@@ -1399,6 +1421,8 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 		startup_profile_name = str(account_player.get("displayName", username_field.text.strip_edges()))
 		startup_name_cards = int(account_player.get("nameCardsRemaining", 1))
 		startup_hacoins = int(account_player.get("hCoins", 0))
+		aurix_rank_level = clampi(int(account_player.get("aurixLevel", 1)), 1, 9)
+		_update_aurix_evolution_display()
 		startup_username.text = startup_profile_name
 	if access_token.is_empty():
 		network_status.text = "Server did not return a session token."
@@ -1406,6 +1430,78 @@ func _on_account_auth_completed(result: int, response_code: int, _headers: Packe
 	_show_startup_page("profile")
 
 
+
+
+func _aurix_rank_name(level: int) -> String:
+	var ranks := ["Spark", "Builder", "Developer", "Architect", "Innovator", "Heroic", "Elite Heroic", "Legendary", "Supreme Legendary"]
+	return ranks[clampi(level, 1, 9) - 1]
+
+func _aurix_next_cost(level: int) -> int:
+	var costs := [0, 1000, 2500, 6000, 15000, 35000, 80000, 180000, 400000]
+	return costs[clampi(level + 1, 1, 9)]
+
+func _update_aurix_evolution_display() -> void:
+	if not aurix_rank_label:
+		return
+	var rank := _aurix_rank_name(aurix_rank_level)
+	aurix_rank_label.text = "RANK: %s — LEVEL %d" % [rank.to_upper(), aurix_rank_level]
+	if aurix_rank_level >= 9:
+		aurix_evolution_button.text = "MAXIMUM RANK REACHED"
+		aurix_evolution_button.disabled = true
+	else:
+		var cost := _aurix_next_cost(aurix_rank_level)
+		aurix_evolution_button.text = "EVOLVE TO %s — %s HACACOINS" % [_aurix_rank_name(aurix_rank_level + 1).to_upper(), str(cost)]
+		aurix_evolution_button.disabled = access_token.is_empty()
+
+func _new_evolution_request_id() -> String:
+	var bytes := Crypto.new().generate_random_bytes(16)
+	if bytes.size() != 16:
+		return ""
+	bytes[6] = (bytes[6] & 0x0f) | 0x40
+	bytes[8] = (bytes[8] & 0x3f) | 0x80
+	var hex := bytes.hex_encode()
+	return "%s-%s-%s-%s-%s" % [hex.substr(0, 8), hex.substr(8, 4), hex.substr(12, 4), hex.substr(16, 4), hex.substr(20, 12)]
+
+func _evolve_aurix_account() -> void:
+	if access_token.is_empty():
+		aurix_evolution_status.text = "Sign in first to evolve your account's AURIX."
+		return
+	if aurix_rank_level >= 9:
+		return
+	var request_id := _new_evolution_request_id()
+	if request_id.is_empty():
+		aurix_evolution_status.text = "Could not create a secure request ID. Try again."
+		return
+	var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + access_token])
+	var error := aurix_evolution_request.request(_server_http_base() + "/aurix/evolve", headers, HTTPClient.METHOD_POST, JSON.stringify({"requestId": request_id}))
+	aurix_evolution_status.text = "PROCESSING EVOLUTION…"
+	aurix_evolution_button.disabled = true
+	if error != OK:
+		aurix_evolution_status.text = "Could not start evolution request (%s)." % error
+		_update_aurix_evolution_display()
+
+func _on_aurix_evolution_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		aurix_evolution_status.text = "Evolution request failed. Check your connection and try again."
+		_update_aurix_evolution_display()
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary:
+		aurix_evolution_status.text = "The server returned an unreadable evolution response."
+		_update_aurix_evolution_display()
+		return
+	if response_code < 200 or response_code >= 300 or not bool(parsed.get("ok", false)):
+		var error := str(parsed.get("error", "Evolution failed."))
+		if error == "INSUFFICIENT_HACACOINS":
+			aurix_evolution_status.text = "Need %d Hackacoins; balance: %d." % [int(parsed.get("required", 0)), int(parsed.get("balance", startup_hacoins))]
+		else:
+			aurix_evolution_status.text = error.replace("_", " ")
+		_update_aurix_evolution_display()
+		return
+	aurix_rank_level = clampi(int(parsed.get("level", aurix_rank_level)), 1, 9)
+	startup_hacoins = int(parsed.get("hCoins", startup_hacoins))
+	aurix_evolution_status.text = "AURIX evolved to %s. Your new rank is saved to your account." % str(parsed.get("rank", _aurix_rank_name(aurix_rank_level)))
+	_update_aurix_evolution_display()
 
 func _purchase_name_card() -> void:
 	if access_token.is_empty():
