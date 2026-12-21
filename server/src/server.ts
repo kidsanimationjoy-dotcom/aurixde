@@ -327,6 +327,7 @@ async function finishRoom(room: RoomState, reason: string): Promise<void> {
     finishedRoomCleanupTimers.delete(room.code);
     if (rooms.get(room.code) !== room || room.status !== "finished") return;
     rooms.delete(room.code);
+    roomCreationDrafts.delete(room.code);
     for (const [ticketId, roomCodeValue] of globalTicketRooms) {
       if (roomCodeValue === room.code) globalTicketRooms.delete(ticketId);
     }
@@ -1255,6 +1256,7 @@ io.on("connection", async socket => {
         if (timeout) clearTimeout(timeout);
         matchTimeouts.delete(expiredRoom.code);
         rooms.delete(expiredRoom.code);
+        roomCreationDrafts.delete(expiredRoom.code);
         return;
       }
       if (expiredRoom.hostId === playerId) expiredRoom.hostId = expiredRoom.players.keys().next().value as string;
