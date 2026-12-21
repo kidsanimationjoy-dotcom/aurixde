@@ -838,7 +838,7 @@ export class PlayerAuthService {
         await client.query("ROLLBACK");
         return { ok: false as const, error: "DRAFT_VERSION_LIMIT_REACHED" };
       }
-      const id = randomBytes(16).toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-4$3-a$4-$5");
+      const id = randomUUID();
       const inserted = await client.query(
         "INSERT INTO aurix_room_drafts (id, draft_key, version, player_id, room_code, room_created_at, aurix_rank, kind, draft, task_plan, providers, repaired) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12) RETURNING id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\"",
         [id, draftKey, version, playerId, roomCode, roomCreatedAt, rank, kind, JSON.stringify(draft), plan ? JSON.stringify(plan) : null, JSON.stringify(Array.isArray(providers) ? providers : []), repaired]
