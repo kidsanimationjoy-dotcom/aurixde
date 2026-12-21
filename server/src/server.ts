@@ -10,7 +10,7 @@ import { TournamentManager, type TournamentResult } from "./tournaments.js";
 import { AiGateway, type AiProviderConfig, type AiSpecialist } from "./aiGateway.js";
 import { describeCreationDraft } from "./aiCreation.js";
 import { orchestrateRoomCreation, type AurixTaskPlan } from "./aurixOrchestrator.js";
-import { CREATION_KINDS, type CreationKind } from "./creationContract.js";
+import { CREATION_KINDS, validateCreationDraft, type CreationKind } from "./creationContract.js";
 import { authorizeAurixCreation, getAurixRankPolicy } from "./aurixRankPolicy.js";
 import { rankForLevel, type AurixLevel } from "./aurixEvolution.js";
 import { ProgressionService } from "./progression.js";
@@ -910,6 +910,15 @@ io.on("connection", async socket => {
     const policy = getAurixRankPolicy(rank);
     const permission = authorizeAurixCreation(rank, kind, kind === "code_preview" ? 1 : 0, kind === "character_appearance" ? 1 : 0);
     if (!permission.allowed) return ack?.({ ok: false, error: permission.error, rank });
+    let previousDraft: import("./creationContract.js").CreationDraft | undefined;
+    if (payload?.revisionOf) {
+      if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "Sign in to revise a saved AURIX draft." });
+      const savedVersion = await authService.getAurixDraftVersion(playerId, String(payload.revisionOf));
+      if (!savedVersion || savedVersion.kind !== kind) return ack?.({ ok: false, error: "Saved draft version not found for this creation type." });
+      const validatedPrevious = validateCreationDraft(savedVersion.draft);
+      if (!validatedPrevious.ok) return ack?.({ ok: false, error: "The saved draft cannot be used as revision context." });
+      previousDraft = validatedPrevious.draft;
+    }
     const roomMemory = socket.data.isAuthenticated && authService
       ? await authService.listAurixRoomMemory(playerId, room.code, room.createdAt).catch(() => [])
       : [];
@@ -920,7 +929,8 @@ io.on("connection", async socket => {
       String(payload?.prompt ?? ""),
       policy.maxCharacterCosmeticTraits,
       Date.now(),
-      roomMemory
+      roomMemory,
+      previousDraft
     );
     if (!result.ok) return ack?.(result);
     const traits = kind === "character_appearance" ? result.draft.tags.length : 0;
