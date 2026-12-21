@@ -851,6 +851,42 @@ io.on("connection", async socket => {
     const result = await aiGateway.chat(playerId, payload?.messages, Date.now(), payload?.specialist ?? "auto");
     ack?.(result);
   });
+  socket.on("aurix:memory:list", async (ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "AURIX room memory requires an authenticated account." });
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status === "finished") return ack?.({ ok: false, error: "Join an active room to access its AURIX memory." });
+    try {
+      const entries = await authService.listAurixRoomMemory(playerId, room.code, room.createdAt);
+      return ack?.({ ok: true, entries, roomCode: room.code, limit: 30 });
+    } catch {
+      return ack?.({ ok: false, error: "Could not load AURIX room memory." });
+    }
+  });
+
+  socket.on("aurix:memory:add", async (payload: { category?: string; content?: string }, ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "AURIX room memory requires an authenticated account." });
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status === "finished") return ack?.({ ok: false, error: "Join an active room to add AURIX memory." });
+    try {
+      const result = await authService.addAurixRoomMemory(playerId, room.code, room.createdAt, payload?.category, payload?.content);
+      return ack?.(result);
+    } catch {
+      return ack?.({ ok: false, error: "Could not save AURIX room memory." });
+    }
+  });
+
+  socket.on("aurix:memory:delete", async (payload: { entryId?: string }, ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) return ack?.({ ok: false, error: "AURIX room memory requires an authenticated account." });
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status === "finished") return ack?.({ ok: false, error: "Join an active room to manage AURIX memory." });
+    try {
+      const deleted = await authService.deleteAurixRoomMemory(playerId, room.code, room.createdAt, String(payload?.entryId ?? ""));
+      return ack?.({ ok: true, deleted });
+    } catch {
+      return ack?.({ ok: false, error: "Could not delete AURIX room memory." });
+    }
+  });
+
   socket.on("ai:create", async (payload: { kind?: string; prompt?: string }, ack?: (value: unknown) => void) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "active") return ack?.({ ok: false, error: "Start a match first. Vibe Coding creates drafts inside your active game room only." });
@@ -861,12 +897,17 @@ io.on("connection", async socket => {
     const policy = getAurixRankPolicy(rank);
     const permission = authorizeAurixCreation(rank, kind, kind === "code_preview" ? 1 : 0, kind === "character_appearance" ? 1 : 0);
     if (!permission.allowed) return ack?.({ ok: false, error: permission.error, rank });
+    const roomMemory = socket.data.isAuthenticated && authService
+      ? await authService.listAurixRoomMemory(playerId, room.code, room.createdAt).catch(() => [])
+      : [];
     const result = await orchestrateRoomCreation(
       aiGateway,
       playerId,
       kind,
       String(payload?.prompt ?? ""),
-      policy.maxCharacterCosmeticTraits
+      policy.maxCharacterCosmeticTraits,
+      Date.now(),
+      roomMemory
     );
     if (!result.ok) return ack?.(result);
     const traits = kind === "character_appearance" ? result.draft.tags.length : 0;
