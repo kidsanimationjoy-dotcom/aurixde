@@ -257,11 +257,22 @@ function clearPlayerAiTask(playerId: string): void {
 const autoCareEnabled = new Map<string, boolean>();
 const autoCareUses = new Map<string, number>();
 const AUTO_CARE_USES_PER_MATCH = 2;
-const scheduledAurixMessages = new Map<string, Set<ReturnType<typeof setTimeout>>>();
+type ScheduledAurixMessage = { timer: ReturnType<typeof setTimeout>; message: string; dueAt: number; roomCode: string };
+const scheduledAurixMessages = new Map<string, Map<string, ScheduledAurixMessage>>();
+
+function publicScheduledAurixMessages(playerId: string): Array<{ scheduleId: string; message: string; remainingSeconds: number }> {
+  const entries = scheduledAurixMessages.get(playerId);
+  if (!entries) return [];
+  return [...entries.entries()].map(([scheduleId, item]) => ({
+    scheduleId,
+    message: item.message,
+    remainingSeconds: Math.max(0, Math.ceil((item.dueAt - Date.now()) / 1000))
+  })).sort((a, b) => a.remainingSeconds - b.remainingSeconds);
+}
 
 function clearScheduledAurixMessages(playerId: string): void {
-  const timers = scheduledAurixMessages.get(playerId);
-  if (timers) for (const timer of timers) clearTimeout(timer);
+  const entries = scheduledAurixMessages.get(playerId);
+  if (entries) for (const item of entries.values()) clearTimeout(item.timer);
   scheduledAurixMessages.delete(playerId);
 }
 
@@ -1212,6 +1223,27 @@ io.on("connection", async socket => {
     ack?.({ ok: true, enabled, message: enabled ? "AURIX will react to future damage events, subject to recovery cooldowns." : "Automatic damage care is off." });
   });
 
+  socket.on("aurix:schedule:list", (_payload: unknown, ack?: (value: unknown) => void) => {
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status !== "active") return ack?.({ ok: false, error: "Scheduled messages are available during an active match." });
+    ack?.({ ok: true, messages: publicScheduledAurixMessages(playerId) });
+  });
+
+  socket.on("aurix:schedule:cancel", (payload: { scheduleId?: string }, ack?: (value: unknown) => void) => {
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
+    if (!room || room.status !== "active") return ack?.({ ok: false, error: "Scheduled messages can only be cancelled during an active match." });
+    const scheduleId = String(payload?.scheduleId ?? "");
+    const entries = scheduledAurixMessages.get(playerId);
+    const item = entries?.get(scheduleId);
+    if (!item || item.roomCode !== room.code) return ack?.({ ok: false, error: "That scheduled message no longer exists." });
+    clearTimeout(item.timer);
+    entries!.delete(scheduleId);
+    if (entries!.size === 0) scheduledAurixMessages.delete(playerId);
+    const messages = publicScheduledAurixMessages(playerId);
+    io.to(playerInstanceChannel(playerId)).emit("aurix:schedule:updated", { messages });
+    ack?.({ ok: true, messages });
+  });
+
   socket.on("aurix:schedule", (payload: { delaySeconds?: number; message?: string }, ack?: (value: unknown) => void) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "active") return ack?.({ ok: false, error: "Schedule AURIX messages during an active match." });
@@ -1221,22 +1253,26 @@ io.on("connection", async socket => {
       return ack?.({ ok: false, error: "Choose a time between 3 and 600 seconds from now." });
     }
     if (!message || message.length > 250) return ack?.({ ok: false, error: "Scheduled messages must contain 1–250 characters." });
-    const current = scheduledAurixMessages.get(playerId) ?? new Set<ReturnType<typeof setTimeout>>();
+    const current = scheduledAurixMessages.get(playerId) ?? new Map<string, ScheduledAurixMessage>();
     if (current.size >= 5) return ack?.({ ok: false, error: "You can have up to 5 scheduled AURIX messages in one match." });
     const scheduleId = randomUUID();
     const roomCodeAtSchedule = room.code;
+    const dueAt = Date.now() + delaySeconds * 1000;
     const timer = setTimeout(() => {
-      current.delete(timer);
+      current.delete(scheduleId);
       if (current.size === 0) scheduledAurixMessages.delete(playerId);
+      io.to(playerInstanceChannel(playerId)).emit("aurix:schedule:updated", { messages: publicScheduledAurixMessages(playerId) });
       const activeRoom = [...rooms.values()].find(candidate => candidate.players.has(playerId));
       if (!activeRoom || activeRoom.code !== roomCodeAtSchedule || activeRoom.status !== "active") return;
       io.to(playerInstanceChannel(playerId)).emit("aurix:scheduled:sent", { scheduleId, message, scheduledAfterSeconds: delaySeconds });
       void aiGateway.chat(playerId, [{ role: "user", content: "This is a scheduled in-match instruction from the player. Respond briefly and do not change match rules: " + message }], Date.now(), "general", true)
         .then(result => io.to(playerInstanceChannel(playerId)).emit("aurix:scheduled:result", { scheduleId, ok: result.ok, content: result.ok ? result.content : result.error }));
     }, delaySeconds * 1000);
-    current.add(timer);
+    current.set(scheduleId, { timer, message, dueAt, roomCode: roomCodeAtSchedule });
     scheduledAurixMessages.set(playerId, current);
-    ack?.({ ok: true, scheduleId, delaySeconds, message });
+    const messages = publicScheduledAurixMessages(playerId);
+    io.to(playerInstanceChannel(playerId)).emit("aurix:schedule:updated", { messages });
+    ack?.({ ok: true, scheduleId, delaySeconds, message, messages });
   });
   socket.on("combat:repair", () => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
