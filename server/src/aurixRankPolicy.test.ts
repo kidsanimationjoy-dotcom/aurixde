@@ -12,6 +12,9 @@ test("AURIX unlocks creation categories progressively by rank", () => {
   assert.equal(authorizeAurixCreation("Architect", "graphics_profile").allowed, true);
   assert.equal(authorizeAurixCreation("Architect", "code_preview", 2000).allowed, true);
   assert.equal(authorizeAurixCreation("Architect", "code_preview", 2001).allowed, false);
+  assert.equal(authorizeAurixCreation("Builder", "workspace_change").allowed, false);
+  assert.equal(authorizeAurixCreation("Developer", "workspace_change").allowed, true);
+  assert.equal(authorizeAurixCreation("Architect", "workspace_change").allowed, true);
 });
 
 test("higher ranks expand room-building depth and code preview limits", () => {

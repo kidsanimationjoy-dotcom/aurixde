@@ -109,7 +109,7 @@ export async function orchestrateRoomCreation(
   const plan = parseAurixTaskPlan(planResult.content);
   if (!plan) return { ok: false, error: "AURIX's planning agent returned an invalid plan. Please retry with a clearer request." };
 
-  const specialist: AiRequestedSpecialist = kind === "peaceful_environment" ? "world" : kind === "code_preview" ? "code" : "visual";
+  const specialist: AiRequestedSpecialist = kind === "peaceful_environment" ? "world" : (kind === "code_preview" || kind === "workspace_change") ? "code" : "visual";
   const basePrompt = buildAiCreationPrompt({ kind, prompt: userPrompt }, maxCharacterTraits);
   const generationResult = await gateway.chat(playerId, [{
     role: "user",

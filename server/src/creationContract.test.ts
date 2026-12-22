@@ -105,3 +105,36 @@ test("graphics profiles reject unsafe or incompatible settings", () => {
     graphicsProfile: validMobileGraphicsProfile
   }).ok, false);
 });
+
+
+test("workspace change drafts require a validated isolated file set", () => {
+  const workspaceChange = {
+    title: "New status panel",
+    summary: "Adds a small reviewable UI helper.",
+    files: [{
+      path: "game/scripts/aurix_generated/status_panel.gd",
+      content: "extends Control\\nfunc build_panel() -> void:\\n\\tpass\\n"
+    }]
+  };
+  const valid = validateCreationDraft({
+    ...validDraft,
+    kind: "workspace_change",
+    workspaceChange,
+    requiresApproval: true
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) assert.deepEqual(valid.draft.workspaceChange, workspaceChange);
+
+  assert.equal(validateCreationDraft({
+    ...validDraft,
+    kind: "workspace_change",
+    workspaceChange: {
+      ...workspaceChange,
+      files: [{ ...workspaceChange.files[0], path: "game/scripts/main.gd" }]
+    }
+  }).ok, false);
+  assert.equal(validateCreationDraft({
+    ...validDraft,
+    workspaceChange
+  }).ok, false);
+});
