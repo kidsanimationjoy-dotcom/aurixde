@@ -22,7 +22,7 @@ function fixture(existingFile = false, checkConclusion = "failure", checkSummary
     } else if (url.endsWith("/git/commits/base-sha")) {
       payload = { tree: { sha: "base-tree" } };
     } else if (url.endsWith("/pulls/42")) {
-      payload = { number: 42, html_url: "https://github.com/example/game/pull/42", head: { ref: "aurix/workspace-request123", sha: "pr-sha" } };
+      payload = { number: 42, html_url: "https://github.com/example/game/pull/42", head: { ref: "aurix/workspace-request-123", sha: "pr-sha" } };
     } else if (url.endsWith("/git/commits/pr-sha")) {
       payload = { tree: { sha: "pr-tree" } };
     } else if (url.includes("/check-runs")) {
@@ -31,7 +31,7 @@ function fixture(existingFile = false, checkConclusion = "failure", checkSummary
       payload = existingFile ? { name: "status_panel.gd" } : { message: "Not Found" };
       status = existingFile ? 200 : 404;
     } else if (url.endsWith("/git/refs")) {
-      payload = { ref: "refs/heads/aurix/workspace-request123" };
+      payload = { ref: "refs/heads/aurix/workspace-request-123" };
       status = 201;
     } else if (url.endsWith("/git/blobs")) {
       payload = { sha: "blob-sha" };
