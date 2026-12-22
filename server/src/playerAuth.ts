@@ -840,7 +840,7 @@ export class PlayerAuthService {
       }
       const id = randomUUID();
       const inserted = await client.query(
-        "INSERT INTO aurix_room_drafts (id, draft_key, version, player_id, room_code, room_created_at, aurix_rank, kind, draft, task_plan, providers, repaired) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12) RETURNING id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, github_pull_request_number AS "githubPullRequestNumber", github_pull_request_draft_id AS "githubPullRequestDraftId", status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\"",
+        "INSERT INTO aurix_room_drafts (id, draft_key, version, player_id, room_code, room_created_at, aurix_rank, kind, draft, task_plan, providers, repaired) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12) RETURNING id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, github_pull_request_number AS \"githubPullRequestNumber\", github_pull_request_draft_id AS \"githubPullRequestDraftId\", status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\"",
         [id, draftKey, version, playerId, roomCode, roomCreatedAt, rank, kind, JSON.stringify(draft), plan ? JSON.stringify(plan) : null, JSON.stringify(Array.isArray(providers) ? providers : []), repaired]
       );
       if (revisionOf) {
@@ -862,7 +862,7 @@ export class PlayerAuthService {
     if (!/^[0-9a-f-]{36}$/i.test(playerId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) ||
         !Number.isSafeInteger(roomCreatedAt) || roomCreatedAt <= 0) return [];
     const result = await this.pool.query(
-      "SELECT id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, github_pull_request_number AS "githubPullRequestNumber", github_pull_request_draft_id AS "githubPullRequestDraftId", status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_drafts WHERE player_id = $1 AND room_code = $2 AND room_created_at = $3 ORDER BY created_at DESC, version DESC LIMIT 50",
+      "SELECT id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, github_pull_request_number AS \"githubPullRequestNumber\", github_pull_request_draft_id AS \"githubPullRequestDraftId\", status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_drafts WHERE player_id = $1 AND room_code = $2 AND room_created_at = $3 ORDER BY created_at DESC, version DESC LIMIT 50",
       [playerId, roomCode, roomCreatedAt]
     );
     return result.rows.map(row => ({ ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) }));
@@ -882,7 +882,7 @@ export class PlayerAuthService {
     if (!/^[0-9a-f-]{36}$/i.test(playerId)) return [];
     const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(100, limit)) : 50;
     const result = await this.pool.query(
-      "SELECT id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, github_pull_request_number AS "githubPullRequestNumber", github_pull_request_draft_id AS "githubPullRequestDraftId", status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_drafts WHERE player_id = $1 ORDER BY created_at DESC, version DESC LIMIT $2",
+      "SELECT id, draft_key AS \"draftKey\", version, player_id AS \"createdBy\", room_code AS \"roomCode\", room_created_at AS \"roomCreatedAt\", aurix_rank AS \"aurixRank\", kind, draft, task_plan AS plan, providers, repaired, github_pull_request_number AS \"githubPullRequestNumber\", github_pull_request_draft_id AS \"githubPullRequestDraftId\", status, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS \"createdAt\" FROM aurix_room_drafts WHERE player_id = $1 ORDER BY created_at DESC, version DESC LIMIT $2",
       [playerId, safeLimit]
     );
     return result.rows.map(row => ({ ...row, roomCreatedAt: Number(row.roomCreatedAt), version: Number(row.version), createdAt: Number(row.createdAt) }));
