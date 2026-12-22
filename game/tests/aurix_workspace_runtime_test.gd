@@ -40,7 +40,6 @@ func _run_workspace_runtime_tests() -> void:
 		push_error("AURIX single-chat code request routing classification failed.")
 		quit(1)
 		return
-	router.free()
 
 	print("AURIX workspace runtime tests passed.")
 	quit(0)
