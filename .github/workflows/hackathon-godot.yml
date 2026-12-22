@@ -31,6 +31,8 @@ jobs:
         run: godot --headless --path game --editor --quit
       - name: Launch project headlessly
         run: godot --headless --path game --quit-after 5
+      - name: Test AURIX generated workspace previews
+        run: godot --headless --path game --script res://tests/aurix_workspace_runtime_test.gd
 
   windows-export:
     runs-on: ubuntu-latest
