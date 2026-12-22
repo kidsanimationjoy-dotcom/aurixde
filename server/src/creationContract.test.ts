@@ -113,7 +113,7 @@ test("workspace change drafts require a validated isolated file set", () => {
     summary: "Adds a small reviewable UI helper.",
     files: [{
       path: "game/scripts/aurix_generated/status_panel.gd",
-      content: "extends Control\\nfunc build_panel() -> void:\\n\\tpass\\n"
+      content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n"
     }]
   };
   const valid = validateCreationDraft({

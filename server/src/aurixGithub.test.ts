@@ -60,7 +60,7 @@ const change = {
   summary: "Adds an isolated UI helper.",
   files: [{
     path: "game/scripts/aurix_generated/status_panel.gd",
-    content: "extends Control\nfunc build_panel() -> void:\n\tpass\n"
+    content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n"
   }]
 };
 

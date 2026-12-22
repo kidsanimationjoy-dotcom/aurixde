@@ -22,11 +22,33 @@ const cleanText = (value: unknown, max: number): string | null => {
   return result.length > 0 && result.length <= max ? result : null;
 };
 
-const ALLOWED_PATH = /^game\/(?:scripts|scenes)\/aurix_generated\/[a-z0-9][a-z0-9_-]{0,47}\.(?:gd|tscn)$/;
+const ALLOWED_PATH = /^game\/scripts\/aurix_generated\/[a-z0-9][a-z0-9_-]{0,47}\.gd$/;
 const BLOCKED_RUNTIME_APIS = [
   /\bOS\s*\.\s*execute\b/,
   /\bOS\s*\.\s*shell_open\b/,
-  /\bOS\s*\.\s*(?:get|set)_environment\b/,
+  /\bOS\b/,
+  /\bEngine\b/,
+  /\bRenderingServer\b/,
+  /\bDisplayServer\b/,
+  /\bProjectSettings\b/,
+  /\bResourceLoader\b/,
+  /\bSceneTree\b/,
+  /\bNode3D\b/,
+  /\bNode2D\b/,
+  /\bCharacterBody\w*\b/,
+  /\bPhysics\w*\b/,
+  /\bArea3D\b/,
+  /\bCollision\w*\b/,
+  /\bRigidBody\w*\b/,
+  /\bStaticBody\w*\b/,
+  /\bInput(?:Event)?\b/,
+  /\bMultiplayer\w*\b/,
+  /\bget_tree\s*\(/,
+  /\bget_node\s*\(/,
+  /\bget_viewport\s*\(/,
+  /\b(?:load|preload)\s*\(/,
+  /\bfunc\s+_init\s*\(/,
+  /@tool\b/,
   /\bFileAccess\b/,
   /\bDirAccess\b/,
   /\bHTTPRequest\b/,
@@ -80,8 +102,12 @@ export function validateAurixWorkspaceChange(input: unknown): AurixWorkspaceVali
     if (bytes > 16_000) return { ok: false, error: "Each generated file is limited to 16 KB." };
     totalBytes += bytes;
     if (totalBytes > 32_000) return { ok: false, error: "A workspace change is limited to 32 KB total." };
-    if (path.endsWith(".gd") && BLOCKED_RUNTIME_APIS.some(pattern => pattern.test(content))) {
-      return { ok: false, error: "The generated script requests a restricted system, file or network API." };
+    if (!/^\s*extends\s+RefCounted\b/m.test(content) ||
+        !/^\s*func\s+build_preview\s*\(\s*\)\s*->\s*Control\s*:/m.test(content)) {
+      return { ok: false, error: "Generated scripts must extend RefCounted and expose build_preview() -> Control." };
+    }
+    if (BLOCKED_RUNTIME_APIS.some(pattern => pattern.test(content))) {
+      return { ok: false, error: "The generated script requests a restricted system, scene, file or network API." };
     }
     files.push({ path, content });
   }

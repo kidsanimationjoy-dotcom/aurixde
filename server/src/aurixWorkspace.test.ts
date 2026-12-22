@@ -7,7 +7,7 @@ const valid = {
   summary: "Adds an isolated, reviewable UI helper.",
   files: [{
     path: "game/scripts/aurix_generated/status_panel.gd",
-    content: "extends Control\n\nfunc build_panel() -> void:\n\tpass\n"
+    content: "extends RefCounted\n\nfunc build_preview() -> Control:\n\tvar panel := PanelContainer.new()\n\treturn panel\n"
   }]
 };
 
@@ -22,6 +22,7 @@ test("rejects writes outside the generated workspace", () => {
     "game/scripts/main.gd",
     "server/src/server.ts",
     "game/project.godot",
+    "game/scenes/aurix_generated/scene.tscn",
     "game/scripts/aurix_generated/../../main.gd",
     "/game/scripts/aurix_generated/panel.gd"
   ]) {
@@ -42,10 +43,10 @@ test("rejects duplicate paths and unknown fields", () => {
 });
 
 test("rejects restricted system, file and network APIs in generated scripts", () => {
-  for (const api of ["OS.execute(\"echo no\")", "FileAccess.open(\"user://x\", 0)", "HTTPRequest.new()", "WebSocketPeer.new()"]) {
+  for (const api of ["OS.execute(\"echo no\")", "FileAccess.open(\"user://x\", 0)", "HTTPRequest.new()", "WebSocketPeer.new()", "Node3D.new()", "Input.is_action_pressed"]) {
     const result = validateAurixWorkspaceChange({
       ...valid,
-      files: [{ ...valid.files[0], content: "extends Node\nfunc run():\n\t" + api }]
+      files: [{ ...valid.files[0], content: "extends RefCounted\nfunc build_preview() -> Control:\n\t" + api + "\n\treturn Control.new()" }]
     });
     assert.equal(result.ok, false, api);
   }
@@ -54,13 +55,13 @@ test("rejects restricted system, file and network APIs in generated scripts", ()
 test("enforces per-file and total size limits", () => {
   assert.equal(validateAurixWorkspaceChange({
     ...valid,
-    files: [{ ...valid.files[0], content: "x".repeat(16_001) }]
+    files: [{ ...valid.files[0], content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n" + "x".repeat(16_001) }]
   }).ok, false);
   assert.equal(validateAurixWorkspaceChange({
     ...valid,
     files: [0, 1, 2].map(index => ({
       path: `game/scripts/aurix_generated/file_${index}.gd`,
-      content: "x".repeat(11_000)
+      content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n" + "x".repeat(11_000)
     }))
   }).ok, false);
 });
@@ -72,4 +73,19 @@ test("rejects malformed and empty file payloads", () => {
     ...valid,
     files: [{ ...valid.files[0], content: " " }]
   }).ok, false);
+});
+
+
+test("requires a preview-only RefCounted script interface", () => {
+  for (const content of [
+    "extends Node\nfunc build_preview() -> Control:\n\treturn Control.new()",
+    "extends RefCounted\nfunc _init():\n\tpass\nfunc build_preview() -> Control:\n\treturn Control.new()",
+    "@tool\nextends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()",
+    "extends RefCounted\nfunc build_preview() -> Control:\n\treturn load(\"res://scene.tscn\")"
+  ]) {
+    assert.equal(validateAurixWorkspaceChange({
+      ...valid,
+      files: [{ ...valid.files[0], content }]
+    }).ok, false);
+  }
 });
