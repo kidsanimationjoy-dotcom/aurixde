@@ -1120,10 +1120,18 @@ io.on("connection", async socket => {
     }
     if (previousPullRequestNumber > 0) {
       const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === previousPullRequestDraftId);
-      if (!linkedRecord || linkedRecord.createdBy !== playerId ||
-          linkedRecord.pullRequestNumber !== previousPullRequestNumber ||
-          linkedRecord.draft.kind !== "workspace_change") {
-        return ack?.({ ok: false, error: "The previous GitHub pull request is not linked to your saved AURIX workspace draft." });
+      if (linkedRecord) {
+        if (linkedRecord.createdBy !== playerId || linkedRecord.pullRequestNumber !== previousPullRequestNumber ||
+            linkedRecord.draft.kind !== "workspace_change") {
+          return ack?.({ ok: false, error: "The previous GitHub pull request is not linked to your saved AURIX workspace draft." });
+        }
+      } else {
+        const linkedVersion = await authService?.getAurixDraftVersion(playerId, previousPullRequestDraftId);
+        if (!linkedVersion || linkedVersion.kind !== "workspace_change" ||
+            Number(linkedVersion.githubPullRequestNumber ?? 0) !== previousPullRequestNumber ||
+            String(linkedVersion.githubPullRequestDraftId ?? "") !== previousPullRequestDraftId) {
+          return ack?.({ ok: false, error: "The previous GitHub pull request is not linked to your saved AURIX workspace draft." });
+        }
       }
     }
     const repairPullRequestNumber = Number(payload?.repairPullRequestNumber ?? 0);
@@ -1190,6 +1198,13 @@ io.on("connection", async socket => {
     } else if (payload?.revisionOf) {
       return ack?.({ ok: false, error: "Sign in to revise and save AURIX draft history." });
     }
+    if (versionRecord && previousPullRequestNumber > 0 && authService) {
+      const persisted = await authService.setAurixDraftPullRequest(
+        playerId, room.code, room.createdAt, versionRecord.id,
+        previousPullRequestNumber, previousPullRequestDraftId
+      );
+      if (!persisted) return ack?.({ ok: false, error: "Could not persist the linked GitHub pull request for this revision." });
+    }
     const record: RoomCreationDraftRecord = {
       id: versionRecord?.id ?? randomUUID(),
       ...(versionRecord ? { draftKey: versionRecord.draftKey, version: versionRecord.version } : {}),
@@ -1203,7 +1218,9 @@ io.on("connection", async socket => {
       ...(payload?.revisionOf ? { revisionOf: String(payload.revisionOf) } : {}),
       ...(previousPullRequestNumber > 0 ? {
         previousPullRequestNumber,
-        previousPullRequestDraftId
+        previousPullRequestDraftId,
+        pullRequestNumber: previousPullRequestNumber,
+        pullRequestBranchDraftId: previousPullRequestDraftId
       } : {}),
       status: "pending",
       createdAt: versionRecord?.createdAt ?? Date.now()
