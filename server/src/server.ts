@@ -1190,6 +1190,11 @@ io.on("connection", async socket => {
       plan: result.plan,
       providers: result.providers,
       repaired: result.repaired,
+      ...(payload?.revisionOf ? { revisionOf: String(payload.revisionOf) } : {}),
+      ...(previousPullRequestNumber > 0 ? {
+        previousPullRequestNumber,
+        previousPullRequestDraftId
+      } : {}),
       status: "pending",
       createdAt: versionRecord?.createdAt ?? Date.now()
     };
