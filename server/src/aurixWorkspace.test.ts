@@ -7,7 +7,7 @@ const valid = {
   summary: "Adds an isolated, reviewable UI helper.",
   files: [{
     path: "game/scripts/aurix_generated/status_panel.gd",
-    content: "extends RefCounted\n\nfunc feature_title() -> String:\n\treturn \"Status Panel\"\n\nfunc feature_description() -> String:\n\treturn \"A safe UI preview.\"\n\nfunc build_preview() -> Control:\n\tvar panel := PanelContainer.new()\n\treturn panel\n"
+    content: "extends RefCounted\n\nconst FEATURE_TITLE := \"Status Panel\"\nconst FEATURE_DESCRIPTION := \"A safe UI preview.\"\n\nfunc build_preview() -> Control:\n\tvar panel := PanelContainer.new()\n\treturn panel\n"
   }]
 };
 
@@ -77,7 +77,7 @@ test("rejects malformed and empty file payloads", () => {
 
 
 test("requires a preview-only RefCounted script interface", () => {
-  const metadata = "\nfunc feature_title() -> String:\n\treturn \"Preview\"\nfunc feature_description() -> String:\n\treturn \"Safe preview\"\n";
+  const metadata = "\nconst FEATURE_TITLE := \"Preview\"\nconst FEATURE_DESCRIPTION := \"Safe preview\"\n";
   for (const content of [
     "extends Node" + metadata + "func build_preview() -> Control:\n\treturn Control.new()",
     "extends RefCounted\nfunc _init():\n\tpass" + metadata + "func build_preview() -> Control:\n\treturn Control.new()",
