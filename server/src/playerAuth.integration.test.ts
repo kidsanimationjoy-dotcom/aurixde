@@ -177,7 +177,7 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
           summary: "Adds a small status preview.",
           files: [{
             path: "game/scripts/aurix_generated/status_panel.gd",
-            content: "extends RefCounted\\nfunc feature_title() -> String:\\n\\treturn \\"Status Panel\\"\\nfunc feature_description() -> String:\\n\\treturn \\"A safe UI preview.\\"\\nfunc build_preview() -> Control:\\n\\treturn Control.new()\\n"
+            content: "extends RefCounted\nfunc feature_title() -> String:\n\treturn \"Status Panel\"\nfunc feature_description() -> String:\n\treturn \"A safe UI preview.\"\nfunc build_preview() -> Control:\n\treturn Control.new()\n"
           }]
         }
       },
