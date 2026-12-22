@@ -16,6 +16,11 @@ func _run_workspace_runtime_tests() -> void:
 		return
 
 	for feature in features:
+		var metadata: Dictionary = runtime.call("get_feature_metadata", str(feature))
+		if str(metadata.get("title", "")).is_empty() or str(metadata.get("description", "")).is_empty():
+			push_error("AURIX generated feature metadata is missing: " + str(feature))
+			quit(1)
+			return
 		var preview_parent := VBoxContainer.new()
 		root.add_child(preview_parent)
 		var loaded := bool(runtime.call("preview_feature", str(feature), preview_parent))
