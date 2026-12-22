@@ -147,6 +147,8 @@ var aurix_ci_poll_timer: Timer
 var aurix_ci_poll_attempts := 0
 var aurix_ci_check_pending := false
 var aurix_ci_check_requested_at_ms := 0
+var aurix_ci_auto_repair_enabled := true
+var aurix_ci_auto_repair_attempts := 0
 const AURIX_CI_POLL_INTERVAL := 10.0
 const AURIX_CI_POLL_MAX_ATTEMPTS := 24
 var code_toggle_button: Button
@@ -745,6 +747,13 @@ func _build_hud() -> void:
 	repair_workspace_ci_button.text = "FIX FAILED CI WITH AURIX"
 	repair_workspace_ci_button.pressed.connect(_request_aurix_ci_repair)
 	chat_column.add_child(repair_workspace_ci_button)
+	var auto_repair_workspace_ci_button := Button.new()
+	auto_repair_workspace_ci_button.text = "AUTO-PREPARE CI FIX: ON"
+	auto_repair_workspace_ci_button.pressed.connect(func():
+		aurix_ci_auto_repair_enabled = not aurix_ci_auto_repair_enabled
+		auto_repair_workspace_ci_button.text = "AUTO-PREPARE CI FIX: ON" if aurix_ci_auto_repair_enabled else "AUTO-PREPARE CI FIX: OFF"
+	)
+	chat_column.add_child(auto_repair_workspace_ci_button)
 	var new_workspace_task_button := Button.new()
 	new_workspace_task_button.text = "START A NEW CODE TASK"
 	new_workspace_task_button.pressed.connect(_start_new_aurix_code_task)
@@ -2730,6 +2739,7 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				last_ai_pull_request_number = int(pull_request.get("number", 0))
 				if previous_pull_request_number == 0:
 					last_ai_pull_request_draft_id = last_ai_draft_id
+					aurix_ci_auto_repair_attempts = 0
 				ai_creation_status.text = "GITHUB DRAFT PR #%d UPDATED • REVIEW AND CI REQUIRED • NOT MERGED" % last_ai_pull_request_number
 				chat_output.text = str(pull_request.get("url", "AURIX workspace pull request updated."))
 				_start_aurix_ci_polling()
@@ -2753,7 +2763,11 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				elif ci_status == "failure":
 					if aurix_ci_poll_timer:
 						aurix_ci_poll_timer.stop()
-					ai_creation_status.text = "CI FAILED • AURIX CAN PREPARE A REVISION"
+					if aurix_ci_auto_repair_enabled and aurix_ci_auto_repair_attempts < 2:
+						ai_creation_status.text = "CI FAILED • AURIX IS PREPARING FIX %d/2…" % (aurix_ci_auto_repair_attempts + 1)
+						_request_aurix_ci_repair(true)
+					else:
+						ai_creation_status.text = "CI FAILED • AURIX CAN PREPARE A REVISION"
 				else:
 					ai_creation_status.text = "GITHUB CI " + ci_status.to_upper() + " • AUTO-CHECKING EVERY 10 SECONDS"
 			else:
@@ -3391,6 +3405,7 @@ func _start_new_aurix_code_task() -> void:
 		aurix_ci_poll_timer.stop()
 	aurix_ci_check_pending = false
 	aurix_ci_poll_attempts = 0
+	aurix_ci_auto_repair_attempts = 0
 	last_ai_draft_id = ""
 	last_ai_draft_kind = ""
 	last_ai_pull_request_number = 0
@@ -3455,7 +3470,12 @@ func _check_aurix_workspace_ci() -> void:
 	ai_creation_status.text = "CHECKING GITHUB CI…"
 
 
-func _request_aurix_ci_repair() -> void:
+func _request_aurix_ci_repair(auto_triggered: bool = false) -> void:
+	if auto_triggered:
+		if aurix_ci_auto_repair_attempts >= 2:
+			ai_creation_status.text = "AUTOMATIC REPAIR LIMIT REACHED • review the diagnostics and request a manual fix."
+			return
+		aurix_ci_auto_repair_attempts += 1
 	if last_ai_pull_request_number <= 0 or last_ai_draft_id.is_empty():
 		ai_creation_status.text = "Create a workspace pull request before asking AURIX to repair CI."
 		return
