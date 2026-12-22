@@ -1,10 +1,13 @@
+import { validateAurixWorkspaceChange, type AurixWorkspaceChange } from "./aurixWorkspace.js";
+
 export const CREATION_KINDS = [
   "character_appearance",
   "peaceful_environment",
   "ui_component",
   "noncombat_interaction",
   "graphics_profile",
-  "code_preview"
+  "code_preview",
+  "workspace_change"
 ] as const;
 
 export type CreationKind = typeof CREATION_KINDS[number];
@@ -33,6 +36,7 @@ export interface CreationDraft {
   tags: string[];
   code?: string;
   graphicsProfile?: GraphicsProfile;
+  workspaceChange?: AurixWorkspaceChange;
   requiresApproval: true;
 }
 
@@ -123,6 +127,15 @@ export function validateCreationDraft(input: unknown): CreationDraftResult {
     return { ok: false, error: "Graphics settings are allowed only in graphics profile drafts." };
   }
 
+  let workspaceChange: AurixWorkspaceChange | undefined;
+  if (kind === "workspace_change") {
+    const workspaceResult = validateAurixWorkspaceChange(input.workspaceChange);
+    if (!workspaceResult.ok) return { ok: false, error: workspaceResult.error };
+    workspaceChange = workspaceResult.change;
+  } else if (input.workspaceChange !== undefined) {
+    return { ok: false, error: "Workspace source changes are allowed only in workspace change drafts." };
+  }
+
   let code: string | undefined;
   if (input.code !== undefined) {
     if (kind !== "code_preview" || typeof input.code !== "string" || !input.code.trim() || input.code.length > 8000) {
@@ -143,6 +156,7 @@ export function validateCreationDraft(input: unknown): CreationDraftResult {
       tags,
       ...(code === undefined ? {} : { code }),
       ...(graphicsProfile === undefined ? {} : { graphicsProfile }),
+      ...(workspaceChange === undefined ? {} : { workspaceChange }),
       requiresApproval: true
     }
   };
