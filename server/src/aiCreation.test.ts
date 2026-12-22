@@ -50,6 +50,7 @@ test("workspace change prompts specify the isolated generated-file contract", ()
   assert.match(prompt, /Never edit existing core project/);
   assert.match(prompt, /revisions may update only the previously generated files/);
   assert.match(prompt, /isolated headless preview test/);
+  assert.match(prompt, /Do not instantiate Node, Node2D or Node3D/);
   assert.match(prompt, /must never execute on the game server/);
   assert.match(prompt, /Do not use OS, FileAccess/);
 });
