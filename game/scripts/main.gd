@@ -2637,7 +2637,9 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				aurix_compare_previous_id = ""
 				for version in versions:
 					if version is Dictionary:
-						var draft_data: Dictionary = version.get("draft", {})
+						var draft_data: Dictionary = version.get("draft", {}).duplicate(true)
+						draft_data["githubPullRequestNumber"] = int(version.get("githubPullRequestNumber", 0))
+						draft_data["githubPullRequestDraftId"] = str(version.get("githubPullRequestDraftId", ""))
 						var title := str(draft_data.get("title", "Untitled draft"))
 						var version_number := int(version.get("version", 1))
 						var status := str(version.get("status", "pending")).to_upper()
