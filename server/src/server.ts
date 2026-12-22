@@ -20,6 +20,7 @@ import { MatchmakingQueue, type MatchGameMode } from "./matchmaking.js";
 import { PlayerPresence } from "./playerPresence.js";
 import { getStoreCard, listStoreCards } from "./cardStore.js";
 import { RedisMatchmakingCoordinator, type GlobalMatchTicket, type RegionEndpoint } from "./redisMatchmaking.js";
+import { AurixGitHubWorkspace } from "./aurixGithub.js";
 
 const app = express();
 const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? "").split(",").map(origin => origin.trim()).filter(Boolean);
@@ -238,6 +239,22 @@ const aiGateway = new AiGateway({
   maxRequestsPerMinute: 8,
   providers: configuredAiProviders
 });
+
+const githubAppId = process.env.AURIX_GITHUB_APP_ID ?? "";
+const githubInstallationId = process.env.AURIX_GITHUB_INSTALLATION_ID ?? "";
+const githubPrivateKey = (process.env.AURIX_GITHUB_PRIVATE_KEY ?? "").replace(/\\n/g, "\n");
+const githubRepository = (process.env.AURIX_GITHUB_REPOSITORY ?? "").split("/");
+const githubWorkspaceConfigured = Boolean(githubAppId && githubInstallationId && githubPrivateKey && githubRepository.length === 2 && githubRepository.every(Boolean));
+const aurixGithubWorkspace = githubWorkspaceConfigured
+  ? new AurixGitHubWorkspace({
+      appId: githubAppId,
+      installationId: githubInstallationId,
+      privateKey: githubPrivateKey,
+      owner: githubRepository[0],
+      repository: githubRepository[1],
+      baseBranch: process.env.AURIX_GITHUB_BASE_BRANCH ?? "main"
+    })
+  : null;
 const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
 const REPAIR_COOLDOWN_MS = 15000;
@@ -804,7 +821,7 @@ app.get("/ai/status", async (_req, res) => {
       local = { reachable: true, models: (data.data ?? []).map(model => String(model.id ?? "")).filter(Boolean) };
     }
   } catch { /* Local model runner is optional until installed and started. */ }
-  res.json({ chat: aiGateway.status(), local, selectedModel: aiGateway.status().providers[0]?.model ?? null });
+  res.json({ chat: aiGateway.status(), local, selectedModel: aiGateway.status().providers[0]?.model ?? null, workspace: aurixGithubWorkspace?.status() ?? { enabled: false, mode: "not-configured" } });
 });
 app.get("/leaderboards", async (_req, res) => {
   if (authService) return res.json({ leaders: await authService.leaderboard(100) });
@@ -1228,6 +1245,34 @@ io.on("connection", async socket => {
     const approved = { ...record, summary: describeCreationDraft(record.draft), appliesToLiveMatch: false };
     io.to(roomChannel(room)).emit("ai:draft:approved", approved);
     ack?.({ ok: true, draft: approved, savedToRoomBoard: true, appliesToLiveMatch: false });
+  });
+
+  socket.on("ai:workspace:pull-request", async (payload: { draftId?: string }, ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) {
+      return ack?.({ ok: false, error: "Sign in to send an AURIX workspace proposal to GitHub." });
+    }
+    if (!aurixGithubWorkspace) {
+      return ack?.({ ok: false, error: "AURIX GitHub workspace is not configured on this server." });
+    }
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId) && candidate.status === "active");
+    if (!room) return ack?.({ ok: false, error: "Start an active room before publishing a workspace proposal." });
+    const record = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === String(payload?.draftId ?? ""));
+    if (!record || record.createdBy !== playerId) {
+      return ack?.({ ok: false, error: "Only the creator can publish this workspace proposal." });
+    }
+    if (record.status !== "approved") {
+      return ack?.({ ok: false, error: "Approve the workspace draft before sending it to GitHub." });
+    }
+    if (record.draft.kind !== "workspace_change" || !record.draft.workspaceChange) {
+      return ack?.({ ok: false, error: "This AURIX draft does not contain a source workspace change." });
+    }
+    try {
+      const pullRequest = await aurixGithubWorkspace.createDraftPullRequest(record.draft.workspaceChange, record.id);
+      return ack?.({ ok: true, pullRequest, reviewRequired: true, merged: false, appliedToLiveGame: false });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "GitHub could not create the AURIX pull request.";
+      return ack?.({ ok: false, error: message });
+    }
   });
 
   socket.on("tournament:join", async (payload: { tournamentId?: string; displayName?: string; teamId?: string }, ack?: (value: unknown) => void) => {
