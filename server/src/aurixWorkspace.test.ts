@@ -7,7 +7,7 @@ const valid = {
   summary: "Adds an isolated, reviewable UI helper.",
   files: [{
     path: "game/scripts/aurix_generated/status_panel.gd",
-    content: "extends Control\n\nfunc build_panel() -> void:\n\tpass\n"
+    content: "extends RefCounted\n\nfunc build_preview() -> Control:\n\tvar panel := PanelContainer.new()\n\treturn panel\n"
   }]
 };
 
@@ -45,7 +45,7 @@ test("rejects restricted system, file and network APIs in generated scripts", ()
   for (const api of ["OS.execute(\"echo no\")", "FileAccess.open(\"user://x\", 0)", "HTTPRequest.new()", "WebSocketPeer.new()"]) {
     const result = validateAurixWorkspaceChange({
       ...valid,
-      files: [{ ...valid.files[0], content: "extends Node\nfunc run():\n\t" + api }]
+      files: [{ ...valid.files[0], content: "extends RefCounted\nfunc build_preview() -> Control:\n\t" + api + "\n\treturn Control.new()" }]
     });
     assert.equal(result.ok, false, api);
   }
@@ -54,13 +54,13 @@ test("rejects restricted system, file and network APIs in generated scripts", ()
 test("enforces per-file and total size limits", () => {
   assert.equal(validateAurixWorkspaceChange({
     ...valid,
-    files: [{ ...valid.files[0], content: "x".repeat(16_001) }]
+    files: [{ ...valid.files[0], content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n" + "x".repeat(16_001) }]
   }).ok, false);
   assert.equal(validateAurixWorkspaceChange({
     ...valid,
     files: [0, 1, 2].map(index => ({
       path: `game/scripts/aurix_generated/file_${index}.gd`,
-      content: "x".repeat(11_000)
+      content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n" + "x".repeat(11_000)
     }))
   }).ok, false);
 });
