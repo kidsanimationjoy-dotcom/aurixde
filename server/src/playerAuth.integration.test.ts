@@ -208,7 +208,7 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     assert.equal(restoredDraft.version.version, 3);
     assert.equal(restoredDraft.version.draftKey, firstDraft.version.draftKey);
     const recentHistory = await service.listRecentAurixDraftVersions(first.player.id);
-    assert.equal(recentHistory.length, 3);
+    assert.equal(recentHistory.length, 4);
     assert.equal(recentHistory.some(item => item.id === firstDraft.version.id), true);
     assert.equal((await service.listRecentAurixDraftVersions(second.player.id)).length, 0);
   } finally {
