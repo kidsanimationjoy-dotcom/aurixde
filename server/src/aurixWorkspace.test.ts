@@ -81,7 +81,7 @@ test("requires a preview-only RefCounted script interface", () => {
     "extends Node\nfunc build_preview() -> Control:\n\treturn Control.new()",
     "extends RefCounted\nfunc _init():\n\tpass\nfunc build_preview() -> Control:\n\treturn Control.new()",
     "@tool\nextends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()",
-    "extends RefCounted\nfunc build_preview() -> Control:\n\treturn load(\\"res://scene.tscn\\")"
+    "extends RefCounted\nfunc build_preview() -> Control:\n\treturn load(\"res://scene.tscn\")"
   ]) {
     assert.equal(validateAurixWorkspaceChange({
       ...valid,
