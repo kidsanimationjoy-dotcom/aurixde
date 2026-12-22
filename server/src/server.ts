@@ -1268,6 +1268,15 @@ io.on("connection", async socket => {
       savedVersion.plan, savedVersion.providers, Boolean(savedVersion.repaired), String(payload?.draftId ?? "")
     );
     if (!saved.ok) return ack?.({ ok: false, error: saved.error });
+    const savedPullRequestNumber = Number(savedVersion.githubPullRequestNumber ?? 0);
+    const savedPullRequestDraftId = String(savedVersion.githubPullRequestDraftId ?? "");
+    if (savedPullRequestNumber > 0 && savedPullRequestDraftId) {
+      const persisted = await authService.setAurixDraftPullRequest(
+        playerId, room.code, room.createdAt, saved.version.id,
+        savedPullRequestNumber, savedPullRequestDraftId
+      );
+      if (!persisted) return ack?.({ ok: false, error: "Could not restore the saved GitHub pull request link." });
+    }
     const record: RoomCreationDraftRecord = {
       id: saved.version.id,
       draftKey: saved.version.draftKey,
@@ -1279,6 +1288,12 @@ io.on("connection", async socket => {
       plan: savedVersion.plan as AurixTaskPlan | undefined,
       providers: savedVersion.providers as string[] | undefined,
       repaired: Boolean(savedVersion.repaired),
+      ...(savedPullRequestNumber > 0 && savedPullRequestDraftId ? {
+        previousPullRequestNumber: savedPullRequestNumber,
+        previousPullRequestDraftId: savedPullRequestDraftId,
+        pullRequestNumber: savedPullRequestNumber,
+        pullRequestBranchDraftId: savedPullRequestDraftId
+      } : {}),
       status: "pending",
       createdAt: saved.version.createdAt
     };
