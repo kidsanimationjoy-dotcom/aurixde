@@ -3142,8 +3142,8 @@ func _on_aurix_history_selected(index: int) -> void:
 	if index >= 0 and index < aurix_draft_history_data.size():
 		last_ai_draft_id = aurix_draft_history_ids[index]
 		last_ai_draft_kind = aurix_draft_history_kinds[index]
-		last_ai_pull_request_number = 0
-		last_ai_pull_request_draft_id = ""
+		last_ai_pull_request_number = int(aurix_draft_history_data[index].get("githubPullRequestNumber", 0))
+		last_ai_pull_request_draft_id = str(aurix_draft_history_data[index].get("githubPullRequestDraftId", ""))
 		_show_aurix_preview(aurix_draft_history_data[index])
 		aurix_compare_preview.visible = false
 		aurix_compare_status.text = "Selected V%d. Compare it with its previous saved version when ready." % aurix_draft_history_versions[index]
