@@ -2549,10 +2549,22 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				var summary := str(draft.get("summary", "AURIX created a room draft."))
 				chat_output.text = summary
 				ai_creation_status.text = "DRAFT READY • %s • %s RANK • PENDING YOUR APPROVAL" % [str(draft.get("draft", {}).get("kind", "creation")).to_upper(), str(response.get("rank", "Spark")).to_upper()]
-				var code_value := str(draft.get("draft", {}).get("code", ""))
-				if not code_value.is_empty():
-					code_editor.text = code_value
+				var draft_data: Dictionary = draft.get("draft", {})
+				var workspace_change: Dictionary = draft_data.get("workspaceChange", {})
+				if not workspace_change.is_empty():
+					var workspace_files: Array = workspace_change.get("files", [])
+					var workspace_preview := ""
+					for workspace_file in workspace_files:
+						if workspace_file is Dictionary:
+							workspace_preview += "# FILE: " + str(workspace_file.get("path", "")) + String.chr(10)
+							workspace_preview += str(workspace_file.get("content", "")) + String.chr(10) + String.chr(10)
+					code_editor.text = workspace_preview
 					code_editor.visible = true
+				else:
+					var code_value := str(draft_data.get("code", ""))
+					if not code_value.is_empty():
+						code_editor.text = code_value
+						code_editor.visible = true
 			else:
 				ai_creation_status.text = str(response.get("error", "AURIX could not create this draft."))
 				chat_output.text = ai_creation_status.text
