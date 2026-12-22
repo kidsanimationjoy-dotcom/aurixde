@@ -1311,10 +1311,43 @@ io.on("connection", async socket => {
       return ack?.({ ok: false, error: "This AURIX draft does not contain a source workspace change." });
     }
     try {
-      const pullRequest = await aurixGithubWorkspace.createDraftPullRequest(record.draft.workspaceChange, record.id);
+      const previousNumber = Number(record.previousPullRequestNumber ?? 0);
+      const previousDraftId = String(record.previousPullRequestDraftId ?? "");
+      const pullRequest = previousNumber > 0 && previousDraftId
+        ? await aurixGithubWorkspace.updateDraftPullRequest(record.draft.workspaceChange, previousNumber, previousDraftId)
+        : await aurixGithubWorkspace.createDraftPullRequest(record.draft.workspaceChange, record.id);
+      record.pullRequestNumber = pullRequest.number;
+      record.pullRequestBranchDraftId = previousNumber > 0 && previousDraftId ? previousDraftId : record.id;
       return ack?.({ ok: true, pullRequest, reviewRequired: true, merged: false, appliedToLiveGame: false });
     } catch (error) {
       const message = error instanceof Error ? error.message : "GitHub could not create the AURIX pull request.";
+      return ack?.({ ok: false, error: message });
+    }
+  });
+
+  socket.on("ai:workspace:checks", async (payload: { draftId?: string; pullRequestNumber?: number }, ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) {
+      return ack?.({ ok: false, error: "Sign in to inspect AURIX GitHub checks." });
+    }
+    if (!aurixGithubWorkspace) {
+      return ack?.({ ok: false, error: "AURIX GitHub workspace is not configured on this server." });
+    }
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId) && candidate.status === "active");
+    if (!room) return ack?.({ ok: false, error: "Start an active room before checking a workspace pull request." });
+    const record = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === String(payload?.draftId ?? ""));
+    if (!record || record.createdBy !== playerId) {
+      return ack?.({ ok: false, error: "Only the creator can inspect this workspace pull request." });
+    }
+    const pullRequestNumber = Number(record.pullRequestNumber ?? record.previousPullRequestNumber ?? 0);
+    const branchDraftId = String(record.pullRequestBranchDraftId ?? record.previousPullRequestDraftId ?? record.id);
+    if (!pullRequestNumber || (payload?.pullRequestNumber && Number(payload.pullRequestNumber) !== pullRequestNumber)) {
+      return ack?.({ ok: false, error: "No matching AURIX pull request is linked to this draft yet." });
+    }
+    try {
+      const checks = await aurixGithubWorkspace.getPullRequestChecks(pullRequestNumber, branchDraftId);
+      return ack?.({ ok: true, checks });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not read GitHub CI results.";
       return ack?.({ ok: false, error: message });
     }
   });
