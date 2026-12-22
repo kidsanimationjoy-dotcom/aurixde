@@ -654,7 +654,7 @@ func _build_hud() -> void:
 	aurix_compare_preview.visible = false
 	chat_column.add_child(aurix_compare_preview)
 	prompt_editor = TextEdit.new()
-	prompt_editor.placeholder_text = "Describe an original character, peaceful world or game feature..."
+	prompt_editor.placeholder_text = "Tell AURIX what to build, change, debug or create..."
 	prompt_editor.custom_minimum_size = Vector2(320, 90)
 	chat_column.add_child(prompt_editor)
 	code_toggle_button = Button.new()
@@ -3404,10 +3404,26 @@ func _preview_selected_aurix_workspace_feature() -> void:
 
 func _is_vibe_code_request(prompt: String) -> bool:
 	var normalized := prompt.strip_edges().to_lower()
-	for prefix in ["build ", "create ", "write ", "generate ", "implement ", "add ", "make "]:
-		if normalized.begins_with(prefix):
-			return true
-	return normalized.contains("vibe code") or normalized.contains("write a script") or normalized.contains("create a script")
+	var code_markers := [
+		"vibe code", "write code", "write a script", "create a script", "build a script",
+		"debug", "bug", "compile error", "code", "script", "gdscript", "typescript",
+		"javascript", "function", "class ", "program", "button", "menu", "hud",
+		"ui component", "user interface", "dashboard", "game feature", "gameplay feature",
+		"mechanic", "workflow", "tool", "system", "logic"
+	]
+	var action_prefixes := [
+		"build ", "create ", "write ", "generate ", "implement ", "add ", "make ",
+		"fix ", "update ", "change ", "improve ", "remove ", "please ", "can you ",
+		"could you ", "i want ", "i need ", "help me "
+	]
+	for marker in code_markers:
+		if normalized.contains(marker):
+			for prefix in action_prefixes:
+				if normalized.begins_with(prefix):
+					return true
+			if marker in ["debug", "bug", "compile error", "vibe code", "write code", "gdscript", "typescript", "javascript"]:
+				return true
+	return false
 
 
 func _send_ai_prompt() -> void:
@@ -3428,7 +3444,7 @@ func _send_ai_prompt() -> void:
 	# Keep one player-facing chat: explicit build requests from the Code route
 	# enter the existing plan -> generate -> review -> repair draft pipeline.
 	# Generated source remains a non-executable preview pending future sandbox work.
-	if specialist == "code" and not is_code_view and _is_vibe_code_request(prompt_text):
+	if not is_code_view and _is_vibe_code_request(prompt_text):
 		var create_payload: Dictionary = {"kind": "workspace_change", "prompt": prompt_text}
 		if last_ai_draft_kind == "workspace_change" and not last_ai_draft_id.is_empty():
 			create_payload["revisionOf"] = last_ai_draft_id
