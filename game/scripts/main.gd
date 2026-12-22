@@ -745,7 +745,7 @@ func _build_hud() -> void:
 	chat_column.add_child(check_workspace_ci_button)
 	var repair_workspace_ci_button := Button.new()
 	repair_workspace_ci_button.text = "FIX FAILED CI WITH AURIX"
-	repair_workspace_ci_button.pressed.connect(_request_aurix_ci_repair)
+	repair_workspace_ci_button.pressed.connect(func(): _request_aurix_ci_repair(false))
 	chat_column.add_child(repair_workspace_ci_button)
 	var auto_repair_workspace_ci_button := Button.new()
 	auto_repair_workspace_ci_button.text = "AUTO-PREPARE CI FIX: ON"
