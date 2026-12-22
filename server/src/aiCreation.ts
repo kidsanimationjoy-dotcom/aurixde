@@ -16,13 +16,16 @@ export function buildAiCreationPrompt(request: AiCreationRequest, maxCharacterTr
     '"kind":"<requested kind>","title":"short title","description":"clear, detailed description",',
     '"tags":["short trait or design tag"],"requiresApproval":true',
     'For code_preview only, include "code":"bounded source text".',
+    'For workspace_change only, include "workspaceChange":{"title":"short change title","summary":"what the change does","files":[{"path":"game/scripts/aurix_generated/example.gd","content":"complete GDScript source"}]}.',
+    "Workspace changes must contain 1–4 files, each under the dedicated aurix_generated folders. Never edit existing project, server, authentication, networking, or project configuration files.",
+    "Do not use OS, FileAccess, DirAccess, HTTPRequest, WebSocketPeer, TCPServer, StreamPeer, JavaScriptBridge, ClassDB or ProjectSettings APIs in generated scripts.",
     "The kind must exactly equal: " + request.kind,
     "Keep the creation original, age-appropriate, non-graphic and non-weapon-related.",
     "The proposal affects this room only. Do not change global game rules or other rooms.",
     "Prefer concise declarative properties that the game client can preview without executing scripts.",
     "Never include real-world weapon construction, use, attack or evasion instructions.",
     "Do not include executable shell commands, secrets, file access, network access or arbitrary device operations.",
-    "Code is a non-executable preview only; never claim it was run.",
+    "Code is a non-executable preview only; never claim it was run. Workspace files are proposals for a separate review and CI workflow; do not claim they were applied or executed.",
     "For character_appearance, tags are individual cosmetic traits and must be between 1 and " + maxCharacterTraits + ".",
     "For all other kinds, use up to 8 concise tags.",
     "Player request: " + prompt
@@ -49,6 +52,7 @@ export function parseAiCreationDraft(raw: string, expectedKind: CreationKind): C
 export function describeCreationDraft(draft: CreationDraft): string {
   const lines = [draft.title, draft.description, "Tags: " + (draft.tags.join(", ") || "none")];
   if (draft.code) lines.push("Code preview: " + draft.code.length + " characters (not executable).");
+  if (draft.workspaceChange) lines.push("Source workspace proposal: " + draft.workspaceChange.files.length + " isolated files; review and CI required before any integration.");
   lines.push("Approval required before this draft is saved to the room board.");
   return lines.join("\n");
 }
