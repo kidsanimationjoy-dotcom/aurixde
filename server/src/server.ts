@@ -100,6 +100,11 @@ interface RoomCreationDraftRecord {
   plan?: AurixTaskPlan;
   providers?: string[];
   repaired?: boolean;
+  revisionOf?: string;
+  previousPullRequestNumber?: number;
+  previousPullRequestDraftId?: string;
+  pullRequestNumber?: number;
+  pullRequestBranchDraftId?: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: number;
 }
