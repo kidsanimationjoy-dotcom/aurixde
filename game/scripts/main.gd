@@ -153,6 +153,8 @@ var aurix_draft_history_kinds: Array[String] = []
 var aurix_draft_history_data: Array[Dictionary] = []
 var aurix_draft_history_keys: Array[String] = []
 var aurix_draft_history_versions: Array[int] = []
+var aurix_draft_history_pull_request_numbers: Array[int] = []
+var aurix_draft_history_pull_request_draft_ids: Array[String] = []
 var aurix_compare_preview: Control
 var aurix_compare_status: Label
 var aurix_compare_previous_id := ""
@@ -2634,12 +2636,12 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				aurix_draft_history_data.clear()
 				aurix_draft_history_keys.clear()
 				aurix_draft_history_versions.clear()
+				aurix_draft_history_pull_request_numbers.clear()
+				aurix_draft_history_pull_request_draft_ids.clear()
 				aurix_compare_previous_id = ""
 				for version in versions:
 					if version is Dictionary:
 						var draft_data: Dictionary = version.get("draft", {}).duplicate(true)
-						draft_data["githubPullRequestNumber"] = int(version.get("githubPullRequestNumber", 0))
-						draft_data["githubPullRequestDraftId"] = str(version.get("githubPullRequestDraftId", ""))
 						var title := str(draft_data.get("title", "Untitled draft"))
 						var version_number := int(version.get("version", 1))
 						var status := str(version.get("status", "pending")).to_upper()
@@ -2648,6 +2650,8 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 						aurix_draft_history_data.append(draft_data.duplicate(true))
 						aurix_draft_history_keys.append(str(version.get("draftKey", "")))
 						aurix_draft_history_versions.append(version_number)
+						aurix_draft_history_pull_request_numbers.append(int(version.get("githubPullRequestNumber", 0)))
+						aurix_draft_history_pull_request_draft_ids.append(str(version.get("githubPullRequestDraftId", "")))
 						aurix_draft_history_list.add_item("V%d • %s • %s" % [version_number, title, status])
 				ai_creation_status.text = "SAVED DRAFT HISTORY • %d VERSIONS" % versions.size()
 			else:
@@ -3144,8 +3148,8 @@ func _on_aurix_history_selected(index: int) -> void:
 	if index >= 0 and index < aurix_draft_history_data.size():
 		last_ai_draft_id = aurix_draft_history_ids[index]
 		last_ai_draft_kind = aurix_draft_history_kinds[index]
-		last_ai_pull_request_number = int(aurix_draft_history_data[index].get("githubPullRequestNumber", 0))
-		last_ai_pull_request_draft_id = str(aurix_draft_history_data[index].get("githubPullRequestDraftId", ""))
+		last_ai_pull_request_number = aurix_draft_history_pull_request_numbers[index]
+		last_ai_pull_request_draft_id = aurix_draft_history_pull_request_draft_ids[index]
 		_show_aurix_preview(aurix_draft_history_data[index])
 		aurix_compare_preview.visible = false
 		aurix_compare_status.text = "Selected V%d. Compare it with its previous saved version when ready." % aurix_draft_history_versions[index]
