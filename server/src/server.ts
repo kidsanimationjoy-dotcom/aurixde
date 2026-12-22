@@ -1392,8 +1392,17 @@ io.on("connection", async socket => {
       return ack?.({ ok: false, error: "No matching AURIX pull request is linked to this draft yet." });
     }
     const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === branchDraftId);
-    if (!linkedRecord || linkedRecord.createdBy !== playerId || linkedRecord.pullRequestNumber !== pullRequestNumber) {
-      return ack?.({ ok: false, error: "This GitHub pull request is not linked to your AURIX workspace history." });
+    if (linkedRecord) {
+      if (linkedRecord.createdBy !== playerId || linkedRecord.pullRequestNumber !== pullRequestNumber) {
+        return ack?.({ ok: false, error: "This GitHub pull request is not linked to your AURIX workspace history." });
+      }
+    } else {
+      const linkedVersion = await authService.getAurixDraftVersion(playerId, branchDraftId);
+      if (!linkedVersion || linkedVersion.kind !== "workspace_change" ||
+          Number(linkedVersion.githubPullRequestNumber ?? 0) !== pullRequestNumber ||
+          String(linkedVersion.githubPullRequestDraftId ?? "") !== branchDraftId) {
+        return ack?.({ ok: false, error: "This GitHub pull request is not linked to your AURIX workspace history." });
+      }
     }
     try {
       const checks = await aurixGithubWorkspace.getPullRequestChecks(pullRequestNumber, branchDraftId);
