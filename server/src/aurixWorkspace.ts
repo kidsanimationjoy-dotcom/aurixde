@@ -107,6 +107,10 @@ export function validateAurixWorkspaceChange(input: unknown): AurixWorkspaceVali
         !/^\s*func\s+build_preview\s*\(\s*\)\s*->\s*Control\s*:/m.test(content)) {
       return { ok: false, error: "Generated scripts must extend RefCounted and expose build_preview() -> Control." };
     }
+    if (!/^\s*func\s+feature_title\s*\(\s*\)\s*->\s*String\s*:/m.test(content) ||
+        !/^\s*func\s+feature_description\s*\(\s*\)\s*->\s*String\s*:/m.test(content)) {
+      return { ok: false, error: "Generated scripts must expose feature_title() and feature_description() metadata." };
+    }
     if (BLOCKED_RUNTIME_APIS.some(pattern => pattern.test(content))) {
       return { ok: false, error: "The generated script requests a restricted system, scene, file or network API." };
     }
