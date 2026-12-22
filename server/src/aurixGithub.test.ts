@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { AurixGitHubWorkspace } from "./aurixGithub.js";
 
-function fixture(existingFile = false, checkConclusion = "failure") {
+function fixture(existingFile = false, checkConclusion = "failure", checkSummary = "GDScript validation reported a preview interface error.") {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const calls: Array<{ url: string; method: string; body?: Record<string, unknown>; headers?: HeadersInit }> = [];
   const fakeFetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -26,7 +26,7 @@ function fixture(existingFile = false, checkConclusion = "failure") {
     } else if (url.endsWith("/git/commits/pr-sha")) {
       payload = { tree: { sha: "pr-tree" } };
     } else if (url.includes("/check-runs")) {
-      payload = { check_runs: [{ name: "Godot validation", status: "completed", conclusion: checkConclusion, output: { summary: "GDScript validation reported a preview interface error." } }] };
+      payload = { check_runs: [{ name: "Godot validation", status: "completed", conclusion: checkConclusion, output: { summary: checkSummary } }] };
     } else if (url.includes("/contents/")) {
       payload = existingFile ? { name: "status_panel.gd" } : { message: "Not Found" };
       status = existingFile ? 200 : 404;
@@ -126,4 +126,16 @@ test("updates the existing draft pull request branch for an approved workspace r
   assert.equal(result.reused, true);
   assert.ok(calls.some(call => call.url.endsWith("/git/trees") && call.method === "POST"));
   assert.equal(calls.some(call => call.url.endsWith("/pulls") && call.method === "POST"), false);
+});
+
+
+test("redacts common credentials from GitHub CI diagnostics", async () => {
+  const leakedToken = "ghp_" + "A".repeat(32);
+  const privateKey = "-----BEGIN PRIVATE KEY-----\\nsecret-material\\n-----END PRIVATE KEY-----";
+  const { client } = fixture(false, "failure", leakedToken + " " + privateKey);
+  const result = await client.getPullRequestChecks(42, "request-123");
+  assert.equal(result.status, "failure");
+  assert.equal(result.checks[0].summary.includes(leakedToken), false);
+  assert.equal(result.checks[0].summary.includes("secret-material"), false);
+  assert.match(result.checks[0].summary, /REDACTED/);
 });
