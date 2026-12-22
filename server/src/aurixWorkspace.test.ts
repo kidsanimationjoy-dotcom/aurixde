@@ -22,6 +22,7 @@ test("rejects writes outside the generated workspace", () => {
     "game/scripts/main.gd",
     "server/src/server.ts",
     "game/project.godot",
+    "game/scenes/aurix_generated/scene.tscn",
     "game/scripts/aurix_generated/../../main.gd",
     "/game/scripts/aurix_generated/panel.gd"
   ]) {
@@ -72,4 +73,19 @@ test("rejects malformed and empty file payloads", () => {
     ...valid,
     files: [{ ...valid.files[0], content: " " }]
   }).ok, false);
+});
+
+
+test("requires a preview-only RefCounted script interface", () => {
+  for (const content of [
+    "extends Node\\nfunc build_preview() -> Control:\\n\\treturn Control.new()",
+    "extends RefCounted\\nfunc _init():\\n\\tpass\\nfunc build_preview() -> Control:\\n\\treturn Control.new()",
+    "@tool\\nextends RefCounted\\nfunc build_preview() -> Control:\\n\\treturn Control.new()",
+    "extends RefCounted\\nfunc build_preview() -> Control:\\n\\treturn load(\\"res://scene.tscn\\")"
+  ]) {
+    assert.equal(validateAurixWorkspaceChange({
+      ...valid,
+      files: [{ ...valid.files[0], content }]
+    }).ok, false);
+  }
 });
