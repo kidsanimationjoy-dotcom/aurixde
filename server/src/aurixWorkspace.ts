@@ -22,11 +22,11 @@ const cleanText = (value: unknown, max: number): string | null => {
   return result.length > 0 && result.length <= max ? result : null;
 };
 
-const ALLOWED_PATH = /^game\/(?:scripts|scenes)\/aurix_generated\/[a-z0-9][a-z0-9_-]{0,47}\.(?:gd|tscn)$/;
+const ALLOWED_PATH = /^game\/scripts\/aurix_generated\/[a-z0-9][a-z0-9_-]{0,47}\.gd$/;
 const BLOCKED_RUNTIME_APIS = [
   /\bOS\s*\.\s*execute\b/,
   /\bOS\s*\.\s*shell_open\b/,
-  /\bOS\s*\.\s*(?:get|set)_environment\b/,
+  /\bOS\b/,\n  /\bEngine\b/,\n  /\bRenderingServer\b/,\n  /\bDisplayServer\b/,\n  /\bProjectSettings\b/,\n  /\bResourceLoader\b/,\n  /\bSceneTree\b/,\n  /\bget_tree\s*\(/,\n  /\bget_node\s*\(/,\n  /\bget_viewport\s*\(/,\n  /\b(?:load|preload)\s*\(/,\n  /\bfunc\s+_init\s*\(/,\n  /@tool\b/,
   /\bFileAccess\b/,
   /\bDirAccess\b/,
   /\bHTTPRequest\b/,
@@ -80,8 +80,12 @@ export function validateAurixWorkspaceChange(input: unknown): AurixWorkspaceVali
     if (bytes > 16_000) return { ok: false, error: "Each generated file is limited to 16 KB." };
     totalBytes += bytes;
     if (totalBytes > 32_000) return { ok: false, error: "A workspace change is limited to 32 KB total." };
-    if (path.endsWith(".gd") && BLOCKED_RUNTIME_APIS.some(pattern => pattern.test(content))) {
-      return { ok: false, error: "The generated script requests a restricted system, file or network API." };
+    if (!/^\s*extends\s+RefCounted\b/m.test(content) ||
+        !/^\s*func\s+build_preview\s*\(\s*\)\s*->\s*Control\s*:/m.test(content)) {
+      return { ok: false, error: "Generated scripts must extend RefCounted and expose build_preview() -> Control." };
+    }
+    if (BLOCKED_RUNTIME_APIS.some(pattern => pattern.test(content))) {
+      return { ok: false, error: "The generated script requests a restricted system, scene, file or network API." };
     }
     files.push({ path, content });
   }
