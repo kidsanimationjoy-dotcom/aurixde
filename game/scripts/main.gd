@@ -3236,7 +3236,10 @@ func _on_aurix_history_selected(index: int) -> void:
 	if index >= 0 and index < aurix_draft_history_data.size():
 		last_ai_draft_id = aurix_draft_history_ids[index]
 		last_ai_draft_kind = aurix_draft_history_kinds[index]
-		last_ai_pull_request_number = aurix_draft_history_pull_request_numbers[index]
+		var selected_pull_request_number := aurix_draft_history_pull_request_numbers[index]
+		if selected_pull_request_number != last_ai_pull_request_number:
+			aurix_ci_auto_repair_attempts = 0
+		last_ai_pull_request_number = selected_pull_request_number
 		last_ai_pull_request_draft_id = aurix_draft_history_pull_request_draft_ids[index]
 		_show_aurix_preview(aurix_draft_history_data[index])
 		aurix_compare_preview.visible = false
