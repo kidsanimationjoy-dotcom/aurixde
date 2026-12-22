@@ -114,6 +114,103 @@ export class AurixGitHubWorkspace {
     return token;
   }
 
+  async getPullRequestChecks(number: number, requestId: string): Promise<{
+    number: number;
+    url: string;
+    branch: string;
+    status: "pending" | "success" | "failure" | "unknown";
+    checks: Array<{ name: string; status: string; conclusion: string; summary: string }>;
+  }> {
+    if (!Number.isInteger(number) || number < 1) throw new Error("A valid AURIX pull request number is required.");
+    const key = safeIdentifier(requestId);
+    if (!key) throw new Error("A valid workspace request ID is required.");
+    const token = await this.installationToken();
+    const root = "/repos/" + this.config.owner + "/" + this.config.repository;
+    const expectedBranch = "aurix/workspace-" + key;
+    const pull = await this.jsonRequest(root + "/pulls/" + number, "GET", token);
+    const head = pull.head as Record<string, unknown> | undefined;
+    if (head?.ref !== expectedBranch || typeof head.sha !== "string") {
+      throw new Error("The pull request does not belong to this AURIX workspace draft.");
+    }
+    const checksResponse = await this.jsonRequest(root + "/commits/" + head.sha + "/check-runs?per_page=100", "GET", token);
+    const runs = Array.isArray(checksResponse.check_runs) ? checksResponse.check_runs : [];
+    const checks = runs.filter((run): run is Record<string, unknown> => !!run && typeof run === "object")
+      .map(run => {
+        const output = run.output && typeof run.output === "object" ? run.output as Record<string, unknown> : {};
+        return {
+          name: typeof run.name === "string" ? run.name.slice(0, 120) : "Unnamed check",
+          status: typeof run.status === "string" ? run.status : "unknown",
+          conclusion: typeof run.conclusion === "string" ? run.conclusion : "",
+          summary: String(output.summary ?? output.title ?? "").slice(0, 1200)
+        };
+      });
+    let status: "pending" | "success" | "failure" | "unknown" = "unknown";
+    if (checks.length > 0) {
+      if (checks.some(check => check.status !== "completed")) status = "pending";
+      else if (checks.some(check => !["success", "neutral", "skipped"].includes(check.conclusion))) status = "failure";
+      else status = "success";
+    }
+    return {
+      number,
+      url: typeof pull.html_url === "string" ? pull.html_url : "",
+      branch: expectedBranch,
+      status,
+      checks
+    };
+  }
+
+  async updateDraftPullRequest(input: unknown, number: number, branchDraftId: string): Promise<AurixPullRequestResult> {
+    const validated = validateAurixWorkspaceChange(input);
+    if (!validated.ok) throw new Error(validated.error);
+    if (!Number.isInteger(number) || number < 1) throw new Error("A valid AURIX pull request number is required.");
+    const key = safeIdentifier(branchDraftId);
+    if (!key) throw new Error("A valid workspace request ID is required.");
+    const token = await this.installationToken();
+    const root = "/repos/" + this.config.owner + "/" + this.config.repository;
+    const branch = "aurix/workspace-" + key;
+    const pull = await this.jsonRequest(root + "/pulls/" + number, "GET", token);
+    const head = pull.head as Record<string, unknown> | undefined;
+    if (head?.ref !== branch || typeof head.sha !== "string") {
+      throw new Error("The pull request does not belong to this AURIX workspace draft.");
+    }
+    const headSha = head.sha;
+    const headCommit = await this.jsonRequest(root + "/git/commits/" + headSha, "GET", token);
+    const baseTreeSha = (headCommit.tree as Record<string, unknown> | undefined)?.sha;
+    if (typeof baseTreeSha !== "string") throw new Error("GitHub pull request tree could not be resolved.");
+
+    const treeEntries = [];
+    for (const file of validated.change.files) {
+      const path = file.path.split("/").map(encodeURIComponent).join("/");
+      const check = await this.fetcher("https://api.github.com" + root + "/contents/" + path + "?ref=" + encodeURIComponent(branch), {
+        method: "GET",
+        headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        signal: AbortSignal.timeout(20_000)
+      });
+      if (!check.ok && check.status !== 404) throw new Error("GitHub could not verify a generated workspace file.");
+      const blob = await this.jsonRequest(root + "/git/blobs", "POST", token, { content: file.content, encoding: "utf-8" });
+      if (typeof blob.sha !== "string") throw new Error("GitHub did not create a revised source blob.");
+      treeEntries.push({ path: file.path, mode: "100644", type: "blob", sha: blob.sha });
+    }
+    const tree = await this.jsonRequest(root + "/git/trees", "POST", token, { base_tree: baseTreeSha, tree: treeEntries });
+    if (typeof tree.sha !== "string") throw new Error("GitHub did not create the revised workspace tree.");
+    const commit = await this.jsonRequest(root + "/git/commits", "POST", token, {
+      message: "AURIX: revise " + validated.change.title,
+      tree: tree.sha,
+      parents: [headSha]
+    });
+    if (typeof commit.sha !== "string") throw new Error("GitHub did not create the revised workspace commit.");
+    await this.jsonRequest(root + "/git/refs/heads/" + encodeURIComponent(branch), "PATCH", token, {
+      sha: commit.sha,
+      force: false
+    });
+    return {
+      number,
+      url: typeof pull.html_url === "string" ? pull.html_url : "",
+      branch,
+      reused: true
+    };
+  }
+
   async createDraftPullRequest(input: unknown, requestId: string): Promise<AurixPullRequestResult> {
     const validated = validateAurixWorkspaceChange(input);
     if (!validated.ok) throw new Error(validated.error);
