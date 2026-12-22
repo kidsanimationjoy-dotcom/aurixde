@@ -20,6 +20,7 @@ import { MatchmakingQueue, type MatchGameMode } from "./matchmaking.js";
 import { PlayerPresence } from "./playerPresence.js";
 import { getStoreCard, listStoreCards } from "./cardStore.js";
 import { RedisMatchmakingCoordinator, type GlobalMatchTicket, type RegionEndpoint } from "./redisMatchmaking.js";
+import { AurixGitHubWorkspace } from "./aurixGithub.js";
 
 const app = express();
 const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? "").split(",").map(origin => origin.trim()).filter(Boolean);
@@ -238,6 +239,22 @@ const aiGateway = new AiGateway({
   maxRequestsPerMinute: 8,
   providers: configuredAiProviders
 });
+
+const githubAppId = process.env.AURIX_GITHUB_APP_ID ?? "";
+const githubInstallationId = process.env.AURIX_GITHUB_INSTALLATION_ID ?? "";
+const githubPrivateKey = (process.env.AURIX_GITHUB_PRIVATE_KEY ?? "").replace(/\\n/g, "\n");
+const githubRepository = (process.env.AURIX_GITHUB_REPOSITORY ?? "").split("/");
+const githubWorkspaceConfigured = Boolean(githubAppId && githubInstallationId && githubPrivateKey && githubRepository.length === 2 && githubRepository.every(Boolean));
+const aurixGithubWorkspace = githubWorkspaceConfigured
+  ? new AurixGitHubWorkspace({
+      appId: githubAppId,
+      installationId: githubInstallationId,
+      privateKey: githubPrivateKey,
+      owner: githubRepository[0],
+      repository: githubRepository[1],
+      baseBranch: process.env.AURIX_GITHUB_BASE_BRANCH ?? "main"
+    })
+  : null;
 const MAX_ROOM_PLAYERS = 50;
 const ATTACK_COOLDOWN_MS = 900;
 const REPAIR_COOLDOWN_MS = 15000;
