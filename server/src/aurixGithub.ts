@@ -154,8 +154,11 @@ export class AurixGitHubWorkspace {
         headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
         signal: AbortSignal.timeout(20_000)
       });
-      if (check.ok) throw new Error("A generated workspace file already exists. Ask AURIX to create a new filename.");
-      if (check.status !== 404) throw new Error("GitHub could not verify that a generated file path is unused.");
+      if (!check.ok && check.status !== 404) {
+        throw new Error("GitHub could not verify a generated workspace file path.");
+      }
+      // Existing files can be revised only within aurix_generated; the resulting
+      // draft pull request still requires human review before it can be merged.
     }
 
     await this.jsonRequest(root + "/git/refs", "POST", token, { ref: "refs/heads/" + branch, sha: baseSha });
