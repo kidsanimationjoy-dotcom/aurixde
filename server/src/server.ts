@@ -1127,9 +1127,11 @@ io.on("connection", async socket => {
       }
     }
     const repairPullRequestNumber = Number(payload?.repairPullRequestNumber ?? 0);
+    const repairPullRequestDraftId = String(payload?.repairPullRequestDraftId ?? "");
     if (repairPullRequestNumber > 0) {
       if (!aurixGithubWorkspace || !previousDraft || previousDraft.kind !== "workspace_change" ||
-          repairPullRequestNumber !== previousPullRequestNumber || !previousPullRequestDraftId) {
+          repairPullRequestNumber !== previousPullRequestNumber || !previousPullRequestDraftId ||
+          repairPullRequestDraftId !== previousPullRequestDraftId) {
         return ack?.({ ok: false, error: "Select the saved workspace draft linked to the failed GitHub pull request before asking AURIX to repair it." });
       }
       try {
