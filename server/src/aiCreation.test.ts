@@ -47,6 +47,9 @@ test("code remains bounded preview text and never becomes executable", () => {
 test("workspace change prompts specify the isolated generated-file contract", () => {
   const prompt = buildAiCreationPrompt({ kind: "workspace_change", prompt: "Create a small status panel." }, 3);
   assert.match(prompt, /aurix_generated/);
-  assert.match(prompt, /Never edit existing project/);
+  assert.match(prompt, /Never edit existing core project/);
+  assert.match(prompt, /revisions may update only the previously generated files/);
+  assert.match(prompt, /isolated headless preview test/);
+  assert.match(prompt, /must never execute on the game server/);
   assert.match(prompt, /Do not use OS, FileAccess/);
 });
