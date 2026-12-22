@@ -80,7 +80,7 @@ test("rejects invalid workspace changes before making network calls", async () =
   await assert.rejects(() => client.createDraftPullRequest({
     ...change,
     files: [{ ...change.files[0], path: "server/src/server.ts" }]
-  }));
+  }, "invalid-1"));
   assert.equal(calls.length, 0);
 });
 
