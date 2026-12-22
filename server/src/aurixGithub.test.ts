@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { AurixGitHubWorkspace } from "./aurixGithub.js";
 
-function fixture() {
+function fixture(existingFile = false) {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const calls: Array<{ url: string; method: string; body?: Record<string, unknown>; headers?: HeadersInit }> = [];
   const fakeFetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -22,8 +22,8 @@ function fixture() {
     } else if (url.endsWith("/git/commits/base-sha")) {
       payload = { tree: { sha: "base-tree" } };
     } else if (url.includes("/contents/")) {
-      payload = { message: "Not Found" };
-      status = 404;
+      payload = existingFile ? { name: "status_panel.gd" } : { message: "Not Found" };
+      status = existingFile ? 200 : 404;
     } else if (url.endsWith("/git/refs")) {
       payload = { ref: "refs/heads/aurix/workspace-request123" };
       status = 201;
@@ -92,4 +92,14 @@ test("rejects an invalid GitHub App configuration", () => {
     owner: "example",
     repository: "game"
   }));
+});
+
+
+test("allows an approved revision to replace a file inside the generated workspace", async () => {
+  const { client, calls } = fixture(true);
+  const result = await client.createDraftPullRequest(change, "request-update");
+  assert.equal(result.number, 42);
+  const treeCall = calls.find(call => call.url.endsWith("/git/trees"));
+  assert.ok(treeCall);
+  assert.equal((treeCall?.body?.tree as Array<{ path: string }>)[0].path, change.files[0].path);
 });
