@@ -3493,8 +3493,9 @@ func _request_aurix_ci_repair(auto_triggered: bool = false) -> void:
 	if specialist_select:
 		specialist_select.select(1)
 	prompt_editor.text = "Fix the CI failures from my latest AURIX workspace pull request."
+	var pending_before := pending_request_kind.size()
 	_send_ai_prompt()
-	if auto_triggered:
+	if auto_triggered and pending_request_kind.size() > pending_before:
 		ai_creation_status.text = "AUTO-PREPARING CI REPAIR %d/2 • approval is still required." % aurix_ci_auto_repair_attempts
 
 
