@@ -140,6 +140,8 @@ var aurix_schedule_ids: Array[String] = []
 var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
 var last_ai_draft_kind := ""
+var code_toggle_button: Button
+var chat_send_button: Button
 var aurix_memory_list: ItemList
 var aurix_memory_ids: Array[String] = []
 var aurix_draft_history_list: ItemList
@@ -655,9 +657,9 @@ func _build_hud() -> void:
 	prompt_editor.placeholder_text = "Describe an original character, peaceful world or game feature..."
 	prompt_editor.custom_minimum_size = Vector2(320, 90)
 	chat_column.add_child(prompt_editor)
-	var code_toggle := Button.new()
-	code_toggle.text = "OPEN CODE EDITOR"
-	chat_column.add_child(code_toggle)
+	code_toggle_button = Button.new()
+	code_toggle_button.text = "OPEN CODE EDITOR"
+	chat_column.add_child(code_toggle_button)
 	code_editor = CodeEdit.new()
 	code_editor.custom_minimum_size = Vector2(320, 90)
 	code_editor.gutters_draw_line_numbers = true
@@ -762,10 +764,10 @@ func _build_hud() -> void:
 	delete_memory_button.text = "DELETE SELECTED NOTE"
 	delete_memory_button.pressed.connect(_delete_selected_aurix_memory)
 	chat_column.add_child(delete_memory_button)
-	var send := Button.new()
-	send.text = "SEND PROMPT"
-	send.pressed.connect(_send_ai_prompt)
-	chat_column.add_child(send)
+	chat_send_button = Button.new()
+	chat_send_button.text = "SEND PROMPT"
+	chat_send_button.pressed.connect(_send_ai_prompt)
+	chat_column.add_child(chat_send_button)
 	var evolution_title := Label.new()
 	evolution_title.text = "AURIX EVOLUTION"
 	chat_column.add_child(evolution_title)
@@ -838,11 +840,11 @@ func _build_hud() -> void:
 	cancel_schedule.pressed.connect(_cancel_selected_aurix_schedule)
 	schedule_actions.add_child(cancel_schedule)
 	chat_column.add_child(schedule_actions)
-	code_toggle.pressed.connect(func():
+	code_toggle_button.pressed.connect(func():
 		code_editor.visible = not code_editor.visible
 		prompt_editor.visible = not code_editor.visible
-		code_toggle.text = "BACK TO CHAT" if code_editor.visible else "OPEN CODE EDITOR"
-		send.text = "SEND CODE FOR REVIEW" if code_editor.visible else "SEND PROMPT"
+		code_toggle_button.text = "BACK TO CHAT" if code_editor.visible else "OPEN CODE EDITOR"
+		chat_send_button.text = "SEND CODE FOR REVIEW" if code_editor.visible else "SEND PROMPT"
 	)
 	var chat_visible := true
 	chat_button.pressed.connect(func():
@@ -2597,11 +2599,17 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 							workspace_preview += str(workspace_file.get("content", "")) + String.chr(10) + String.chr(10)
 					code_editor.text = workspace_preview
 					code_editor.visible = true
+					prompt_editor.visible = false
+					code_toggle_button.text = "BACK TO CHAT"
+					chat_send_button.text = "SEND CODE FOR REVIEW"
 				else:
 					var code_value := str(draft_data.get("code", ""))
 					if not code_value.is_empty():
 						code_editor.text = code_value
 						code_editor.visible = true
+						prompt_editor.visible = false
+						code_toggle_button.text = "BACK TO CHAT"
+						chat_send_button.text = "SEND CODE FOR REVIEW"
 			else:
 				ai_creation_status.text = str(response.get("error", "AURIX could not create this draft."))
 				chat_output.text = ai_creation_status.text
@@ -3272,6 +3280,14 @@ func _load_aurix_memory() -> void:
 func _start_new_aurix_code_task() -> void:
 	last_ai_draft_id = ""
 	last_ai_draft_kind = ""
+	if code_editor:
+		code_editor.visible = false
+	if prompt_editor:
+		prompt_editor.visible = true
+	if code_toggle_button:
+		code_toggle_button.text = "OPEN CODE EDITOR"
+	if chat_send_button:
+		chat_send_button.text = "SEND PROMPT"
 	ai_creation_status.text = "NEW CODE TASK READY • the next Code prompt will create a separate workspace feature."
 
 
