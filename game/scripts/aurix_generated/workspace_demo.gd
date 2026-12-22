@@ -1,11 +1,7 @@
 extends RefCounted
 
-func feature_title() -> String:
-	return "AURIX Workspace Demo"
-
-
-func feature_description() -> String:
-	return "A sample reviewed UI feature showing how generated previews stay separate from live room state."
+const FEATURE_TITLE := "AURIX Workspace Demo"
+const FEATURE_DESCRIPTION := "A sample reviewed UI feature showing how generated previews stay separate from live room state."
 
 
 func build_preview() -> Control:
