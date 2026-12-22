@@ -18,6 +18,7 @@ export function buildAiCreationPrompt(request: AiCreationRequest, maxCharacterTr
     'For code_preview only, include "code":"bounded source text".',
     'For workspace_change only, include "workspaceChange":{"title":"short change title","summary":"what the change does","files":[{"path":"game/scripts/aurix_generated/example.gd","content":"complete GDScript source"}]}.',
     "Workspace changes must contain 1–4 new files under game/scripts/aurix_generated/ only. Never edit existing project, server, authentication, networking, or project configuration files.",
+    "When revising a previous workspace draft, reuse the existing generated file path for the feature being changed so the approved pull request updates that file. For a new feature, choose a new unique filename.",
     "Each generated GDScript must extend RefCounted and implement func build_preview() -> Control:. Return one self-contained UI Control tree. Do not define _init, @tool, Node lifecycle hooks, gameplay/physics nodes, scene-tree access, resource loading, or system/file/network APIs.",
     "The generated preview is loaded only after its pull request is reviewed and merged, and only when a player explicitly selects Preview. It must not change the live match or access other game nodes.",
     "Do not use OS, FileAccess, DirAccess, HTTPRequest, WebSocketPeer, TCPServer, StreamPeer, JavaScriptBridge, ClassDB or ProjectSettings APIs in generated scripts.",
