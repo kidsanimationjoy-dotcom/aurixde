@@ -36,17 +36,15 @@ func get_feature_metadata(filename: String) -> Dictionary:
 	var script_resource := generated_script as Script
 	if not script_resource.can_instantiate():
 		return {}
-	var instance: Variant = script_resource.new()
+	var constants: Dictionary = script_resource.get_script_constant_map()
 	var title := filename.trim_suffix(".gd").replace("_", " ").capitalize()
 	var description := "AURIX-generated UI feature."
-	if instance.has_method("feature_title"):
-		var title_value: Variant = instance.call("feature_title")
-		if title_value is String and not title_value.strip_edges().is_empty():
-			title = title_value.strip_edges().substr(0, 60)
-	if instance.has_method("feature_description"):
-		var description_value: Variant = instance.call("feature_description")
-		if description_value is String and not description_value.strip_edges().is_empty():
-			description = description_value.strip_edges().substr(0, 180)
+	var title_value: Variant = constants.get("FEATURE_TITLE", "")
+	var description_value: Variant = constants.get("FEATURE_DESCRIPTION", "")
+	if title_value is String and not title_value.strip_edges().is_empty():
+		title = title_value.strip_edges().substr(0, 60)
+	if description_value is String and not description_value.strip_edges().is_empty():
+		description = description_value.strip_edges().substr(0, 180)
 	return {"filename": filename, "title": title, "description": description}
 
 
