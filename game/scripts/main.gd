@@ -162,6 +162,11 @@ var aurix_preview: Control
 var aurix_workspace_runtime: Node
 var aurix_workspace_features_list: ItemList
 var aurix_workspace_preview_container: VBoxContainer
+var aurix_home_features_controls: VBoxContainer
+var aurix_home_features_list: ItemList
+var aurix_home_features_status: Label
+var aurix_home_features_preview: VBoxContainer
+var aurix_home_feature_names: Array[String] = []
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -1291,6 +1296,7 @@ func _build_startup_flow() -> void:
 	for entry in [
 		{"label": "PLAY", "section": "play"},
 		{"label": "AURIX AI", "section": "aurix"},
+		{"label": "AURIX BUILDS", "section": "aurix_features"},
 		{"label": "CHARACTERS", "section": "characters"},
 		{"label": "STORE", "section": "store"},
 		{"label": "TOURNAMENTS", "section": "tournaments"},
@@ -1405,6 +1411,40 @@ func _build_startup_flow() -> void:
 	profile_stats_request = HTTPRequest.new()
 	add_child(profile_stats_request)
 	profile_stats_request.request_completed.connect(_on_profile_stats_completed)
+
+	aurix_home_features_controls = VBoxContainer.new()
+	aurix_home_features_controls.add_theme_constant_override("separation", 10)
+	aurix_home_features_controls.visible = false
+	var aurix_home_features_heading := Label.new()
+	aurix_home_features_heading.text = "YOUR MERGED AURIX BUILDS"
+	aurix_home_features_controls.add_child(aurix_home_features_heading)
+	aurix_home_features_status = Label.new()
+	aurix_home_features_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aurix_home_features_status.text = "Reviewed and merged AURIX features appear here after a game update."
+	aurix_home_features_controls.add_child(aurix_home_features_status)
+	aurix_home_features_list = ItemList.new()
+	aurix_home_features_list.custom_minimum_size = Vector2(0, 150)
+	aurix_home_features_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aurix_home_features_list.select_mode = ItemList.SELECT_SINGLE
+	aurix_home_features_list.item_selected.connect(_on_aurix_home_feature_selected)
+	aurix_home_features_controls.add_child(aurix_home_features_list)
+	var aurix_home_preview_button := Button.new()
+	aurix_home_preview_button.text = "OPEN SELECTED AURIX BUILD"
+	aurix_home_preview_button.pressed.connect(_preview_selected_aurix_home_feature)
+	aurix_home_features_controls.add_child(aurix_home_preview_button)
+	var aurix_home_refresh_button := Button.new()
+	aurix_home_refresh_button.text = "REFRESH BUILDS"
+	aurix_home_refresh_button.pressed.connect(_refresh_aurix_home_features)
+	aurix_home_features_controls.add_child(aurix_home_refresh_button)
+	aurix_home_features_preview = VBoxContainer.new()
+	aurix_home_features_preview.custom_minimum_size = Vector2(0, 120)
+	aurix_home_features_controls.add_child(aurix_home_features_preview)
+	var aurix_home_back_button := Button.new()
+	aurix_home_back_button.text = "BACK TO HOME"
+	aurix_home_back_button.pressed.connect(func(): _show_startup_page("home"))
+	aurix_home_features_controls.add_child(aurix_home_back_button)
+	column.add_child(aurix_home_features_controls)
+
 	_show_startup_page("splash")
 
 func _show_startup_page(page: String) -> void:
@@ -1420,6 +1460,7 @@ func _show_startup_page(page: String) -> void:
 	settings_controls.visible = false
 	missions_controls.visible = false
 	profile_stats_controls.visible = page == "stats"
+	aurix_home_features_controls.visible = false
 	startup_section_status.visible = page == "home" or page == "section"
 	primary.visible = page != "home"
 	secondary.visible = page != "home"
@@ -1497,6 +1538,10 @@ func _open_home_section(section: String) -> void:
 			startup_heading.text = "MEET AURIX"
 			startup_description.text = "One AI conversation for original characters, peaceful environments, room experiences and code drafts within your permissions."
 			startup_section_status.text = "Generated drafts never execute automatically."
+		"aurix_features":
+			startup_heading.text = "AURIX BUILDS"
+			startup_description.text = "Explore reviewed features created by AURIX and included in this game build. These previews do not change an active match."
+			startup_section_status.text = "Only merged features included in this installed game version appear here."
 		"characters":
 			startup_heading.text = "CHARACTER COLLECTION"
 			startup_description.text = "Build an original character identity with cosmetic traits, outfits and visual customisation."
@@ -1524,6 +1569,10 @@ func _open_home_section(section: String) -> void:
 			settings_controls.visible = true
 	startup_page = "play" if section == "play" else "section"
 	startup_nav_grid.visible = false
+	aurix_home_features_controls.visible = section == "aurix_features"
+	if section == "aurix_features":
+		_refresh_aurix_home_features()
+		return
 	settings_controls.visible = section == "settings"
 	profile_stats_controls.visible = section == "profile"
 	missions_controls.visible = section == "missions"
@@ -3449,6 +3498,49 @@ func _update_aurix_schedule_list(messages: Array) -> void:
 		aurix_schedule_list.add_item("%ds • %s" % [remaining, message.left(54)])
 	if aurix_schedule_ids.is_empty():
 		aurix_care_status.text = "No pending scheduled messages."
+
+func _refresh_aurix_home_features() -> void:
+	if not aurix_workspace_runtime or not aurix_home_features_list:
+		return
+	aurix_home_feature_names.clear()
+	aurix_home_features_list.clear()
+	for feature in aurix_workspace_runtime.call("list_features"):
+		var filename := str(feature)
+		aurix_home_feature_names.append(filename)
+		aurix_home_features_list.add_item(filename.trim_suffix(".gd").replace("_", " ").capitalize())
+	if aurix_home_feature_names.is_empty():
+		aurix_home_features_status.text = "NO MERGED BUILDS YET • approved code appears here after review, merge and a game update."
+	else:
+		aurix_home_features_status.text = "%d MERGED FEATURE(S) READY • select one to open its read-only preview." % aurix_home_feature_names.size()
+	for child in aurix_home_features_preview.get_children():
+		child.queue_free()
+
+
+func _on_aurix_home_feature_selected(index: int) -> void:
+	if index >= 0 and index < aurix_home_feature_names.size():
+		aurix_home_features_status.text = "SELECTED • " + aurix_home_feature_names[index]
+
+
+func _preview_selected_aurix_home_feature() -> void:
+	if not aurix_workspace_runtime or not aurix_home_features_list:
+		return
+	var selected := aurix_home_features_list.get_selected_items()
+	if selected.is_empty() or selected[0] >= aurix_home_feature_names.size():
+		aurix_home_features_status.text = "Select a merged AURIX build first."
+		return
+	for child in aurix_home_features_preview.get_children():
+		child.queue_free()
+	var preview_parent := VBoxContainer.new()
+	preview_parent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aurix_home_features_preview.add_child(preview_parent)
+	var filename := aurix_home_feature_names[selected[0]]
+	var loaded := bool(aurix_workspace_runtime.call("preview_feature", filename, preview_parent))
+	if loaded:
+		aurix_home_features_status.text = "PREVIEWING • %s • read-only, no live match changes." % filename
+	else:
+		preview_parent.queue_free()
+		aurix_home_features_status.text = "Could not load this merged feature preview. It may need a newer game build."
+
 
 func _refresh_aurix_workspace_features() -> void:
 	if not aurix_workspace_features_list or not aurix_workspace_runtime:
