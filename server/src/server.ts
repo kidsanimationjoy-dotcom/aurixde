@@ -1342,17 +1342,30 @@ io.on("connection", async socket => {
       const previousDraftId = String(record.previousPullRequestDraftId ?? "");
       if (previousNumber > 0 && previousDraftId) {
         const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === previousDraftId);
-        if (!linkedRecord || linkedRecord.createdBy !== playerId ||
-            linkedRecord.pullRequestNumber !== previousNumber ||
-            linkedRecord.draft.kind !== "workspace_change") {
-          return ack?.({ ok: false, error: "The pull request to revise is not linked to your saved AURIX workspace draft." });
+        if (linkedRecord) {
+          if (linkedRecord.createdBy !== playerId || linkedRecord.pullRequestNumber !== previousNumber ||
+              linkedRecord.draft.kind !== "workspace_change") {
+            return ack?.({ ok: false, error: "The pull request to revise is not linked to your saved AURIX workspace draft." });
+          }
+        } else {
+          const linkedVersion = await authService.getAurixDraftVersion(playerId, previousDraftId);
+          if (!linkedVersion || linkedVersion.kind !== "workspace_change" ||
+              Number(linkedVersion.githubPullRequestNumber ?? 0) !== previousNumber ||
+              String(linkedVersion.githubPullRequestDraftId ?? "") !== previousDraftId) {
+            return ack?.({ ok: false, error: "The pull request to revise is not linked to your saved AURIX workspace draft." });
+          }
         }
       }
       const pullRequest = previousNumber > 0 && previousDraftId
         ? await aurixGithubWorkspace.updateDraftPullRequest(record.draft.workspaceChange, previousNumber, previousDraftId)
         : await aurixGithubWorkspace.createDraftPullRequest(record.draft.workspaceChange, record.id);
+      const branchDraftId = previousNumber > 0 && previousDraftId ? previousDraftId : record.id;
+      const persisted = await authService.setAurixDraftPullRequest(
+        playerId, room.code, room.createdAt, record.id, pullRequest.number, branchDraftId
+      );
+      if (!persisted) return ack?.({ ok: false, error: "GitHub created the pull request, but its link could not be saved. Please retry the status refresh." });
       record.pullRequestNumber = pullRequest.number;
-      record.pullRequestBranchDraftId = previousNumber > 0 && previousDraftId ? previousDraftId : record.id;
+      record.pullRequestBranchDraftId = branchDraftId;
       return ack?.({ ok: true, pullRequest, reviewRequired: true, merged: false, appliedToLiveGame: false });
     } catch (error) {
       const message = error instanceof Error ? error.message : "GitHub could not create the AURIX pull request.";
