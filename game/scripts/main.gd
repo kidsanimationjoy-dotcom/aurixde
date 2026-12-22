@@ -3293,6 +3293,14 @@ func _update_aurix_schedule_list(messages: Array) -> void:
 	if aurix_schedule_ids.is_empty():
 		aurix_care_status.text = "No pending scheduled messages."
 
+func _is_vibe_code_request(prompt: String) -> bool:
+	var normalized := prompt.strip_edges().to_lower()
+	for prefix in ["build ", "create ", "write ", "generate ", "implement ", "add ", "make "]:
+		if normalized.begins_with(prefix):
+			return true
+	return normalized.contains("vibe code") or normalized.contains("write a script") or normalized.contains("create a script")
+
+
 func _send_ai_prompt() -> void:
 	if not bool(network_bridge.get("is_socket_connected")):
 		chat_output.text = "Connect to the HACKATHON server before sending a prompt."
@@ -3302,12 +3310,30 @@ func _send_ai_prompt() -> void:
 	if prompt_text.is_empty():
 		chat_output.text = "Type a creation request first."
 		return
+	var specialist := ["general", "code", "visual", "world"][clampi(specialist_select.selected, 0, 3)]
 	var message_text := "Review this GDScript preview and suggest safe improvements:" + String.chr(10) + prompt_text if is_code_view else prompt_text
 	chat_history.append({"role": "user", "content": message_text})
 	while chat_history.size() > 12:
 		chat_history.pop_front()
-	var specialist := ["general", "code", "visual", "world"][clampi(specialist_select.selected, 0, 3)]
+
+	# Keep one player-facing chat: explicit build requests from the Code route
+	# enter the existing plan -> generate -> review -> repair draft pipeline.
+	# Generated source remains a non-executable preview pending future sandbox work.
+	if specialist == "code" and not is_code_view and _is_vibe_code_request(prompt_text):
+		var create_id: int = network_bridge.call("emit_with_ack", "ai:create", {"kind": "workspace_change", "prompt": prompt_text})
+		if create_id < 0:
+			chat_output.text = "Could not send the vibe-coding request. Check your connection."
+			return
+		pending_request_kind[create_id] = "ai-create"
+		chat_output.text = "AURIX IS PLANNING YOUR CODE DRAFT… Your match continues while it works."
+		ai_creation_status.text = "VIBE-CODING REQUEST • PLAN → GENERATE → REVIEW"
+		prompt_editor.clear()
+		return
+
 	var request_id: int = network_bridge.call("emit_with_ack", "ai:chat", {"messages": chat_history, "specialist": specialist})
+	if request_id < 0:
+		chat_output.text = "Could not send the request. Check your connection."
+		return
 	pending_request_kind[request_id] = "ai-chat"
 	chat_output.text = "AI IS THINKING… Your match continues while the AI works."
 	if is_code_view:
