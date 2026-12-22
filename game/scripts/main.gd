@@ -684,6 +684,10 @@ func _build_hud() -> void:
 	approve_draft_button.text = "APPROVE & SAVE TO ROOM"
 	approve_draft_button.pressed.connect(_approve_ai_draft)
 	chat_column.add_child(approve_draft_button)
+	var github_workspace_button := Button.new()
+	github_workspace_button.text = "SEND APPROVED CODE TO GITHUB"
+	github_workspace_button.pressed.connect(_publish_aurix_workspace)
+	chat_column.add_child(github_workspace_button)
 	var load_draft_history_button := Button.new()
 	load_draft_history_button.text = "LOAD SAVED DRAFT HISTORY"
 	load_draft_history_button.pressed.connect(_load_aurix_draft_history)
@@ -2549,10 +2553,22 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				var summary := str(draft.get("summary", "AURIX created a room draft."))
 				chat_output.text = summary
 				ai_creation_status.text = "DRAFT READY • %s • %s RANK • PENDING YOUR APPROVAL" % [str(draft.get("draft", {}).get("kind", "creation")).to_upper(), str(response.get("rank", "Spark")).to_upper()]
-				var code_value := str(draft.get("draft", {}).get("code", ""))
-				if not code_value.is_empty():
-					code_editor.text = code_value
+				var draft_data: Dictionary = draft.get("draft", {})
+				var workspace_change: Dictionary = draft_data.get("workspaceChange", {})
+				if not workspace_change.is_empty():
+					var workspace_files: Array = workspace_change.get("files", [])
+					var workspace_preview := ""
+					for workspace_file in workspace_files:
+						if workspace_file is Dictionary:
+							workspace_preview += "# FILE: " + str(workspace_file.get("path", "")) + String.chr(10)
+							workspace_preview += str(workspace_file.get("content", "")) + String.chr(10) + String.chr(10)
+					code_editor.text = workspace_preview
 					code_editor.visible = true
+				else:
+					var code_value := str(draft_data.get("code", ""))
+					if not code_value.is_empty():
+						code_editor.text = code_value
+						code_editor.visible = true
 			else:
 				ai_creation_status.text = str(response.get("error", "AURIX could not create this draft."))
 				chat_output.text = ai_creation_status.text
@@ -2588,6 +2604,14 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				ai_creation_status.text = "APPROVED • SAVED TO THIS ROOM'S DRAFT BOARD. It does not alter the live match."
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not approve this draft."))
+			return
+		if request_kind == "ai-workspace-publish":
+			if response.get("ok", false):
+				var pull_request: Dictionary = response.get("pullRequest", {})
+				ai_creation_status.text = "GITHUB DRAFT PR #%d CREATED • REVIEW AND CI REQUIRED • NOT MERGED" % int(pull_request.get("number", 0))
+				chat_output.text = str(pull_request.get("url", "AURIX workspace pull request created."))
+			else:
+				ai_creation_status.text = str(response.get("error", "Could not create the GitHub pull request."))
 			return
 		if request_kind == "aurix-memory-save":
 			if response.get("ok", false):
@@ -3210,6 +3234,21 @@ func _load_aurix_memory() -> void:
 	pending_request_kind[request_id] = "aurix-memory-load"
 	ai_creation_status.text = "LOADING PRIVATE ROOM MEMORY…"
 
+func _publish_aurix_workspace() -> void:
+	if last_ai_draft_id.is_empty():
+		ai_creation_status.text = "Create and approve a workspace change first."
+		return
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Reconnect to the game server before sending to GitHub."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:workspace:pull-request", {"draftId": last_ai_draft_id})
+	if request_id < 0:
+		ai_creation_status.text = "Could not send the GitHub request. Check your connection."
+		return
+	pending_request_kind[request_id] = "ai-workspace-publish"
+	ai_creation_status.text = "SENDING APPROVED WORKSPACE CHANGE TO GITHUB…"
+
+
 func _approve_ai_draft() -> void:
 	if last_ai_draft_id.is_empty():
 		ai_creation_status.text = "Create a room draft first."
@@ -3308,7 +3347,7 @@ func _send_ai_prompt() -> void:
 	# enter the existing plan -> generate -> review -> repair draft pipeline.
 	# Generated source remains a non-executable preview pending future sandbox work.
 	if specialist == "code" and not is_code_view and _is_vibe_code_request(prompt_text):
-		var create_id: int = network_bridge.call("emit_with_ack", "ai:create", {"kind": "code_preview", "prompt": prompt_text})
+		var create_id: int = network_bridge.call("emit_with_ack", "ai:create", {"kind": "workspace_change", "prompt": prompt_text})
 		if create_id < 0:
 			chat_output.text = "Could not send the vibe-coding request. Check your connection."
 			return
