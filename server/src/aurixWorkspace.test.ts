@@ -7,7 +7,7 @@ const valid = {
   summary: "Adds an isolated, reviewable UI helper.",
   files: [{
     path: "game/scripts/aurix_generated/status_panel.gd",
-    content: "extends RefCounted\n\nfunc build_preview() -> Control:\n\tvar panel := PanelContainer.new()\n\treturn panel\n"
+    content: "extends RefCounted\n\nfunc feature_title() -> String:\n\treturn \"Status Panel\"\n\nfunc feature_description() -> String:\n\treturn \"A safe UI preview.\"\n\nfunc build_preview() -> Control:\n\tvar panel := PanelContainer.new()\n\treturn panel\n"
   }]
 };
 
@@ -46,7 +46,7 @@ test("rejects restricted system, file and network APIs in generated scripts", ()
   for (const api of ["OS.execute(\"echo no\")", "FileAccess.open(\"user://x\", 0)", "HTTPRequest.new()", "WebSocketPeer.new()", "Node.new()", "Node3D.new()", "Input.is_action_pressed"]) {
     const result = validateAurixWorkspaceChange({
       ...valid,
-      files: [{ ...valid.files[0], content: "extends RefCounted\nfunc build_preview() -> Control:\n\t" + api + "\n\treturn Control.new()" }]
+      files: [{ ...valid.files[0], content: valid.files[0].content.replace("\\treturn panel", "\\t" + api + "\\n\\treturn panel") }]
     });
     assert.equal(result.ok, false, api);
   }
@@ -55,13 +55,13 @@ test("rejects restricted system, file and network APIs in generated scripts", ()
 test("enforces per-file and total size limits", () => {
   assert.equal(validateAurixWorkspaceChange({
     ...valid,
-    files: [{ ...valid.files[0], content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n" + "x".repeat(16_001) }]
+    files: [{ ...valid.files[0], content: valid.files[0].content + "x".repeat(16_001) }]
   }).ok, false);
   assert.equal(validateAurixWorkspaceChange({
     ...valid,
     files: [0, 1, 2].map(index => ({
       path: `game/scripts/aurix_generated/file_${index}.gd`,
-      content: "extends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()\n" + "x".repeat(11_000)
+      content: valid.files[0].content + "x".repeat(11_000)
     }))
   }).ok, false);
 });
@@ -77,11 +77,12 @@ test("rejects malformed and empty file payloads", () => {
 
 
 test("requires a preview-only RefCounted script interface", () => {
+  const metadata = "\\nfunc feature_title() -> String:\\n\\treturn \"Preview\"\\nfunc feature_description() -> String:\\n\\treturn \"Safe preview\"\\n";
   for (const content of [
-    "extends Node\nfunc build_preview() -> Control:\n\treturn Control.new()",
-    "extends RefCounted\nfunc _init():\n\tpass\nfunc build_preview() -> Control:\n\treturn Control.new()",
-    "@tool\nextends RefCounted\nfunc build_preview() -> Control:\n\treturn Control.new()",
-    "extends RefCounted\nfunc build_preview() -> Control:\n\treturn load(\"res://scene.tscn\")"
+    "extends Node" + metadata + "func build_preview() -> Control:\\n\\treturn Control.new()",
+    "extends RefCounted\\nfunc _init():\\n\\tpass" + metadata + "func build_preview() -> Control:\\n\\treturn Control.new()",
+    "@tool\\nextends RefCounted" + metadata + "func build_preview() -> Control:\\n\\treturn Control.new()",
+    "extends RefCounted" + metadata + "func build_preview() -> Control:\\n\\treturn load(\"res://scene.tscn\")"
   ]) {
     assert.equal(validateAurixWorkspaceChange({
       ...valid,
