@@ -164,6 +164,38 @@ test("PostgreSQL accounts, friendships, exact-instance room invites and match se
     const approvedHistory = await service.listAurixDraftVersions(first.player.id, "R7XK2M", roomStartedAt);
     assert.equal(approvedHistory.find(item => item.id === secondDraft.version.id)?.status, "approved");
 
+    const workspaceDraft = await service.saveAurixDraftVersion(
+      first.player.id, "R7XK2M", roomStartedAt, "Builder", "workspace_change",
+      {
+        kind: "workspace_change",
+        title: "Add a status panel",
+        description: "A safe isolated UI helper.",
+        tags: ["ui"],
+        requiresApproval: true,
+        workspaceChange: {
+          title: "Add a status panel",
+          summary: "Adds a small status preview.",
+          files: [{
+            path: "game/scripts/aurix_generated/status_panel.gd",
+            content: "extends RefCounted\\nfunc build_preview() -> Control:\\n\\treturn Control.new()\\n"
+          }]
+        }
+      },
+      { objective: "Add a status panel", steps: ["Plan", "Generate", "Review"], acceptanceCriteria: ["UI preview"], riskChecks: ["Isolated workspace"] },
+      ["test-provider"], false
+    );
+    assert.equal(workspaceDraft.ok, true);
+    if (!workspaceDraft.ok) throw new Error("AURIX workspace draft was not saved");
+    assert.equal(await service.setAurixDraftPullRequest(
+      first.player.id, "R7XK2M", roomStartedAt, workspaceDraft.version.id, 42, workspaceDraft.version.id
+    ), true);
+    assert.equal(await service.setAurixDraftPullRequest(
+      second.player.id, "R7XK2M", roomStartedAt, workspaceDraft.version.id, 42, workspaceDraft.version.id
+    ), false);
+    const linkedWorkspaceDraft = await service.getAurixDraftVersion(first.player.id, workspaceDraft.version.id);
+    assert.equal(linkedWorkspaceDraft?.githubPullRequestNumber, 42);
+    assert.equal(linkedWorkspaceDraft?.githubPullRequestDraftId, workspaceDraft.version.id);
+
     const nextRoomStartedAt = roomStartedAt + 10;
     const restoredDraft = await service.saveAurixDraftVersion(
       first.player.id, "R7XK2N", nextRoomStartedAt, "Builder", "peaceful_environment",
