@@ -24,6 +24,32 @@ func list_features() -> Array[String]:
 	return features
 
 
+func get_feature_metadata(filename: String) -> Dictionary:
+	if not is_valid_feature_filename(filename):
+		return {}
+	var script_path := GENERATED_FEATURES_PATH.path_join(filename)
+	if not FileAccess.file_exists(script_path):
+		return {}
+	var generated_script: Variant = load(script_path)
+	if not generated_script is Script:
+		return {}
+	var script_resource := generated_script as Script
+	if not script_resource.can_instantiate():
+		return {}
+	var instance: Variant = script_resource.new()
+	var title := filename.trim_suffix(".gd").replace("_", " ").capitalize()
+	var description := "AURIX-generated UI feature."
+	if instance.has_method("feature_title"):
+		var title_value: Variant = instance.call("feature_title")
+		if title_value is String and not title_value.strip_edges().is_empty():
+			title = title_value.strip_edges().substr(0, 60)
+	if instance.has_method("feature_description"):
+		var description_value: Variant = instance.call("feature_description")
+		if description_value is String and not description_value.strip_edges().is_empty():
+			description = description_value.strip_edges().substr(0, 180)
+	return {"filename": filename, "title": title, "description": description}
+
+
 func preview_feature(filename: String, parent: Control) -> bool:
 	if parent == null:
 		return false
