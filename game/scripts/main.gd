@@ -141,6 +141,8 @@ var aurix_schedule_ids: Array[String] = []
 var aurix_auto_care_enabled := false
 var last_ai_draft_id := ""
 var last_ai_draft_kind := ""
+var last_ai_pull_request_number := 0
+var last_ai_pull_request_draft_id := ""
 var code_toggle_button: Button
 var chat_send_button: Button
 var aurix_memory_list: ItemList
@@ -717,6 +719,14 @@ func _build_hud() -> void:
 	github_workspace_button.text = "SEND APPROVED CODE TO GITHUB"
 	github_workspace_button.pressed.connect(_publish_aurix_workspace)
 	chat_column.add_child(github_workspace_button)
+	var check_workspace_ci_button := Button.new()
+	check_workspace_ci_button.text = "CHECK GITHUB CI"
+	check_workspace_ci_button.pressed.connect(_check_aurix_workspace_ci)
+	chat_column.add_child(check_workspace_ci_button)
+	var repair_workspace_ci_button := Button.new()
+	repair_workspace_ci_button.text = "FIX FAILED CI WITH AURIX"
+	repair_workspace_ci_button.pressed.connect(_request_aurix_ci_repair)
+	chat_column.add_child(repair_workspace_ci_button)
 	var new_workspace_task_button := Button.new()
 	new_workspace_task_button.text = "START A NEW CODE TASK"
 	new_workspace_task_button.pressed.connect(_start_new_aurix_code_task)
@@ -2650,10 +2660,26 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 		if request_kind == "ai-workspace-publish":
 			if response.get("ok", false):
 				var pull_request: Dictionary = response.get("pullRequest", {})
-				ai_creation_status.text = "GITHUB DRAFT PR #%d CREATED • REVIEW AND CI REQUIRED • NOT MERGED" % int(pull_request.get("number", 0))
-				chat_output.text = str(pull_request.get("url", "AURIX workspace pull request created."))
+				var previous_pull_request_number := last_ai_pull_request_number
+				last_ai_pull_request_number = int(pull_request.get("number", 0))
+				if previous_pull_request_number == 0:
+					last_ai_pull_request_draft_id = last_ai_draft_id
+				ai_creation_status.text = "GITHUB DRAFT PR #%d UPDATED • REVIEW AND CI REQUIRED • NOT MERGED" % last_ai_pull_request_number
+				chat_output.text = str(pull_request.get("url", "AURIX workspace pull request updated."))
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not create the GitHub pull request."))
+			return
+		if request_kind == "ai-workspace-checks":
+			if response.get("ok", false):
+				var check_result: Dictionary = response.get("checks", {})
+				var check_lines: Array[String] = []
+				for check in check_result.get("checks", []):
+					if check is Dictionary:
+						check_lines.append(str(check.get("name", "Check")) + ": " + str(check.get("conclusion", check.get("status", "unknown"))) + (("\n" + str(check.get("summary", ""))) if not str(check.get("summary", "")).is_empty() else ""))
+				chat_output.text = "GITHUB CI • " + str(check_result.get("status", "unknown")).to_upper() + "\n" + "\n".join(check_lines)
+				ai_creation_status.text = "CI FAILED • AURIX CAN PREPARE A REVISION" if check_result.get("status", "") == "failure" else "GITHUB CI • " + str(check_result.get("status", "unknown")).to_upper()
+			else:
+				ai_creation_status.text = str(response.get("error", "Could not read GitHub CI status."))
 			return
 		if request_kind == "aurix-memory-save":
 			if response.get("ok", false):
@@ -3116,6 +3142,8 @@ func _on_aurix_history_selected(index: int) -> void:
 	if index >= 0 and index < aurix_draft_history_data.size():
 		last_ai_draft_id = aurix_draft_history_ids[index]
 		last_ai_draft_kind = aurix_draft_history_kinds[index]
+		last_ai_pull_request_number = 0
+		last_ai_pull_request_draft_id = ""
 		_show_aurix_preview(aurix_draft_history_data[index])
 		aurix_compare_preview.visible = false
 		aurix_compare_status.text = "Selected V%d. Compare it with its previous saved version when ready." % aurix_draft_history_versions[index]
@@ -3281,6 +3309,8 @@ func _load_aurix_memory() -> void:
 func _start_new_aurix_code_task() -> void:
 	last_ai_draft_id = ""
 	last_ai_draft_kind = ""
+	last_ai_pull_request_number = 0
+	last_ai_pull_request_draft_id = ""
 	if code_editor:
 		code_editor.visible = false
 	if prompt_editor:
@@ -3290,6 +3320,42 @@ func _start_new_aurix_code_task() -> void:
 	if chat_send_button:
 		chat_send_button.text = "SEND PROMPT"
 	ai_creation_status.text = "NEW CODE TASK READY • the next Code prompt will create a separate workspace feature."
+
+
+func _check_aurix_workspace_ci() -> void:
+	if last_ai_pull_request_number <= 0 or last_ai_draft_id.is_empty():
+		ai_creation_status.text = "Publish an approved workspace draft to GitHub first."
+		return
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Reconnect to the game server before checking GitHub CI."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:workspace:checks", {
+		"draftId": last_ai_draft_id,
+		"pullRequestNumber": last_ai_pull_request_number
+	})
+	if request_id < 0:
+		ai_creation_status.text = "Could not request GitHub CI status."
+		return
+	pending_request_kind[request_id] = "ai-workspace-checks"
+	ai_creation_status.text = "CHECKING GITHUB CI…"
+
+
+func _request_aurix_ci_repair() -> void:
+	if last_ai_pull_request_number <= 0 or last_ai_draft_id.is_empty():
+		ai_creation_status.text = "Create a workspace pull request before asking AURIX to repair CI."
+		return
+	if code_editor:
+		code_editor.visible = false
+	if prompt_editor:
+		prompt_editor.visible = true
+	if code_toggle_button:
+		code_toggle_button.text = "OPEN CODE EDITOR"
+	if chat_send_button:
+		chat_send_button.text = "SEND PROMPT"
+	if specialist_select:
+		specialist_select.select(1)
+	prompt_editor.text = "Fix the CI failures from my latest AURIX workspace pull request."
+	_send_ai_prompt()
 
 
 func _publish_aurix_workspace() -> void:
@@ -3431,6 +3497,13 @@ func _send_ai_prompt() -> void:
 		var create_payload: Dictionary = {"kind": "workspace_change", "prompt": prompt_text}
 		if last_ai_draft_kind == "workspace_change" and not last_ai_draft_id.is_empty():
 			create_payload["revisionOf"] = last_ai_draft_id
+			if last_ai_pull_request_number > 0 and not last_ai_pull_request_draft_id.is_empty():
+				create_payload["previousPullRequestNumber"] = last_ai_pull_request_number
+				create_payload["previousPullRequestDraftId"] = last_ai_pull_request_draft_id
+				var normalized_prompt := prompt_text.to_lower()
+				if normalized_prompt.contains("fix ci") or normalized_prompt.contains("fix the ci") or normalized_prompt.contains("repair ci") or normalized_prompt.contains("repair the ci") or normalized_prompt.contains("fix the build") or normalized_prompt.contains("repair the build"):
+					create_payload["repairPullRequestNumber"] = last_ai_pull_request_number
+					create_payload["repairPullRequestDraftId"] = last_ai_pull_request_draft_id
 		var create_id: int = network_bridge.call("emit_with_ack", "ai:create", create_payload)
 		if create_id < 0:
 			chat_output.text = "Could not send the vibe-coding request. Check your connection."
