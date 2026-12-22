@@ -52,6 +52,7 @@ export function parseAiCreationDraft(raw: string, expectedKind: CreationKind): C
 export function describeCreationDraft(draft: CreationDraft): string {
   const lines = [draft.title, draft.description, "Tags: " + (draft.tags.join(", ") || "none")];
   if (draft.code) lines.push("Code preview: " + draft.code.length + " characters (not executable).");
+  if (draft.workspaceChange) lines.push("Source workspace proposal: " + draft.workspaceChange.files.length + " isolated files; review and CI required before any integration.");
   lines.push("Approval required before this draft is saved to the room board.");
   return lines.join("\n");
 }
