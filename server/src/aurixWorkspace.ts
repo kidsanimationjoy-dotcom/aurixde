@@ -33,6 +33,7 @@ const BLOCKED_RUNTIME_APIS = [
   /\bProjectSettings\b/,
   /\bResourceLoader\b/,
   /\bSceneTree\b/,
+  /\bNode\b/,
   /\bNode3D\b/,
   /\bNode2D\b/,
   /\bCharacterBody\w*\b/,
