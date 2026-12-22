@@ -2674,8 +2674,8 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 				var check_lines: Array[String] = []
 				for check in check_result.get("checks", []):
 					if check is Dictionary:
-						check_lines.append(str(check.get("name", "Check")) + ": " + str(check.get("conclusion", check.get("status", "unknown"))) + (("\\n" + str(check.get("summary", ""))) if not str(check.get("summary", "")).is_empty() else ""))
-				chat_output.text = "GITHUB CI • " + str(check_result.get("status", "unknown")).to_upper() + "\\n" + "\\n".join(check_lines)
+						check_lines.append(str(check.get("name", "Check")) + ": " + str(check.get("conclusion", check.get("status", "unknown"))) + (("\n" + str(check.get("summary", ""))) if not str(check.get("summary", "")).is_empty() else ""))
+				chat_output.text = "GITHUB CI • " + str(check_result.get("status", "unknown")).to_upper() + "\n" + "\n".join(check_lines)
 				ai_creation_status.text = "CI FAILED • AURIX CAN PREPARE A REVISION" if check_result.get("status", "") == "failure" else "GITHUB CI • " + str(check_result.get("status", "unknown")).to_upper()
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not read GitHub CI status."))
