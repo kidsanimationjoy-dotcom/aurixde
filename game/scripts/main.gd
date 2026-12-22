@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const AURIX_PREVIEW_SCRIPT = preload("res://scripts/aurix_preview.gd")
 const AURIX_WORKSPACE_RUNTIME_SCRIPT = preload("res://scripts/aurix_generated_workspace.gd")
+const AURIX_CODE_REQUEST_ROUTER_SCRIPT = preload("res://scripts/aurix_code_request_router.gd")
 const BRAND_LOGO_PATH := "res://assets/branding/hackathon-emblem.svg"
 const BRAND_NAVY := Color("#080D20")
 const BRAND_PANEL := Color("#111A35")
@@ -3403,27 +3404,9 @@ func _preview_selected_aurix_workspace_feature() -> void:
 
 
 func _is_vibe_code_request(prompt: String) -> bool:
-	var normalized := prompt.strip_edges().to_lower()
-	var code_markers := [
-		"vibe code", "write code", "write a script", "create a script", "build a script",
-		"debug", "bug", "compile error", "code", "script", "gdscript", "typescript",
-		"javascript", "function", "class ", "program", "button", "menu", "hud",
-		"ui component", "user interface", "dashboard", "game feature", "gameplay feature",
-		"mechanic", "workflow", "tool", "system", "logic"
-	]
-	var action_prefixes := [
-		"build ", "create ", "write ", "generate ", "implement ", "add ", "make ",
-		"fix ", "update ", "change ", "improve ", "remove ", "please ", "can you ",
-		"could you ", "i want ", "i need ", "help me "
-	]
-	for marker in code_markers:
-		if normalized.contains(marker):
-			for prefix in action_prefixes:
-				if normalized.begins_with(prefix):
-					return true
-			if marker in ["debug", "bug", "compile error", "vibe code", "write code", "gdscript", "typescript", "javascript"]:
-				return true
-	return false
+	var router: RefCounted = AURIX_CODE_REQUEST_ROUTER_SCRIPT.new()
+	return bool(router.call("is_vibe_code_request", prompt))
+
 
 
 func _send_ai_prompt() -> void:
