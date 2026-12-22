@@ -2,6 +2,7 @@ extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const AURIX_PREVIEW_SCRIPT = preload("res://scripts/aurix_preview.gd")
+const AURIX_WORKSPACE_RUNTIME_SCRIPT = preload("res://scripts/aurix_generated_workspace.gd")
 const BRAND_LOGO_PATH := "res://assets/branding/hackathon-emblem.svg"
 const BRAND_NAVY := Color("#080D20")
 const BRAND_PANEL := Color("#111A35")
@@ -150,6 +151,9 @@ var aurix_compare_preview: Control
 var aurix_compare_status: Label
 var aurix_compare_previous_id := ""
 var aurix_preview: Control
+var aurix_workspace_runtime: Node
+var aurix_workspace_features_list: ItemList
+var aurix_workspace_preview_container: VBoxContainer
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -167,8 +171,11 @@ func _ready() -> void:
 	_load_local_settings()
 	_build_world()
 	_build_player()
+	aurix_workspace_runtime = AURIX_WORKSPACE_RUNTIME_SCRIPT.new()
+	add_child(aurix_workspace_runtime)
 	_build_hud()
 	_build_startup_flow()
+	_refresh_aurix_workspace_features()
 	_setup_network_bridge()
 	_build_zone()
 	_add_training_targets()
@@ -658,6 +665,24 @@ func _build_hud() -> void:
 	code_editor.visible = false
 	code_editor.placeholder_text = "# Code preview lives inside the same AI chat."
 	chat_column.add_child(code_editor)
+	var workspace_features_heading := Label.new()
+	workspace_features_heading.text = "MERGED AURIX WORKSPACE FEATURES"
+	chat_column.add_child(workspace_features_heading)
+	aurix_workspace_features_list = ItemList.new()
+	aurix_workspace_features_list.custom_minimum_size = Vector2(320, 90)
+	aurix_workspace_features_list.select_mode = ItemList.SELECT_SINGLE
+	chat_column.add_child(aurix_workspace_features_list)
+	var refresh_workspace_features_button := Button.new()
+	refresh_workspace_features_button.text = "REFRESH MERGED FEATURES"
+	refresh_workspace_features_button.pressed.connect(_refresh_aurix_workspace_features)
+	chat_column.add_child(refresh_workspace_features_button)
+	var preview_workspace_feature_button := Button.new()
+	preview_workspace_feature_button.text = "PREVIEW SELECTED FEATURE"
+	preview_workspace_feature_button.pressed.connect(_preview_selected_aurix_workspace_feature)
+	chat_column.add_child(preview_workspace_feature_button)
+	aurix_workspace_preview_container = VBoxContainer.new()
+	aurix_workspace_preview_container.custom_minimum_size = Vector2(300, 100)
+	chat_column.add_child(aurix_workspace_preview_container)
 	creation_kind_select = OptionButton.new()
 	creation_kind_select.add_item("CHARACTER APPEARANCE")
 	creation_kind_select.set_item_metadata(0, "character_appearance")
@@ -3321,6 +3346,31 @@ func _update_aurix_schedule_list(messages: Array) -> void:
 		aurix_schedule_list.add_item("%ds • %s" % [remaining, message.left(54)])
 	if aurix_schedule_ids.is_empty():
 		aurix_care_status.text = "No pending scheduled messages."
+
+func _refresh_aurix_workspace_features() -> void:
+	if not aurix_workspace_features_list or not aurix_workspace_runtime:
+		return
+	aurix_workspace_features_list.clear()
+	var features: Array = aurix_workspace_runtime.call("list_features")
+	for filename in features:
+		aurix_workspace_features_list.add_item(str(filename))
+	if features.is_empty() and ai_creation_status:
+		ai_creation_status.text = "NO MERGED AURIX WORKSPACE FEATURES YET. Merge and build a reviewed workspace pull request first."
+
+
+func _preview_selected_aurix_workspace_feature() -> void:
+	if not aurix_workspace_features_list or not aurix_workspace_runtime or not aurix_workspace_preview_container:
+		return
+	var selected := aurix_workspace_features_list.get_selected_items()
+	if selected.is_empty():
+		ai_creation_status.text = "Select a merged workspace feature first."
+		return
+	for child in aurix_workspace_preview_container.get_children():
+		child.queue_free()
+	var filename := aurix_workspace_features_list.get_item_text(selected[0])
+	var loaded := bool(aurix_workspace_runtime.call("preview_feature", filename, aurix_workspace_preview_container))
+	ai_creation_status.text = "GENERATED FEATURE PREVIEW LOADED • " + filename if loaded else "Could not load this generated preview. Check its reviewed build."
+
 
 func _is_vibe_code_request(prompt: String) -> bool:
 	var normalized := prompt.strip_edges().to_lower()
