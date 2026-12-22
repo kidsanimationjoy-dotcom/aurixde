@@ -2046,6 +2046,8 @@ func _on_ai_status_completed(result: int, response_code: int, _headers: PackedSt
 			var model_name := str(provider.get("model", "model"))
 			provider_labels.append(provider_id.to_upper() + " • " + model_name)
 	var provider_summary := ", ".join(provider_labels)
+	var workspace_info: Dictionary = parsed.get("workspace", {})
+	provider_summary += " • GITHUB WORKSPACE " + ("READY" if workspace_info.get("enabled", false) else "NOT CONFIGURED")
 	var local_info: Dictionary = parsed.get("local", {})
 	if local_info.get("reachable", false):
 		var selected_model := str(parsed.get("selectedModel", ""))
