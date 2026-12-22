@@ -3502,7 +3502,7 @@ func _send_ai_prompt() -> void:
 				create_payload["previousPullRequestNumber"] = last_ai_pull_request_number
 				create_payload["previousPullRequestDraftId"] = last_ai_pull_request_draft_id
 				var normalized_prompt := prompt_text.to_lower()
-				if normalized_prompt.contains("fix ci") or normalized_prompt.contains("repair ci") or normalized_prompt.contains("fix the build") or normalized_prompt.contains("repair the build"):
+				if normalized_prompt.contains("fix ci") or normalized_prompt.contains("fix the ci") or normalized_prompt.contains("repair ci") or normalized_prompt.contains("repair the ci") or normalized_prompt.contains("fix the build") or normalized_prompt.contains("repair the build"):
 					create_payload["repairPullRequestNumber"] = last_ai_pull_request_number
 					create_payload["repairPullRequestDraftId"] = last_ai_pull_request_draft_id
 		var create_id: int = network_bridge.call("emit_with_ack", "ai:create", create_payload)
