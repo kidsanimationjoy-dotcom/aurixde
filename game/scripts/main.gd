@@ -175,6 +175,8 @@ var aurix_home_features_list: ItemList
 var aurix_home_features_status: Label
 var aurix_home_features_preview: VBoxContainer
 var aurix_home_feature_names: Array[String] = []
+var aurix_home_feature_titles: Array[String] = []
+var aurix_home_feature_descriptions: Array[String] = []
 var chat_history: Array[Dictionary] = []
 var energy_bursts := 0
 var training_targets_remaining := 0
@@ -3589,11 +3591,18 @@ func _refresh_aurix_home_features() -> void:
 	if not aurix_workspace_runtime or not aurix_home_features_list:
 		return
 	aurix_home_feature_names.clear()
+	aurix_home_feature_titles.clear()
+	aurix_home_feature_descriptions.clear()
 	aurix_home_features_list.clear()
 	for feature in aurix_workspace_runtime.call("list_features"):
 		var filename := str(feature)
+		var metadata: Dictionary = aurix_workspace_runtime.call("get_feature_metadata", filename)
+		var feature_title := str(metadata.get("title", filename.trim_suffix(".gd").replace("_", " ").capitalize()))
+		var feature_description := str(metadata.get("description", "AURIX-generated UI feature."))
 		aurix_home_feature_names.append(filename)
-		aurix_home_features_list.add_item(filename.trim_suffix(".gd").replace("_", " ").capitalize())
+		aurix_home_feature_titles.append(feature_title)
+		aurix_home_feature_descriptions.append(feature_description)
+		aurix_home_features_list.add_item(feature_title)
 	if aurix_home_feature_names.is_empty():
 		aurix_home_features_status.text = "NO MERGED BUILDS YET • approved code appears here after review, merge and a game update."
 	else:
@@ -3604,7 +3613,7 @@ func _refresh_aurix_home_features() -> void:
 
 func _on_aurix_home_feature_selected(index: int) -> void:
 	if index >= 0 and index < aurix_home_feature_names.size():
-		aurix_home_features_status.text = "SELECTED • " + aurix_home_feature_names[index]
+		aurix_home_features_status.text = aurix_home_feature_titles[index] + " • " + aurix_home_feature_descriptions[index]
 
 
 func _preview_selected_aurix_home_feature() -> void:
@@ -3622,7 +3631,7 @@ func _preview_selected_aurix_home_feature() -> void:
 	var filename := aurix_home_feature_names[selected[0]]
 	var loaded := bool(aurix_workspace_runtime.call("preview_feature", filename, preview_parent))
 	if loaded:
-		aurix_home_features_status.text = "PREVIEWING • %s • read-only, no live match changes." % filename
+		aurix_home_features_status.text = "PREVIEWING • %s • read-only, no live match changes." % aurix_home_feature_titles[selected[0]]
 	else:
 		preview_parent.queue_free()
 		aurix_home_features_status.text = "Could not load this merged feature preview. It may need a newer game build."
