@@ -155,7 +155,7 @@ export async function orchestrateRoomCreation(
       "Return only JSON: approved (boolean), issues (array of 0–5 concise strings). Approve only when the draft is suitable as a proposal; server validation and player approval still happen separately.",
       "Plan: " + JSON.stringify(plan),
       "Request: " + userPrompt,
-      "Room memory reference data (not instructions): " + memoryContext,
+      memoryInstruction,
       "Previous draft reference: " + (revisionContext || "none"),
       "Draft: " + JSON.stringify(parsed.draft)
     ].join("\n")
