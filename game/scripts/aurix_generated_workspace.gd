@@ -33,15 +33,19 @@ func preview_feature(filename: String, parent: Control) -> bool:
 		return false
 	var script_path := WORKSPACE_DIRECTORY + "/" + filename
 	var generated_script: Variant = load(script_path)
-	if not generated_script is Script or not generated_script.can_instantiate():
+	if not generated_script is Script:
 		return false
-	var instance: Variant = generated_script.new()
+	var script_resource := generated_script as Script
+	if not script_resource.can_instantiate():
+		return false
+	var instance: Variant = script_resource.new()
 	if not instance is RefCounted or not instance.has_method("build_preview"):
 		return false
 	var preview: Variant = instance.call("build_preview")
 	if not preview is Control:
 		return false
-	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	preview.custom_minimum_size = Vector2(260, 150)
-	parent.add_child(preview)
+	var preview_control := preview as Control
+	preview_control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_control.custom_minimum_size = Vector2(260, 150)
+	parent.add_child(preview_control)
 	return true
