@@ -65,23 +65,25 @@ export function validateAurixWorkspaceChange(input: unknown): AurixWorkspaceVali
     if (!isRecord(entry) || Object.keys(entry).some(key => !["path", "content"].includes(key))) {
       return { ok: false, error: "Each generated file must contain only path and content." };
     }
-    if (typeof entry.path !== "string" || !ALLOWED_PATH.test(entry.path) ||
-        entry.path.includes("..") || entry.path.includes("\\\\")) {
+    const path = entry.path;
+    const content = entry.content;
+    if (typeof path !== "string" || !ALLOWED_PATH.test(path) ||
+        path.includes("..") || path.includes("\\\\")) {
       return { ok: false, error: "Generated files are restricted to the AURIX generated scripts/scenes folders." };
     }
-    if (seen.has(entry.path)) return { ok: false, error: "A workspace change cannot contain duplicate file paths." };
-    seen.add(entry.path);
-    if (typeof entry.content !== "string" || !entry.content.trim() || entry.content.includes("\\0")) {
+    if (seen.has(path)) return { ok: false, error: "A workspace change cannot contain duplicate file paths." };
+    seen.add(path);
+    if (typeof content !== "string" || !content.trim() || content.includes("\\0")) {
       return { ok: false, error: "Generated file content must be non-empty UTF-8 text." };
     }
-    const bytes = Buffer.byteLength(entry.content, "utf8");
+    const bytes = Buffer.byteLength(content, "utf8");
     if (bytes > 16_000) return { ok: false, error: "Each generated file is limited to 16 KB." };
     totalBytes += bytes;
     if (totalBytes > 32_000) return { ok: false, error: "A workspace change is limited to 32 KB total." };
-    if (entry.path.endsWith(".gd") && BLOCKED_RUNTIME_APIS.some(pattern => pattern.test(entry.content))) {
+    if (path.endsWith(".gd") && BLOCKED_RUNTIME_APIS.some(pattern => pattern.test(content))) {
       return { ok: false, error: "The generated script requests a restricted system, file or network API." };
     }
-    files.push({ path: entry.path, content: entry.content });
+    files.push({ path, content });
   }
 
   return { ok: true, change: { title, summary, files } };
