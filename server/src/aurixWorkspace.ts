@@ -73,7 +73,7 @@ export function validateAurixWorkspaceChange(input: unknown): AurixWorkspaceVali
     }
     if (seen.has(path)) return { ok: false, error: "A workspace change cannot contain duplicate file paths." };
     seen.add(path);
-    if (typeof content !== "string" || !content.trim() || content.includes("\\0")) {
+    if (typeof content !== "string" || !content.trim() || content.includes("\0")) {
       return { ok: false, error: "Generated file content must be non-empty UTF-8 text." };
     }
     const bytes = Buffer.byteLength(content, "utf8");
