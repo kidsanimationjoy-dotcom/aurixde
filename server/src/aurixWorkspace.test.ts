@@ -46,7 +46,7 @@ test("rejects restricted system, file and network APIs in generated scripts", ()
   for (const api of ["OS.execute(\"echo no\")", "FileAccess.open(\"user://x\", 0)", "HTTPRequest.new()", "WebSocketPeer.new()", "Node.new()", "Node3D.new()", "Input.is_action_pressed"]) {
     const result = validateAurixWorkspaceChange({
       ...valid,
-      files: [{ ...valid.files[0], content: valid.files[0].content.replace("\\treturn panel", "\\t" + api + "\\n\\treturn panel") }]
+      files: [{ ...valid.files[0], content: valid.files[0].content.replace("\treturn panel", "\t" + api + "\n\treturn panel") }]
     });
     assert.equal(result.ok, false, api);
   }
@@ -77,12 +77,12 @@ test("rejects malformed and empty file payloads", () => {
 
 
 test("requires a preview-only RefCounted script interface", () => {
-  const metadata = "\\nfunc feature_title() -> String:\\n\\treturn \"Preview\"\\nfunc feature_description() -> String:\\n\\treturn \"Safe preview\"\\n";
+  const metadata = "\nfunc feature_title() -> String:\n\treturn \"Preview\"\nfunc feature_description() -> String:\n\treturn \"Safe preview\"\n";
   for (const content of [
-    "extends Node" + metadata + "func build_preview() -> Control:\\n\\treturn Control.new()",
-    "extends RefCounted\\nfunc _init():\\n\\tpass" + metadata + "func build_preview() -> Control:\\n\\treturn Control.new()",
-    "@tool\\nextends RefCounted" + metadata + "func build_preview() -> Control:\\n\\treturn Control.new()",
-    "extends RefCounted" + metadata + "func build_preview() -> Control:\\n\\treturn load(\"res://scene.tscn\")"
+    "extends Node" + metadata + "func build_preview() -> Control:\n\treturn Control.new()",
+    "extends RefCounted\nfunc _init():\n\tpass" + metadata + "func build_preview() -> Control:\n\treturn Control.new()",
+    "@tool\nextends RefCounted" + metadata + "func build_preview() -> Control:\n\treturn Control.new()",
+    "extends RefCounted" + metadata + "func build_preview() -> Control:\n\treturn load(\"res://scene.tscn\")"
   ]) {
     assert.equal(validateAurixWorkspaceChange({
       ...valid,
