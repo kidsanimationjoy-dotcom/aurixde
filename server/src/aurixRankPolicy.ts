@@ -47,7 +47,8 @@ export function authorizeAurixCreation(rank: AurixRank, kind: CreationKind, code
     ui_component: policy.canDesignUi,
     noncombat_interaction: policy.canDesignNoncombatInteractions,
     graphics_profile: policy.canCreateGraphicsProfiles,
-    code_preview: policy.canDraftCode
+    code_preview: policy.canDraftCode,
+    workspace_change: policy.canDraftCode
   };
   if (!permissions[kind]) {
     return { allowed: false, error: `The ${rank} rank has not unlocked ${kind.replaceAll("_", " ")} creation.`, policy };
