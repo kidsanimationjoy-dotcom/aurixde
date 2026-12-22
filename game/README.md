@@ -10,7 +10,7 @@ One Godot 4 project is the shared gameplay client for Android and desktop (Windo
 ## Implemented prototype features
 - Procedurally generated 3D training environment with buildings and collision.
 - Third-person player controller, keyboard/mouse movement and mobile touch movement/look.
-- One collapsible AURIX chat panel with an optional code editor in the same panel.\n- Explicit build requests in the Code chat can create reviewed workspace source proposals; approved proposals can be sent to the configured GitHub App as draft pull requests.
+- One collapsible AURIX chat panel with an optional code editor in the same panel.\n- Explicit build requests in the Code chat can create reviewed workspace source proposals; approved proposals can be sent to the configured GitHub App as draft pull requests.\n- Reviewed and merged AURIX UI preview scripts can be listed and explicitly previewed inside the in-game AURIX panel.
 - Room connect/create/join/ready/start controls through the Socket.IO bridge.
 - Public matchmaking queue controls for solo, duo and squad, including queue cancellation, global ticket assignment and automatic reconnect to the assigned host region.
 - Region selector that loads the server directory, probes each configured region, verifies the exact server instance, and sends measured latency to matchmaking.
