@@ -15,19 +15,24 @@ func _run_workspace_runtime_tests() -> void:
 		quit(1)
 		return
 
-	var preview_parent := VBoxContainer.new()
-	root.add_child(preview_parent)
-	var loaded := bool(runtime.call("preview_feature", "workspace_demo.gd", preview_parent))
-	if not loaded or preview_parent.get_child_count() != 1:
-		push_error("AURIX workspace demo preview did not load.")
-		quit(1)
-		return
+	for feature in features:
+		var preview_parent := VBoxContainer.new()
+		root.add_child(preview_parent)
+		var loaded := bool(runtime.call("preview_feature", str(feature), preview_parent))
+		if not loaded or preview_parent.get_child_count() != 1:
+			push_error("AURIX generated feature failed its runtime preview test: " + str(feature))
+			quit(1)
+			return
+		preview_parent.free()
 
-	var invalid_loaded := bool(runtime.call("preview_feature", "../main.gd", preview_parent))
+	var invalid_parent := VBoxContainer.new()
+	root.add_child(invalid_parent)
+	var invalid_loaded := bool(runtime.call("preview_feature", "../main.gd", invalid_parent))
 	if invalid_loaded:
 		push_error("AURIX workspace loader accepted an invalid filename.")
 		quit(1)
 		return
+	invalid_parent.free()
 
 	var router_script: Script = load("res://scripts/aurix_code_request_router.gd")
 	var router: RefCounted = router_script.new()
