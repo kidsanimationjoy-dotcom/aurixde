@@ -21,6 +21,7 @@ export function buildAiCreationPrompt(request: AiCreationRequest, maxCharacterTr
     "When revising a previous workspace draft, reuse the existing generated file path for the feature being changed so the approved pull request updates that file. For a new feature, choose a new unique filename.",
     "If CI failure diagnostics are included in room memory, use them to correct the reported issue in the previous workspace feature. Do not claim a check passed unless GitHub reports success.",
     "Each generated GDScript must extend RefCounted and implement func build_preview() -> Control:. Return one self-contained UI Control tree. Do not define _init, @tool, Node lifecycle hooks, gameplay/physics nodes, scene-tree access, resource loading, or system/file/network APIs.",
+    "Also implement func feature_title() -> String and func feature_description() -> String with a concise display title and explanation for the AURIX Builds gallery.",
     "Do not instantiate Node, Node2D or Node3D. The only nodes you may create are UI Control-derived types inside the Control tree returned by build_preview().",
     "CI may instantiate the generated preview only inside its isolated headless preview test. After the pull request is reviewed and merged into a game build, a player must explicitly select Preview. It must not change a live match or access other game nodes.",
     "Do not use OS, FileAccess, DirAccess, HTTPRequest, WebSocketPeer, TCPServer, StreamPeer, JavaScriptBridge, ClassDB or ProjectSettings APIs in generated scripts.",
