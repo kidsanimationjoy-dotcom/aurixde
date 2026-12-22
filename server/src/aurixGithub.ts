@@ -123,12 +123,18 @@ export class AurixGitHubWorkspace {
     const root = "/repos/" + this.config.owner + "/" + this.config.repository;
     const branch = "aurix/workspace-" + key;
 
-    const existing = await this.jsonRequest(
-      root + "/pulls?state=open&head=" + encodeURIComponent(this.config.owner + ":" + branch),
-      "GET", token
-    ).catch(() => ({}));
-    if (Array.isArray(existing) && existing.length > 0 && typeof existing[0] === "object" && existing[0] !== null) {
-      const pr = existing[0] as Record<string, unknown>;
+    const existingResponse = await this.fetcher(
+      "https://api.github.com" + root + "/pulls?state=open&head=" + encodeURIComponent(this.config.owner + ":" + branch),
+      {
+        method: "GET",
+        headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        signal: AbortSignal.timeout(20_000)
+      }
+    );
+    if (!existingResponse.ok) throw new Error("GitHub could not check for an existing AURIX pull request (" + existingResponse.status + ").");
+    const existingData: unknown = await existingResponse.json();
+    if (Array.isArray(existingData) && existingData.length > 0 && typeof existingData[0] === "object" && existingData[0] !== null) {
+      const pr = existingData[0] as Record<string, unknown>;
       if (typeof pr.html_url === "string" && typeof pr.number === "number") {
         return { number: pr.number, url: pr.html_url, branch, reused: true };
       }
