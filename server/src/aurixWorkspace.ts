@@ -32,7 +32,7 @@ const BLOCKED_RUNTIME_APIS = [
   /\bDisplayServer\b/,
   /\bProjectSettings\b/,
   /\bResourceLoader\b/,
-  /\bSceneTree\b/,
+  /\bSceneTree\b/,\n  /\bNode3D\b/,\n  /\bNode2D\b/,\n  /\bCharacterBody\w*\b/,\n  /\bPhysics\w*\b/,\n  /\bArea3D\b/,\n  /\bCollision\w*\b/,\n  /\bRigidBody\w*\b/,\n  /\bStaticBody\w*\b/,\n  /\bInput(?:Event)?\b/,\n  /\bMultiplayer\w*\b/,
   /\bget_tree\s*\(/,
   /\bget_node\s*\(/,
   /\bget_viewport\s*\(/,
