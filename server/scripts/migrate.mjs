@@ -6,7 +6,7 @@ import { Pool } from "pg";
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationDirectory = resolve(here, "../migrations");
 const migrationPaths = (await readdir(migrationDirectory))
-  .filter(name => /^\\d{4}_[a-z0-9_]+\\.sql$/.test(name))
+  .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
   .sort()
   .map(name => resolve(migrationDirectory, name));
 const connectionString = process.env.DATABASE_URL;
