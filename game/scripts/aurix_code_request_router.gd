@@ -5,6 +5,7 @@ func is_vibe_code_request(prompt: String) -> bool:
 	var normalized := prompt.strip_edges().to_lower()
 	var code_markers := [
 		"vibe code", "write code", "write a script", "create a script", "build a script",
+		"ci failure", "failed ci", "github checks", "pull request", "build failure", "failed build",
 		"debug", "bug", "compile error", "code", "script", "gdscript", "typescript",
 		"javascript", "function", "class ", "program", "button", "menu", "hud",
 		"ui component", "user interface", "dashboard", "game feature", "gameplay feature",
