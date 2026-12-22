@@ -1118,6 +1118,14 @@ io.on("connection", async socket => {
     if (previousPullRequestNumber > 0 && (!Number.isInteger(previousPullRequestNumber) || !previousPullRequestDraftId)) {
       return ack?.({ ok: false, error: "The previous AURIX pull request reference is incomplete." });
     }
+    if (previousPullRequestNumber > 0) {
+      const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === previousPullRequestDraftId);
+      if (!linkedRecord || linkedRecord.createdBy !== playerId ||
+          linkedRecord.pullRequestNumber !== previousPullRequestNumber ||
+          linkedRecord.draft.kind !== "workspace_change") {
+        return ack?.({ ok: false, error: "The previous GitHub pull request is not linked to your saved AURIX workspace draft." });
+      }
+    }
     const repairPullRequestNumber = Number(payload?.repairPullRequestNumber ?? 0);
     if (repairPullRequestNumber > 0) {
       if (!aurixGithubWorkspace || !previousDraft || previousDraft.kind !== "workspace_change" ||
@@ -1313,6 +1321,14 @@ io.on("connection", async socket => {
     try {
       const previousNumber = Number(record.previousPullRequestNumber ?? 0);
       const previousDraftId = String(record.previousPullRequestDraftId ?? "");
+      if (previousNumber > 0 && previousDraftId) {
+        const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === previousDraftId);
+        if (!linkedRecord || linkedRecord.createdBy !== playerId ||
+            linkedRecord.pullRequestNumber !== previousNumber ||
+            linkedRecord.draft.kind !== "workspace_change") {
+          return ack?.({ ok: false, error: "The pull request to revise is not linked to your saved AURIX workspace draft." });
+        }
+      }
       const pullRequest = previousNumber > 0 && previousDraftId
         ? await aurixGithubWorkspace.updateDraftPullRequest(record.draft.workspaceChange, previousNumber, previousDraftId)
         : await aurixGithubWorkspace.createDraftPullRequest(record.draft.workspaceChange, record.id);
@@ -1335,13 +1351,17 @@ io.on("connection", async socket => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId) && candidate.status === "active");
     if (!room) return ack?.({ ok: false, error: "Start an active room before checking a workspace pull request." });
     const record = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === String(payload?.draftId ?? ""));
-    if (!record || record.createdBy !== playerId) {
+    if (!record || record.createdBy !== playerId || record.draft.kind !== "workspace_change") {
       return ack?.({ ok: false, error: "Only the creator can inspect this workspace pull request." });
     }
     const pullRequestNumber = Number(record.pullRequestNumber ?? record.previousPullRequestNumber ?? 0);
     const branchDraftId = String(record.pullRequestBranchDraftId ?? record.previousPullRequestDraftId ?? record.id);
     if (!pullRequestNumber || (payload?.pullRequestNumber && Number(payload.pullRequestNumber) !== pullRequestNumber)) {
       return ack?.({ ok: false, error: "No matching AURIX pull request is linked to this draft yet." });
+    }
+    const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === branchDraftId);
+    if (!linkedRecord || linkedRecord.createdBy !== playerId || linkedRecord.pullRequestNumber !== pullRequestNumber) {
+      return ack?.({ ok: false, error: "This GitHub pull request is not linked to your AURIX workspace history." });
     }
     try {
       const checks = await aurixGithubWorkspace.getPullRequestChecks(pullRequestNumber, branchDraftId);
