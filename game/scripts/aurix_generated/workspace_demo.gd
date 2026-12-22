@@ -1,5 +1,13 @@
 extends RefCounted
 
+func feature_title() -> String:
+	return "AURIX Workspace Demo"
+
+
+func feature_description() -> String:
+	return "A sample reviewed UI feature showing how generated previews stay separate from live room state."
+
+
 func build_preview() -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(280, 150)
