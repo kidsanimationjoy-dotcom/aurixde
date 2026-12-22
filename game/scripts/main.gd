@@ -684,6 +684,10 @@ func _build_hud() -> void:
 	approve_draft_button.text = "APPROVE & SAVE TO ROOM"
 	approve_draft_button.pressed.connect(_approve_ai_draft)
 	chat_column.add_child(approve_draft_button)
+	var github_workspace_button := Button.new()
+	github_workspace_button.text = "SEND APPROVED CODE TO GITHUB"
+	github_workspace_button.pressed.connect(_publish_aurix_workspace)
+	chat_column.add_child(github_workspace_button)
 	var load_draft_history_button := Button.new()
 	load_draft_history_button.text = "LOAD SAVED DRAFT HISTORY"
 	load_draft_history_button.pressed.connect(_load_aurix_draft_history)
@@ -2601,6 +2605,14 @@ func _on_server_ack(request_id: int, result: Variant) -> void:
 			else:
 				ai_creation_status.text = str(response.get("error", "Could not approve this draft."))
 			return
+		if request_kind == "ai-workspace-publish":
+			if response.get("ok", false):
+				var pull_request: Dictionary = response.get("pullRequest", {})
+				ai_creation_status.text = "GITHUB DRAFT PR #%d CREATED • REVIEW AND CI REQUIRED • NOT MERGED" % int(pull_request.get("number", 0))
+				chat_output.text = str(pull_request.get("url", "AURIX workspace pull request created."))
+			else:
+				ai_creation_status.text = str(response.get("error", "Could not create the GitHub pull request."))
+			return
 		if request_kind == "aurix-memory-save":
 			if response.get("ok", false):
 				var entry: Dictionary = response.get("entry", {})
@@ -3221,6 +3233,21 @@ func _load_aurix_memory() -> void:
 		return
 	pending_request_kind[request_id] = "aurix-memory-load"
 	ai_creation_status.text = "LOADING PRIVATE ROOM MEMORY…"
+
+func _publish_aurix_workspace() -> void:
+	if last_ai_draft_id.is_empty():
+		ai_creation_status.text = "Create and approve a workspace change first."
+		return
+	if not network_bridge or not bool(network_bridge.get("is_socket_connected")):
+		ai_creation_status.text = "Reconnect to the game server before sending to GitHub."
+		return
+	var request_id: int = network_bridge.call("emit_with_ack", "ai:workspace:pull-request", {"draftId": last_ai_draft_id})
+	if request_id < 0:
+		ai_creation_status.text = "Could not send the GitHub request. Check your connection."
+		return
+	pending_request_kind[request_id] = "ai-workspace-publish"
+	ai_creation_status.text = "SENDING APPROVED WORKSPACE CHANGE TO GITHUB…"
+
 
 func _approve_ai_draft() -> void:
 	if last_ai_draft_id.is_empty():
