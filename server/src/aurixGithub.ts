@@ -38,6 +38,13 @@ function safeIdentifier(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
 }
 
+function sanitizeDiagnostic(value: string): string {
+  return value
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
+    .replace(/\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\\b/g, "[REDACTED TOKEN]")
+    .slice(0, 1200);
+}
+
 export class AurixGitHubWorkspace {
   private readonly config: Required<AurixGitHubConfig>;
   private readonly fetcher: FetchLike;
@@ -141,7 +148,7 @@ export class AurixGitHubWorkspace {
           name: typeof run.name === "string" ? run.name.slice(0, 120) : "Unnamed check",
           status: typeof run.status === "string" ? run.status : "unknown",
           conclusion: typeof run.conclusion === "string" ? run.conclusion : "",
-          summary: String(output.summary ?? output.title ?? "").slice(0, 1200)
+          summary: sanitizeDiagnostic(String(output.summary ?? output.title ?? ""))
         };
       });
     let status: "pending" | "success" | "failure" | "unknown" = "unknown";
