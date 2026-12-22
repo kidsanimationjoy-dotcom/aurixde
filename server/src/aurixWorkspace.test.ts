@@ -43,7 +43,7 @@ test("rejects duplicate paths and unknown fields", () => {
 });
 
 test("rejects restricted system, file and network APIs in generated scripts", () => {
-  for (const api of ["OS.execute(\"echo no\")", "FileAccess.open(\"user://x\", 0)", "HTTPRequest.new()", "WebSocketPeer.new()"]) {
+  for (const api of ["OS.execute(\"echo no\")", "FileAccess.open(\"user://x\", 0)", "HTTPRequest.new()", "WebSocketPeer.new()", "Node3D.new()", "Input.is_action_pressed(\\"move_forward\\")"]) {
     const result = validateAurixWorkspaceChange({
       ...valid,
       files: [{ ...valid.files[0], content: "extends RefCounted\nfunc build_preview() -> Control:\n\t" + api + "\n\treturn Control.new()" }]
