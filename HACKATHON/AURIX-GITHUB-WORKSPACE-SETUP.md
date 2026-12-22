@@ -45,7 +45,7 @@ AURIX opens a **draft pull request**. It does not merge or deploy the change. Re
 
 ## Current boundaries
 
-- Workspace drafts are limited to new GDScript UI preview files under `game/scripts/aurix_generated/`. Each script must extend `RefCounted` and implement `build_preview() -> Control`.
+- Workspace drafts are limited to GDScript UI preview files under `game/scripts/aurix_generated/`. AURIX can add a new file or revise an existing generated feature file. Each script must extend `RefCounted` and implement `build_preview() -> Control`.
 - Existing game files, server code, project settings, authentication and networking are not writable through this first workspace version.
 - Generated code is never executed by the live game server. After a draft PR is reviewed and merged into a future build, a player can explicitly select the merged UI feature and preview it in the AURIX panel. It cannot access the live match or modify gameplay state.
 - The path/API validator is a guardrail, not a substitute for code review or CI.
