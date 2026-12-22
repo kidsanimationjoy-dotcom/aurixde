@@ -100,6 +100,11 @@ interface RoomCreationDraftRecord {
   plan?: AurixTaskPlan;
   providers?: string[];
   repaired?: boolean;
+  revisionOf?: string;
+  previousPullRequestNumber?: number;
+  previousPullRequestDraftId?: string;
+  pullRequestNumber?: number;
+  pullRequestBranchDraftId?: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: number;
 }
@@ -1086,7 +1091,7 @@ io.on("connection", async socket => {
     }
   });
 
-  socket.on("ai:create", async (payload: { kind?: string; prompt?: string; revisionOf?: string }, ack?: (value: unknown) => void) => {
+  socket.on("ai:create", async (payload: { kind?: string; prompt?: string; revisionOf?: string; previousPullRequestNumber?: number; previousPullRequestDraftId?: string; repairPullRequestNumber?: number; repairPullRequestDraftId?: string }, ack?: (value: unknown) => void) => {
     const room = [...rooms.values()].find(candidate => candidate.players.has(playerId));
     if (!room || room.status !== "active") return ack?.({ ok: false, error: "Start a match first. Vibe Coding creates drafts inside your active game room only." });
     const kind = String(payload?.kind ?? "") as CreationKind;
@@ -1108,6 +1113,50 @@ io.on("connection", async socket => {
     const roomMemory = socket.data.isAuthenticated && authService
       ? await authService.listAurixRoomMemory(playerId, room.code, room.createdAt).catch(() => [])
       : [];
+    const previousPullRequestNumber = Number(payload?.previousPullRequestNumber ?? 0);
+    const previousPullRequestDraftId = String(payload?.previousPullRequestDraftId ?? "");
+    if (previousPullRequestNumber > 0 && (!Number.isInteger(previousPullRequestNumber) || !previousPullRequestDraftId)) {
+      return ack?.({ ok: false, error: "The previous AURIX pull request reference is incomplete." });
+    }
+    if (previousPullRequestNumber > 0) {
+      const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === previousPullRequestDraftId);
+      if (!linkedRecord || linkedRecord.createdBy !== playerId ||
+          linkedRecord.pullRequestNumber !== previousPullRequestNumber ||
+          linkedRecord.draft.kind !== "workspace_change") {
+        return ack?.({ ok: false, error: "The previous GitHub pull request is not linked to your saved AURIX workspace draft." });
+      }
+    }
+    const repairPullRequestNumber = Number(payload?.repairPullRequestNumber ?? 0);
+    const repairPullRequestDraftId = String(payload?.repairPullRequestDraftId ?? "");
+    if (repairPullRequestNumber > 0) {
+      if (!aurixGithubWorkspace || !previousDraft || previousDraft.kind !== "workspace_change" ||
+          repairPullRequestNumber !== previousPullRequestNumber || !previousPullRequestDraftId ||
+          repairPullRequestDraftId !== previousPullRequestDraftId) {
+        return ack?.({ ok: false, error: "Select the saved workspace draft linked to the failed GitHub pull request before asking AURIX to repair it." });
+      }
+      try {
+        const checks = await aurixGithubWorkspace.getPullRequestChecks(repairPullRequestNumber, previousPullRequestDraftId);
+        if (checks.status !== "failure") {
+          const stateMessage = checks.status === "pending" ? "GitHub CI is still running." :
+            checks.status === "success" ? "GitHub CI has passed; there are no failed checks to repair." :
+            "GitHub has not reported completed checks yet.";
+          return ack?.({ ok: false, error: stateMessage });
+        }
+        const failureDetails = checks.checks
+          .filter(check => check.conclusion && !["success", "neutral", "skipped"].includes(check.conclusion))
+          .map(check => check.name + ": " + check.conclusion + ". " + check.summary)
+          .join("\n")
+          .slice(0, 1200);
+        roomMemory.push({
+          category: "ci_feedback",
+          content: "GitHub CI failure diagnostics for pull request #" + repairPullRequestNumber + ": " +
+            (failureDetails || "One or more checks failed; inspect the named failing checks.")
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not read GitHub CI results.";
+        return ack?.({ ok: false, error: message });
+      }
+    }
     const result = await orchestrateRoomCreation(
       aiGateway,
       playerId,
@@ -1151,6 +1200,11 @@ io.on("connection", async socket => {
       plan: result.plan,
       providers: result.providers,
       repaired: result.repaired,
+      ...(payload?.revisionOf ? { revisionOf: String(payload.revisionOf) } : {}),
+      ...(previousPullRequestNumber > 0 ? {
+        previousPullRequestNumber,
+        previousPullRequestDraftId
+      } : {}),
       status: "pending",
       createdAt: versionRecord?.createdAt ?? Date.now()
     };
@@ -1267,10 +1321,55 @@ io.on("connection", async socket => {
       return ack?.({ ok: false, error: "This AURIX draft does not contain a source workspace change." });
     }
     try {
-      const pullRequest = await aurixGithubWorkspace.createDraftPullRequest(record.draft.workspaceChange, record.id);
+      const previousNumber = Number(record.previousPullRequestNumber ?? 0);
+      const previousDraftId = String(record.previousPullRequestDraftId ?? "");
+      if (previousNumber > 0 && previousDraftId) {
+        const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === previousDraftId);
+        if (!linkedRecord || linkedRecord.createdBy !== playerId ||
+            linkedRecord.pullRequestNumber !== previousNumber ||
+            linkedRecord.draft.kind !== "workspace_change") {
+          return ack?.({ ok: false, error: "The pull request to revise is not linked to your saved AURIX workspace draft." });
+        }
+      }
+      const pullRequest = previousNumber > 0 && previousDraftId
+        ? await aurixGithubWorkspace.updateDraftPullRequest(record.draft.workspaceChange, previousNumber, previousDraftId)
+        : await aurixGithubWorkspace.createDraftPullRequest(record.draft.workspaceChange, record.id);
+      record.pullRequestNumber = pullRequest.number;
+      record.pullRequestBranchDraftId = previousNumber > 0 && previousDraftId ? previousDraftId : record.id;
       return ack?.({ ok: true, pullRequest, reviewRequired: true, merged: false, appliedToLiveGame: false });
     } catch (error) {
       const message = error instanceof Error ? error.message : "GitHub could not create the AURIX pull request.";
+      return ack?.({ ok: false, error: message });
+    }
+  });
+
+  socket.on("ai:workspace:checks", async (payload: { draftId?: string; pullRequestNumber?: number }, ack?: (value: unknown) => void) => {
+    if (!socket.data.isAuthenticated || !authService) {
+      return ack?.({ ok: false, error: "Sign in to inspect AURIX GitHub checks." });
+    }
+    if (!aurixGithubWorkspace) {
+      return ack?.({ ok: false, error: "AURIX GitHub workspace is not configured on this server." });
+    }
+    const room = [...rooms.values()].find(candidate => candidate.players.has(playerId) && candidate.status === "active");
+    if (!room) return ack?.({ ok: false, error: "Start an active room before checking a workspace pull request." });
+    const record = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === String(payload?.draftId ?? ""));
+    if (!record || record.createdBy !== playerId || record.draft.kind !== "workspace_change") {
+      return ack?.({ ok: false, error: "Only the creator can inspect this workspace pull request." });
+    }
+    const pullRequestNumber = Number(record.pullRequestNumber ?? record.previousPullRequestNumber ?? 0);
+    const branchDraftId = String(record.pullRequestBranchDraftId ?? record.previousPullRequestDraftId ?? record.id);
+    if (!pullRequestNumber || (payload?.pullRequestNumber && Number(payload.pullRequestNumber) !== pullRequestNumber)) {
+      return ack?.({ ok: false, error: "No matching AURIX pull request is linked to this draft yet." });
+    }
+    const linkedRecord = (roomCreationDrafts.get(room.code) ?? []).find(item => item.id === branchDraftId);
+    if (!linkedRecord || linkedRecord.createdBy !== playerId || linkedRecord.pullRequestNumber !== pullRequestNumber) {
+      return ack?.({ ok: false, error: "This GitHub pull request is not linked to your AURIX workspace history." });
+    }
+    try {
+      const checks = await aurixGithubWorkspace.getPullRequestChecks(pullRequestNumber, branchDraftId);
+      return ack?.({ ok: true, checks });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not read GitHub CI results.";
       return ack?.({ ok: false, error: message });
     }
   });

@@ -8,7 +8,7 @@ Create the App in GitHub Settings → Developer settings → GitHub Apps.
 
 Required repository permissions:
 - Contents: Read and write
-- Pull requests: Read and write
+- Pull requests: Read and write\n- Checks: Read (to inspect CI status and diagnostics)
 - Metadata: Read (GitHub requires this)
 
 Subscribe to no webhooks for the current pull-request creation flow. Install the App only on the HACKATHON repository, not every repository in the account.
