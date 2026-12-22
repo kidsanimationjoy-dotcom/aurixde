@@ -123,3 +123,17 @@ test("AURIX receives the selected previous draft when creating a revision", asyn
   assert.ok(captured.every(message => message.includes("PREVIOUS DRAFT TO REVISE") || message.includes("Previous draft reference")));
   assert.ok(captured.some(message => message.includes("Old Garden")));
 });
+
+
+test("AURIX receives expanded GitHub CI diagnostics as repair context", async () => {
+  const gateway = fakeGateway([plan, draft, review]);
+  const diagnostics = "GODOT_CI_DIAGNOSTIC_PREVIEW_METHOD_MISSING";
+  const memory = [{ category: "ci_feedback", content: "x".repeat(240) + diagnostics }];
+  const result = await orchestrateRoomCreation(
+    gateway, "player-ci", "peaceful_environment", "Revise the room proposal.", 3, 7000, memory
+  );
+  assert.equal(result.ok, true);
+  const captured = gateway.calls.map(call => JSON.stringify(call.messages));
+  assert.ok(captured.every(message => message.includes("CI FAILURE CONTEXT")));
+  assert.ok(captured.every(message => message.includes(diagnostics)));
+});
