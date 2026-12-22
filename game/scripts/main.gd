@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const AURIX_PREVIEW_SCRIPT = preload("res://scripts/aurix_preview.gd")
 const AURIX_WORKSPACE_RUNTIME_SCRIPT = preload("res://scripts/aurix_generated_workspace.gd")
+const AURIX_CODE_REQUEST_ROUTER_SCRIPT = preload("res://scripts/aurix_code_request_router.gd")
 const BRAND_LOGO_PATH := "res://assets/branding/hackathon-emblem.svg"
 const BRAND_NAVY := Color("#080D20")
 const BRAND_PANEL := Color("#111A35")
@@ -654,7 +655,7 @@ func _build_hud() -> void:
 	aurix_compare_preview.visible = false
 	chat_column.add_child(aurix_compare_preview)
 	prompt_editor = TextEdit.new()
-	prompt_editor.placeholder_text = "Describe an original character, peaceful world or game feature..."
+	prompt_editor.placeholder_text = "Tell AURIX what to build, change, debug or create..."
 	prompt_editor.custom_minimum_size = Vector2(320, 90)
 	chat_column.add_child(prompt_editor)
 	code_toggle_button = Button.new()
@@ -3403,11 +3404,9 @@ func _preview_selected_aurix_workspace_feature() -> void:
 
 
 func _is_vibe_code_request(prompt: String) -> bool:
-	var normalized := prompt.strip_edges().to_lower()
-	for prefix in ["build ", "create ", "write ", "generate ", "implement ", "add ", "make "]:
-		if normalized.begins_with(prefix):
-			return true
-	return normalized.contains("vibe code") or normalized.contains("write a script") or normalized.contains("create a script")
+	var router: RefCounted = AURIX_CODE_REQUEST_ROUTER_SCRIPT.new()
+	return bool(router.call("is_vibe_code_request", prompt))
+
 
 
 func _send_ai_prompt() -> void:
@@ -3428,7 +3427,7 @@ func _send_ai_prompt() -> void:
 	# Keep one player-facing chat: explicit build requests from the Code route
 	# enter the existing plan -> generate -> review -> repair draft pipeline.
 	# Generated source remains a non-executable preview pending future sandbox work.
-	if specialist == "code" and not is_code_view and _is_vibe_code_request(prompt_text):
+	if not is_code_view and _is_vibe_code_request(prompt_text):
 		var create_payload: Dictionary = {"kind": "workspace_change", "prompt": prompt_text}
 		if last_ai_draft_kind == "workspace_change" and not last_ai_draft_id.is_empty():
 			create_payload["revisionOf"] = last_ai_draft_id
