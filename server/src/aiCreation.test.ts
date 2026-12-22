@@ -42,3 +42,11 @@ test("code remains bounded preview text and never becomes executable", () => {
   assert.equal(result.ok, true);
   if (result.ok) assert.match(describeCreationDraft(result.draft), /not executable/);
 });
+
+
+test("workspace change prompts specify the isolated generated-file contract", () => {
+  const prompt = buildAiCreationPrompt({ kind: "workspace_change", prompt: "Create a small status panel." }, 3);
+  assert.match(prompt, /aurix_generated/);
+  assert.match(prompt, /Never edit existing project/);
+  assert.match(prompt, /Do not use OS, FileAccess/);
+});
